@@ -140,7 +140,7 @@
   <table>
     <tr><td>W A S D</td><td>laufen</td></tr>
     <tr><td>Maus</td><td>umsehen, Mausrad = Abstand</td></tr>
-    <tr><td>Shift / Leertaste</td><td>rennen / springen</td></tr>
+    <tr><td>Shift / Leertaste</td><td>sprinten / springen</td></tr>
     <tr><td>E</td><td>ins Auto ein- und aussteigen</td></tr>
     <tr><td>im Auto</td><td>W/S Gas und Bremse, A/D lenken, Leertaste Handbremse, V Cockpit/Außenansicht</td></tr>
     <tr><td>R / T</td><td>Radio an/aus, Sender wechseln</td></tr>
@@ -625,11 +625,11 @@ function anim(n, ts = 1) {
 // ---- Laternen und geparkte Autos entlang der echten Strassen ------------------------
 const AUTOS = {      // heruntergeladene Fahrzeuge: Massstab, Sitzposition, Raeder (VL, VR, HL, HR), Lenkrad mit Achse
   pickup: { scale: 100, eye: [0.456, 1.61, 0.40], half: [1.2, 2.95, 2.95], wr: 0.43, lift: 0.04, paint: /Paaint/, glass: /^(Window|Int_T|Light_glass)$/, wheels: [/Ani_Wheel_FL82$/, /Ani_Disc_Scale_FR7$/, /Ani_Wheel_BL82$/, /Ani_Wheel_BR82$/], steer: { re: /SK_Body_Bones_101_dummy_material_[1-7]$/, c: [0.4565, 1.3857, 0.9204], a: [-0.0025, -0.363, 0.9318] } },
-  mustang: { scale: 100, eye: [0.32, 1.0, -0.36], half: [1.02, 2.54, 2.54], wr: 0.345, lift: 0, glass: /GLASS/, hide: /^RIM_BLUR|^STEER_LR/, wheels: [/^WHEEL_LF/, /^WHEEL_RF/, /^WHEEL_LR/, /^WHEEL_RR/], steer: { re: /^STEER_HR/, c: [0.32, 0.756, 0.197], a: [0, -0.196, 0.981] } },
+  mustang: { scale: 100, eye: [0.32, 1.0, -0.36], half: [1.02, 2.54, 2.54], wr: 0.345, lift: 0, glass: /GLASS/, hide: /^RIM_BLUR|^STEER_LR/, wheels: [/^WHEEL_LF/, /^WHEEL_RF/, /^WHEEL_LR/, /^WHEEL_RR/], steer: { re: /^STEER_HR/, c: [0.32, 0.756, 0.197], a: [0, -0.196, 0.981], auto: true } },
   polizei: { scale: 100, eye: [0.37, 0.99, -0.22], half: [1.0, 2.5, 2.5], wr: 0.34, lift: 0.02, glass: /^(windwos|ight_glass)$/, wheels: [/^RAD_FL/, /^RAD_FR/, /^RAD_BL/, /^RAD_BR/] },
   sport: { scale: 1, rotY: Math.PI, eye: [0.35, 1.03, -0.20], half: [0.98, 2.25, 2.25], wr: 0.36, lift: 0, paint: /^Body_Color$/, glass: /Glass/, wheels: [/^wheel_fl$/, /^wheel_fr$/, /^wheel_rl$/, /^wheel_rr$/], steer: { re: /^steering_wheel$/, c: [0.346, 0.799, 0.346], a: [0, -0.342, 0.940] } } };
 if (AUTOS.polizei) AUTOS.shelby = Object.assign({}, AUTOS.polizei, { src: 'polizei' });
-AUTOS.polizei = Object.assign({}, AUTOS.mustang, { src: 'mustang', lack: 'modelle/polizei_lack.jpg', lackMat: /^EXT_Carpaint_Inst$/, weg: /^(EXT_Decals|EXT_Banner)$/, balken: true });
+AUTOS.polizei = Object.assign({}, AUTOS.mustang, { steer: Object.assign({}, AUTOS.mustang.steer), src: 'mustang', lack: 'modelle/polizei_lack.jpg', lackMat: /^EXT_Carpaint_Inst$/, weg: /^(EXT_Decals|EXT_Banner)$/, balken: true });
 const TINT = [0xffffff, 0xffffff, 0xd6dbe4, 0xb9bcc2, 0xffe9c9, 0xcfe0f2, 0x9aa0a8];
 function carMatrix(c, m) {
   const fy = ground(c.x + Math.sin(c.a) * 1.3, c.z + Math.cos(c.a) * 1.3), by = ground(c.x - Math.sin(c.a) * 1.3, c.z - Math.cos(c.a) * 1.3);
@@ -639,13 +639,24 @@ function carMatrix(c, m) {
 }
 const _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+function lenkachse(S, ns) {      // Mitte und Drehachse des Lenkrads aus seinen Punkten: die Achse steht senkrecht auf dem Kranz
+  const P = [], v = new THREE.Vector3(), bx = new THREE.Box3();
+  for (const n of ns) n.traverse(m => { if (!m.isMesh) return; const a = m.geometry.attributes.position, st = Math.max(1, a.count / 4000 | 0); for (let i = 0; i < a.count; i += st) { v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld); P.push(v.x, v.y, v.z); bx.expandByPoint(v); } });
+  const n = P.length / 3; if (n < 30) return; const c = [0, 0, 0]; for (let i = 0; i < P.length; i++) c[i % 3] += P[i] / n;
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (let i = 0; i < P.length; i += 3) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a][b] += (P[i + a] - c[a]) * (P[i + b] - c[b]) / n;
+  const pow = M => { let e = [0.3, 0.5, 0.8]; for (let k = 0; k < 60; k++) { const r = [0, 1, 2].map(a => M[a][0] * e[0] + M[a][1] * e[1] + M[a][2] * e[2]), l = Math.hypot(...r) || 1; e = r.map(x => x / l); } return e; };
+  const e1 = pow(C), l1 = [0, 1, 2].reduce((t, a) => t + e1[a] * (C[a][0] * e1[0] + C[a][1] * e1[1] + C[a][2] * e1[2]), 0);
+  const D = C.map((r, a) => r.map((x, b) => x - l1 * e1[a] * e1[b])), e2 = pow(D);
+  const ax = new THREE.Vector3(...e1).cross(new THREE.Vector3(...e2)).normalize(); if (ax.z < 0) ax.negate();
+  const mid = bx.getCenter(new THREE.Vector3()); S.c = mid.toArray(); S.a = ax.toArray(); S.auto = false;
+}
 function makeCar(kind, col, x, z, a) {
   const M = carModels[kind], o = new THREE.Group(), inner = M.scene.clone(true); o.add(inner); o.updateMatrixWorld(true);
       const q = { x, z, a, model: kind, tint: 0xffffff, obj: o, real: true, v: 0, steer: 0, wp: [] };
       const pick = re => { const out = []; (function walk(n) { if (re.test(n.name)) { out.push(n); return; } for (const c of n.children) walk(c); })(inner); return out; };
       if (col !== null && M.paint) inner.traverse(n => { if (n.isMesh && M.paint.test(n.material.name)) { n.material = n.material.clone(); n.material.color.set(col); if (kind === 'pickup') n.material.map = null; } });
       (M.wheels || []).forEach((re, k) => { const ns = pick(re); if (!ns.length) return; const bx = new THREE.Box3(); for (const n of ns) bx.expandByObject(n); const pv = new THREE.Group(); bx.getCenter(pv.position); o.add(pv); pv.updateMatrixWorld(true); for (const n of ns) pv.attach(n); q.wp.push({ p: pv, front: k < 2, spin: 0 }); });
-      if (M.steer) { const ns = pick(M.steer.re); if (ns.length) { const pv = new THREE.Group(); pv.position.fromArray(M.steer.c); o.add(pv); pv.updateMatrixWorld(true); for (const n of ns) pv.attach(n); q.sp = pv; q.sa = new THREE.Vector3().fromArray(M.steer.a).normalize(); } }
+      if (M.steer) { const ns = pick(M.steer.re); if (ns.length) { if (M.steer.auto) lenkachse(M.steer, ns); const pv = new THREE.Group(); pv.position.fromArray(M.steer.c); o.add(pv); pv.updateMatrixWorld(true); for (const n of ns) pv.attach(n); q.sp = pv; q.sa = new THREE.Vector3().fromArray(M.steer.a).normalize(); } }
       if (M.balken) lichtbalken(o, inner, q);
   scene.add(o); cars.push(q); placeCar(q); return q;
 }
@@ -774,9 +785,9 @@ function pushOut(x, z, R) {      // Kreis aus den Hauswaenden schieben; liefert 
 }
 function driveStep(dt) {
   const q = drive, thr = ((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)) || (Math.abs(pad.y) > 0.25 ? Math.sign(pad.y) * Math.min(1, (Math.abs(pad.y) - 0.25) / 0.5) : 0), st = ((keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0)) || (Math.abs(pad.x) > 0.15 ? -Math.sign(pad.x) * Math.min(1, (Math.abs(pad.x) - 0.15) / 0.7) : 0);
-  const VMAX = 27, sn = Math.sin(q.a), cs = Math.cos(q.a);
-  if (thr > 0) q.v += (q.v < 0 ? 13 : 6.2 * (1 - q.v / VMAX)) * dt;
-  else if (thr < 0) q.v -= (q.v > 0.4 ? 13 : 3.6 * (1 + q.v / 7)) * dt;
+  const VMAX = 58, sn = Math.sin(q.a), cs = Math.cos(q.a);
+  if (thr > 0) q.v += (q.v < 0 ? 14 : 10.5 * (1 - q.v / VMAX)) * dt;
+  else if (thr < 0) q.v -= (q.v > 0.4 ? 17 : 3.6 * (1 + q.v / 7)) * dt;
   else q.v -= Math.sign(q.v) * Math.min(Math.abs(q.v), 1.3 * dt);
   q.v -= q.v * 0.12 * dt; if (keys.Space) q.v -= Math.sign(q.v) * Math.min(Math.abs(q.v), 20 * dt);
   const slope = (ground(q.x + sn * 1.3, q.z + cs * 1.3) - ground(q.x - sn * 1.3, q.z - cs * 1.3)) / 2.6;
@@ -1024,7 +1035,7 @@ function loop(now) {
     const d = Math.min(120, flyPos.y * 0.6 + 30); fx = flyPos.x - sy * d; fz = flyPos.z - cy * d; fy = ground(fx, fz);
   } else {
     figure.visible = true;
-    const sp = ml > 0 && !mapOpen ? (fast ? 7.2 : 2.6) : 0; player.speed += (sp - player.speed) * Math.min(1, dt * 10);
+    const pm = Math.hypot(pad.x, pad.y), sp = ml > 0 && !mapOpen ? (fast ? 8.6 : pm > 0.2 && pm < 0.55 ? 2.6 : 4.8) : 0; player.speed += (sp - player.speed) * Math.min(1, dt * 10);
     if (ml > 0 && !mapOpen) {
       const ox = player.x, oz = player.z, g0 = ground(ox, oz);
       const nx = ox + mx * player.speed * dt, nz = oz + mz * player.speed * dt, rise = ground(nx, nz) - g0, run = Math.hypot(nx - ox, nz - oz) || 1e-6;
@@ -1182,7 +1193,7 @@ function pedStep(p, dt, list) {
   } else {
     let v = p.v, run = false, hx, hz;
     if (p.st === 'jagd') {      // Polizist zu Fuss
-      hx = player.x - p.x; hz = player.z - p.z; v = dP > 1.0 ? 6.7 : 0; run = true;
+      hx = player.x - p.x; hz = player.z - p.z; v = dP > 1.0 ? 7.3 : 0; run = true;
     } else if (p.st === 'flee') {
       hx = p.x - player.x; hz = p.z - player.z; v = 5.0; run = true; p.t -= dt; if (p.t <= 0) { p.st = 'walk'; if (!pedAnchor(p)) p.st = 'flee', p.t = 2; }
     } else {
@@ -1239,8 +1250,8 @@ function unitStep(q, dt) {
   let tx = player.x, tz = player.z;
   if (q.path && q.path.length > 2) { while (q.pi < q.path.length - 1 && Math.hypot(q.path[q.pi][0] - q.x, q.path[q.pi][1] - q.z) < 6) q.pi++; tx = q.path[q.pi][0]; tz = q.path[q.pi][1]; }
   let da = Math.atan2(tx - q.x, tz - q.z) - q.a; da = Math.atan2(Math.sin(da), Math.cos(da));
-  const want = dP < 8 ? 0 : Math.abs(da) > 0.7 ? 7 : Math.abs(da) > 0.3 ? 13 : dP < 30 ? 12 : 25;
-  q.v += Math.max(-15 * dt, Math.min(7.5 * dt, want - q.v)); q.steer = Math.max(-0.55, Math.min(0.55, da));
+  const want = dP < 8 ? 0 : Math.abs(da) > 0.7 ? 7 : Math.abs(da) > 0.3 ? 14 : dP < 30 ? 13 : 42;
+  q.v += Math.max(-18 * dt, Math.min(10 * dt, want - q.v)); q.steer = Math.max(-0.55, Math.min(0.55, da));
   q.a += Math.max(-2.4 * dt, Math.min(2.4 * dt, da)) * Math.min(1, q.v / 4 + 0.15);
   q.x += Math.sin(q.a) * q.v * dt; q.z += Math.cos(q.a) * q.v * dt;
   for (const o of [1.25, -1.25]) { const [dx, dz] = pushOut(q.x + Math.sin(q.a) * o, q.z + Math.cos(q.a) * o, 0.95); if (dx || dz) { q.x += dx; q.z += dz; q.v *= 0.9; } }
