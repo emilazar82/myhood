@@ -624,10 +624,10 @@ function anim(n, ts = 1) {
 
 // ---- Laternen und geparkte Autos entlang der echten Strassen ------------------------
 const AUTOS = {      // heruntergeladene Fahrzeuge: Massstab, Sitzposition, Raeder (VL, VR, HL, HR), Lenkrad mit Achse
-  pickup: { scale: 100, eye: [0.456, 1.61, 0.40], half: [1.2, 2.95, 2.95], wr: 0.43, lift: 0.04, paint: /Paaint/, glass: /^(Window|Int_T|Light_glass)$/, wheels: [/Ani_Wheel_FL82$/, /Ani_Disc_Scale_FR7$/, /Ani_Wheel_BL82$/, /Ani_Wheel_BR82$/], steer: { re: /SK_Body_Bones_101_dummy_material_[1-7]$/, c: [0.4565, 1.3857, 0.9204], a: [-0.0025, -0.363, 0.9318] } },
-  mustang: { scale: 100, eye: [0.32, 1.0, -0.36], half: [1.02, 2.54, 2.54], wr: 0.345, lift: 0, glass: /GLASS/, hide: /^RIM_BLUR|^STEER_LR/, wheels: [/^WHEEL_LF/, /^WHEEL_RF/, /^WHEEL_LR/, /^WHEEL_RR/], steer: { re: /^STEER_HR/, c: [0.32, 0.756, 0.197], a: [0, -0.196, 0.981], auto: true } },
+  pickup: { scale: 100, eye: [0.456, 1.74, 0.16], half: [1.2, 2.95, 2.95], wr: 0.43, lift: 0.04, paint: /Paaint/, glass: /^(Window|Int_T|Light_glass)$/, wheels: [/Ani_Wheel_FL82$/, /Ani_Disc_Scale_FR7$/, /Ani_Wheel_BL82$/, /Ani_Wheel_BR82$/], steer: { re: /SK_Body_Bones_101_dummy_material_[1-7]$/, c: [0.4565, 1.3857, 0.9204], a: [-0.0025, -0.363, 0.9318] } },
+  mustang: { scale: 100, eye: [0.32, 1.035, -0.38], half: [1.02, 2.54, 2.54], wr: 0.345, lift: 0, glass: /GLASS/, hide: /^RIM_BLUR|^STEER_LR/, wheels: [/^WHEEL_LF/, /^WHEEL_RF/, /^WHEEL_LR/, /^WHEEL_RR/], steer: { re: /^STEER_HR/, c: [0.32, 0.756, 0.197], a: [0, -0.196, 0.981], auto: true } },
   polizei: { scale: 100, eye: [0.37, 0.99, -0.22], half: [1.0, 2.5, 2.5], wr: 0.34, lift: 0.02, glass: /^(windwos|ight_glass)$/, wheels: [/^RAD_FL/, /^RAD_FR/, /^RAD_BL/, /^RAD_BR/] },
-  sport: { scale: 1, rotY: Math.PI, eye: [0.35, 1.03, -0.20], half: [0.98, 2.25, 2.25], wr: 0.36, lift: 0, paint: /^Body_Color$/, glass: /Glass/, wheels: [/^wheel_fl$/, /^wheel_fr$/, /^wheel_rl$/, /^wheel_rr$/], steer: { re: /^steering_wheel$/, c: [0.346, 0.799, 0.346], a: [0, -0.342, 0.940] } } };
+  sport: { scale: 1, rotY: Math.PI, eye: [0.35, 1.09, -0.30], half: [0.98, 2.25, 2.25], wr: 0.36, lift: 0, paint: /^Body_Color$/, glass: /Glass/, wheels: [/^wheel_fl$/, /^wheel_fr$/, /^wheel_rl$/, /^wheel_rr$/], steer: { re: /^steering_wheel$/, c: [0.346, 0.799, 0.346], a: [0, -0.342, 0.940] } } };
 if (AUTOS.polizei) AUTOS.shelby = Object.assign({}, AUTOS.polizei, { src: 'polizei' });
 AUTOS.polizei = Object.assign({}, AUTOS.mustang, { steer: Object.assign({}, AUTOS.mustang.steer), src: 'mustang', lack: 'modelle/polizei_lack.jpg', lackMat: /^EXT_Carpaint_Inst$/, weg: /^(EXT_Decals|EXT_Banner)$/, balken: true });
 const TINT = [0xffffff, 0xffffff, 0xd6dbe4, 0xb9bcc2, 0xffe9c9, 0xcfe0f2, 0x9aa0a8];
@@ -768,7 +768,7 @@ function enterCar() {
   audioInit(); routeDirty = true; hoodRig.material.color.copy(carModels[q.model].hood).multiply(new THREE.Color(q.tint)); $('tacho').style.display = 'block';
 }
 function exitCar() {
-  const q = drive; if (Math.abs(q.v) > 2.5) return; q.v = 0; q.obj.visible = true; drive = null; $('tacho').style.display = 'none'; camera.near = 0.3; camera.updateProjectionMatrix(); rig.visible = false; radioStop(); engine(0, false);
+  const q = drive; if (Math.abs(q.v) > 2.5) return; q.v = 0; q.obj.visible = true; drive = null; $('tacho').style.display = 'none'; camera.near = 0.3; camera.fov = 60; camera.updateProjectionMatrix(); rig.visible = false; radioStop(); engine(0, false);
   const M = carModels[q.model], w = M.half[0] + 0.75;
   for (const sd of [1, -1]) { const x = q.x + Math.cos(q.a) * w * sd, z = q.z - Math.sin(q.a) * w * sd; if (!inside(x, z)) { player.x = x; player.z = z; break; } player.x = x; player.z = z; }
   unstick(); player.y = ground(player.x, player.z); player.vy = 0; player.onGround = true; player.yaw = q.a + Math.PI; cam.yaw = q.a + Math.PI; figure.visible = true; routeDirty = true;
@@ -1010,14 +1010,14 @@ function loop(now) {
     const q = drive; if (!mapOpen) driveStep(dt); else { q.v *= 0.9; engine(0, true); }
     const sn = Math.sin(q.a), cs = Math.cos(q.a);
     if (cockpit) {
-      if (camera.near !== 0.08) { camera.near = 0.08; camera.updateProjectionMatrix(); }
-      rig.visible = !q.real; q.obj.visible = !!q.real; look.yaw *= 1 - Math.min(1, dt * 0.6);
+      if (camera.near !== 0.08) { camera.near = 0.08; camera.fov = 72; camera.updateProjectionMatrix(); }
+      rig.visible = !q.real; q.obj.visible = !!q.real; look.yaw *= 1 - Math.min(1, dt * 0.6); if (Math.abs(q.v) > 2) look.pitch *= 1 - Math.min(1, dt * 0.9);
       if (q.real) tmp.fromArray(carModels[q.model].eye); else tmp.set(0.36 * CS * 0.8, 0.98 * CS, -0.12 * CS); tmp.applyQuaternion(q.obj.quaternion); camera.position.copy(q.obj.position).add(tmp);
-      cq.copy(q.obj.quaternion).multiply(cq2.setFromEuler(ce.set(-look.pitch - 0.09, Math.PI + look.yaw, 0, 'YXZ'))); camera.quaternion.copy(cq);
+      cq.copy(q.obj.quaternion).multiply(cq2.setFromEuler(ce.set(-look.pitch + 0.015, Math.PI + look.yaw, 0, 'YXZ'))); camera.quaternion.copy(cq);
       wheelRig.rotation.z = q.steer * 2.6;
       dashT -= dt; if (dashT <= 0 && !q.real) { dashT = 0.15; drawDash(); }
     } else {
-      if (camera.near !== 0.3) { camera.near = 0.3; camera.updateProjectionMatrix(); }
+      if (camera.near !== 0.3) { camera.near = 0.3; camera.fov = 60; camera.updateProjectionMatrix(); }
       rig.visible = false; q.obj.visible = true; let d = q.a + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (!drag && document.pointerLockElement !== $('c') || Math.abs(q.v) > 1) cam.yaw += d * Math.min(1, dt * 2.5);
       const dist = Math.max(6, cam.dist + 2), cp = Math.cos(Math.max(0.1, cam.pitch)), syc = Math.sin(cam.yaw), cyc = Math.cos(cam.yaw), ty = q.y + 1.5;
       let ex = q.x + syc * cp * dist, ez = q.z + cyc * cp * dist, ey = ty + Math.sin(Math.max(0.1, cam.pitch)) * dist + 0.8;
