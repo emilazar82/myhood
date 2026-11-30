@@ -141,7 +141,7 @@
     <tr><td>W A S D</td><td>laufen</td></tr>
     <tr><td>Maus</td><td>umsehen, Mausrad = Abstand</td></tr>
     <tr><td>Shift / Leertaste</td><td>sprinten / springen</td></tr>
-    <tr><td>E</td><td>ins Auto ein- und aussteigen</td></tr>
+    <tr><td>E</td><td>ins Auto ein- und aussteigen · an einer Hauswand: Haus betreten</td></tr>
     <tr><td>im Auto</td><td>W/S Gas und Bremse, A/D lenken, Leertaste Handbremse, V Cockpit/Außenansicht</td></tr>
     <tr><td>R / T</td><td>Radio an/aus, Sender wechseln</td></tr>
     <tr><td>M</td><td>Karte mit Sehenswürdigkeiten und Navigation</td></tr>
@@ -181,6 +181,7 @@ let W, FERN, NTX, NTZ; const TS = 1000, TG = 501, STEP = 2, TA = [];
 const tix = (x, z) => { const i = Math.floor((x - W.x0) / TS), j = Math.floor((z - W.z0) / TS); return i < 0 || j < 0 || i >= NTX || j >= NTZ ? -1 : j * NTX + i; };
 const tileAt = (x, z) => { const k = tix(x, z); return k < 0 ? null : TA[k]; };
 const ground = (x, z) => {
+  if (innen && Math.abs(x - innen.cx) < innen.w / 2 + 0.6 && Math.abs(z - innen.cz) < innen.d / 2 + 0.6) return innen.y;
   const k = tix(x, z), t = k < 0 ? null : TA[k];
   if (t && t.H) {                                   // geladene Kachel: 2-m-Raster
     const fx = Math.min(Math.max((x - t.x0) / STEP, 0), TG - 1.001), fz = Math.min(Math.max((z - t.z0) / STEP, 0), TG - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, o = j * TG + i, H = t.H;
@@ -758,7 +759,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyM') toggleMap();
   if (mapOpen) return;
-  if (e.code === 'KeyE' && !fly) { if (drive) exitCar(); else enterCar(); }
+  if (e.code === 'KeyE' && !fly) tasteE();
   if (e.code === 'KeyV' && drive) { cockpit = !cockpit; look.yaw = look.pitch = 0; }
   if (e.code === 'KeyP') { qAuto = false; setQ(Q === 0 ? 3 : Q - 1); }
   if (e.code === 'KeyB') blau = !blau;
@@ -766,7 +767,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') angriff('tritt');
   if (e.code === 'KeyR') radioToggle();
   if (e.code === 'KeyT') radioNext();
-  if (e.code === 'KeyF' && !drive) { fly = !fly; if (fly) flyPos.set(player.x, player.y + 30, player.z); else { player.x = flyPos.x; player.z = flyPos.z; player.y = Math.max(ground(player.x, player.z), Math.min(flyPos.y, 400)); player.vy = 0; unstick(); } }
+  if (e.code === 'KeyF' && !drive && !innen) { fly = !fly; if (fly) flyPos.set(player.x, player.y + 30, player.z); else { player.x = flyPos.x; player.z = flyPos.z; player.y = Math.max(ground(player.x, player.z), Math.min(flyPos.y, 400)); player.vy = 0; unstick(); } }
   if (SPOTS[e.code] && !drive) { const s = SPOTS[e.code]; if (s === 'start') teleport(W.start[0], W.start[1]); else { const p = W.pois.find(q => q.n === s); if (p) teleport(p.x, p.z); } }
   if (e.code === 'Space') e.preventDefault();
 });
@@ -978,13 +979,14 @@ function inside(x, z) {      // liegt der Punkt in einem Gebaeudegrundriss?
   return false;
 }
 function unstick() {
-  if (!inside(player.x, player.z)) return;
+  if (innen || !inside(player.x, player.z)) return;
   for (let r = 2; r < 80; r += 2) for (let a = 0; a < 6.28; a += 0.4) {
     const x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r;
     if (x > W.x0 + 2 && x < W.x1 - 2 && z > W.z0 + 2 && z < W.z1 - 2 && !inside(x, z)) { player.x = x; player.z = z; player.y = Math.max(player.y, ground(x, z)); return; }
   }
 }
 function teleport(x, z, yaw) {
+  if (innen) hausRaus(true);
   player.x = x; player.z = z; unstick(); player.y = ground(player.x, player.z); player.vy = 0; fly = false;
   if (yaw !== undefined) { cam.yaw = yaw; player.yaw = yaw; }
 }
@@ -1061,7 +1063,7 @@ function loop(now) {
       else { if (ground(nx, oz) - g0 < 1.6 * Math.abs(nx - ox)) player.x = nx; else if (ground(ox, nz) - g0 < 1.6 * Math.abs(nz - oz)) player.z = nz; }
       let d = Math.atan2(-mx, -mz) - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); player.yaw += d * Math.min(1, dt * 12);
     }
-    collide(0.42);
+    if (innen) innenStoss(); else collide(0.42);
     player.x = Math.min(W.x1 - 1, Math.max(W.x0 + 1, player.x)); player.z = Math.min(W.z1 - 1, Math.max(W.z0 + 1, player.z));
     const g = ground(player.x, player.z);
     if (player.onGround && keys.Space && !mapOpen) { player.vy = 5.2; player.onGround = false; }
@@ -1071,9 +1073,11 @@ function loop(now) {
     figY += (surf(player.x, player.z) + 0.015 - figY) * Math.min(1, dt * 12); figure.position.set(player.x, player.y + figY, player.z); figure.rotation.y = player.yaw;
     const ty = player.y + 1.55, cp = Math.cos(cam.pitch);
     let ex = player.x + sy * cp * cam.dist, ez = player.z + cy * cp * cam.dist, ey = ty + Math.sin(cam.pitch) * cam.dist;
-    const k = Math.max(0.12, boom(player.x, player.z, ex, ez) - 0.06);
+    const k = innen ? 1 : Math.max(0.12, boom(player.x, player.z, ex, ez) - 0.06);
     ex = player.x + (ex - player.x) * k; ez = player.z + (ez - player.z) * k; ey = ty + (ey - ty) * k;
-    ey = Math.max(ey, ground(ex, ez) + 0.9);
+    if (!innen) ey = Math.max(ey, ground(ex, ez) + 0.9);
+    if (innen) { const I = innen, lim = (p, e, lo, hi) => e > hi ? (hi - p) / (e - p) : e < lo ? (lo - p) / (e - p) : 1, kk = Math.max(0.05, Math.min(1, lim(player.x, ex, I.cx - I.w / 2 + 0.3, I.cx + I.w / 2 - 0.3), lim(player.z, ez, I.cz - I.d / 2 + 0.3, I.cz + I.d / 2 - 0.3), lim(ty, ey, I.y + 0.3, I.y + 2.4)));      // Kamera bleibt im Zimmer
+      ex = player.x + (ex - player.x) * kk; ez = player.z + (ez - player.z) * kk; ey = ty + (ey - ty) * kk; figure.visible = Math.hypot(ex - player.x, ez - player.z, ey - ty) > 0.75; }
     camera.position.set(ex, ey, ez); camera.lookAt(player.x, ty, player.z);
     fx = player.x - sy * 35; fz = player.z - cy * 35; fy = player.y;
   }
@@ -1112,7 +1116,8 @@ function hud() {
   $('addr').textContent = (ad ? 'nächstes Haus: ' + ad + ' · ' : '') + 'Höhe ' + Math.round((fly ? flyPos.y : player.y) + W.ybase) + ' m ü. NHN' + (fps ? ' · ' + fps + ' Bilder/s · Qualität ' + QNAME[Q] : '');
   $('mode').innerHTML = drive ? 'E = aussteigen · V = Ansicht · R/T = Radio · M = Karte' : (fly ? '<b>Flugmodus</b> · F = zurück auf den Boden' : 'M = Karte · F = Flugmodus · 1–4 = Orte');
   const nc = !drive && !fly && nearCar(); $('hint').style.display = nc ? 'block' : 'none'; if (nc) $('hint').textContent = 'E  einsteigen';
-  radioHud(); $('street').style.bottom = '44px'; document.body.classList.toggle('nahauto', !!nc); document.body.classList.toggle('fahrt', !!drive); $('bR').classList.toggle('an', radio.on);
+  radioHud(); $('street').style.bottom = '44px'; hausNah = null; let ht = ''; if (!nc && !drive && !fly) { if (innen) { if (Math.hypot(player.x - innen.tx, player.z - innen.tz) < 1.4) ht = 'E  Haus verlassen'; } else { hausNah = hausSuche(); if (hausNah) ht = 'E  Haus betreten'; } } if (ht) { $('hint').style.display = 'block'; $('hint').textContent = ht; }
+  document.body.classList.toggle('nahauto', !!nc || !!ht); document.body.classList.toggle('fahrt', !!drive); $('bR').classList.toggle('an', radio.on);
 }
 const mctx = $('mini').getContext('2d');
 function minimap() {
@@ -1146,7 +1151,7 @@ function minimap() {
   const up = e => { tp.delete(e.pointerId); pinch = 0; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   const hold = (id, code) => { const b = $(id), on = e => { e.preventDefault(); keys[code] = true; b.classList.add('an'); }, off = () => { keys[code] = false; b.classList.remove('an'); }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off); };
   hold('bA', 'Space');
-  $('bE').addEventListener('click', () => { if (fly) return; if (drive) exitCar(); else enterCar(); });
+  $('bE').addEventListener('click', () => { if (!fly) tasteE(); });
   $('bV').addEventListener('click', () => { if (drive) { cockpit = !cockpit; look.yaw = look.pitch = 0; } });
   $('bR').addEventListener('click', () => radioToggle());
   $('bT').addEventListener('click', () => radioNext());
@@ -1351,16 +1356,98 @@ function leben(dt) {
   for (const c of COPS) near = Math.min(near, Math.hypot(c.x - player.x, c.z - player.z));
   if (stern > 0) {
     unitT -= dt; if (unitT <= 0 && units.length < stern) { unitT = units.length ? 6 : 2.5; unitSpawn(); }
-    if (near > 130) lostT += dt; else lostT = 0;
+    if (near > 130 || innen) lostT += dt; else lostT = 0;
     if (lostT > 22) { heat = stern = 0; lostT = 0; for (const q of units) { q.ai = false; if (Math.hypot(q.x - player.x, q.z - player.z) > 90) carGone(q); } }
     // Festnahme: Beamter erreicht dich zu Fuss, oder du stehst im Auto neben einem Streifenwagen
-    if (!drive) { if (COPS.some(c => c.st === 'jagd' && Math.hypot(c.x - player.x, c.z - player.z) < 1.15)) festnahme(); bustT = 0; }
+    if (innen) bustT = 0; else if (!drive) { if (COPS.some(c => c.st === 'jagd' && Math.hypot(c.x - player.x, c.z - player.z) < 1.15)) festnahme(); bustT = 0; }
     else if (Math.abs(drive.v) < 1.6 && near < 7) { bustT += dt; if (bustT > 2.5) festnahme(); } else bustT = 0;
   } else for (const q of cars) if (q.unit && !q.ai && q !== drive && Math.hypot(q.x - player.x, q.z - player.z) > 320) { carGone(q); break; }
   sirene(stern > 0 ? near : 1e9);
   const F = $('fahndung'); F.style.display = stern ? 'block' : 'none'; if (stern) { F.className = 'hud' + (lostT > 3 ? ' weg' : ''); F.innerHTML = '★'.repeat(stern) + '☆'.repeat(3 - stern) + '<small>' + (lostT > 3 ? 'ABGEHÄNGT …' : 'GESUCHT') + '</small>'; }
 }
-window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
+// ---- Haeuser betreten: je Gebaeude eine zufaellig moeblierte Wohnung --------------------
+let innen = null, MOEBEL = null, hausNah = null, hausLade = false;
+function ringAt(x, z) {
+  const cell = rgrid[Math.min(GNZ - 1, Math.max(0, ((z - W.z0) / CELL | 0) + 1)) * GNX + Math.min(GNX - 1, Math.max(0, ((x - W.x0) / CELL | 0) + 1))]; if (!cell) return -1;
+  for (const ri of cell) { const r = rings[ri]; if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue; let n = 0;
+    for (let e = r.a; e < r.b; e++) { const x1 = edges[e * 4], z1 = edges[e * 4 + 1], x2 = edges[e * 4 + 2], z2 = edges[e * 4 + 3]; if ((z1 > z) !== (z2 > z) && x < x1 + (z - z1) / (z2 - z1) * (x2 - x1)) n++; }
+    if (n & 1) return ri; }
+  return -1;
+}
+function hausSuche() {      // steht der Spieler direkt an einer Hauswand?
+  const x = player.x, z = player.z; let best = 1.5 * 1.5, hit = null;
+  for (const e of cellAt(x, z)) { const x1 = edges[e * 4], z1 = edges[e * 4 + 1], dx = edges[e * 4 + 2] - x1, dz = edges[e * 4 + 3] - z1, l2 = dx * dx + dz * dz || 1e-9, t = Math.min(1, Math.max(0, ((x - x1) * dx + (z - z1) * dz) / l2)), cx = x1 + t * dx, cz = z1 + t * dz, d2 = (x - cx) ** 2 + (z - cz) ** 2; if (d2 < best) { best = d2; hit = [cx, cz]; } }
+  if (!hit) return null; const d = Math.sqrt(best) || 1, ri = ringAt(hit[0] + (hit[0] - x) / d * 0.6, hit[1] + (hit[1] - z) / d * 0.6); if (ri < 0) return null;
+  const r = rings[ri]; return r.x1 - r.x0 < 4.5 || r.z1 - r.z0 < 4.5 ? null : ri;
+}
+async function moebelLaden() {
+  if (MOEBEL) return; const dd = await fetch('moebel.json').then(r => r.json()), L = new GLTFLoader(), M = {};
+  const g = await new Promise((ok, err) => L.parse(JSON.stringify(dd), '', ok, err)); g.scene.traverse(o => { if (o.isMesh) { o.material.envMapIntensity = 0.55; o.material.metalness = 0; } }); for (const c of [...g.scene.children]) { c.position.set(0, 0, 0); M[c.name] = c; }
+  MOEBEL = M;
+}
+function tasteE() {
+  if (drive) return exitCar(); if (innen) return hausRaus(false); if (nearCar()) return enterCar(); if (hausNah !== null || (hausNah = hausSuche()) !== null) hausRein(hausNah);
+}
+async function hausRein(ri) {
+  if (innen || hausLade || ri === null || ri < 0) return; hausLade = true; $('lade').textContent = 'öffne Tür …';
+  try { await moebelLaden(); } catch (e) { console.error(e); hausLade = false; return; } hausLade = false; if (drive || innen) return;
+  let sd = (ri + 1) * 2654435761 >>> 0; const R = () => { sd = (sd + 0x6D2B79F5) >>> 0; let t = sd; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }, pick = a => a[R() * a.length | 0];
+  const r = rings[ri], w = Math.min(11, Math.max(5.5, r.x1 - r.x0 - 1)), d = Math.min(9, Math.max(5, r.z1 - r.z0 - 1)), cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, y = ground(cx, cz) - 40, H = 2.6, S = 0.72, fl = R() < 0.5 ? -1 : 1;
+  const g = new THREE.Group(); g.position.set(cx, y, cz); g.updateMatrixWorld(true); const obs = [];
+  const mat = (c, o = {}) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.9, envMapIntensity: 0.5 }, o)); return m; };
+  const box = (bw, bh, bd, x, yy, z, m) => { const q = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); q.position.set(x, yy, z); g.add(q); return q; };
+  // Boden mit Dielen, Decke, Waende
+  { const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'), tone = pick([[150, 108, 70], [176, 138, 96], [120, 88, 60], [196, 170, 132]]);
+    for (let i = 0; i < 8; i++) { const k = 0.86 + R() * 0.26; q.fillStyle = `rgb(${tone[0] * k | 0},${tone[1] * k | 0},${tone[2] * k | 0})`; q.fillRect(0, i * 32, 256, 31); q.fillStyle = 'rgba(0,0,0,.28)'; q.fillRect(0, i * 32 + 31, 256, 1); q.fillRect((R() * 256) | 0, i * 32, 1, 31); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 2.2, d / 2.2); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xffffff, { map: t, roughness: 0.7 })); f.rotation.x = -Math.PI / 2; g.add(f);
+    const ce = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xf4f1ea)); ce.rotation.x = Math.PI / 2; ce.position.y = H; g.add(ce); }
+  const wc = pick([0xe9e2d2, 0xdfe6e4, 0xe8d9c6, 0xd9dfd0, 0xeee9e0, 0xd6dde8, 0xead7d0]), wm = mat(wc), wm2 = mat(R() < 0.45 ? pick([0x7d93a8, 0x9aa986, 0xb88d6a, 0x8e7f9c, 0xc2a35c]) : wc), sock = mat(0xf7f5f0);
+  box(w, H, 0.1, 0, H / 2, -d / 2 - 0.05, wm2); box(w, H, 0.1, 0, H / 2, d / 2 + 0.05, wm); box(0.1, H, d, -w / 2 - 0.05, H / 2, 0, wm); box(0.1, H, d, w / 2 + 0.05, H / 2, 0, wm);
+  box(w, 0.09, 0.02, 0, 0.045, -d / 2 + 0.01, sock); box(w, 0.09, 0.02, 0, 0.045, d / 2 - 0.01, sock); box(0.02, 0.09, d, -w / 2 + 0.01, 0.045, 0, sock); box(0.02, 0.09, d, w / 2 - 0.01, 0.045, 0, sock);
+  // Tuer (Suedwand) und Fenster
+  const tx = fl * (w / 2 - 1.1); box(1.0, 2.05, 0.06, tx, 1.025, d / 2 - 0.03, mat(pick([0x6b4a32, 0xf2efe8, 0x3c4a3f, 0x7a2f28]), { roughness: 0.6 })); box(0.04, 0.12, 0.05, tx - 0.36, 1.02, d / 2 - 0.08, mat(0xc9c2a8, { metalness: 0.8, roughness: 0.3 }));
+  const glas = new THREE.MeshStandardMaterial({ color: 0xbfd9ee, emissive: 0xcfe6ff, emissiveIntensity: 1.5, roughness: 0.2 }), rahmen = mat(0xfbfaf6);
+  const fenster = (x, z, rot) => { const f = new THREE.Group(); f.position.set(x, 1.45, z); f.rotation.y = rot; const a = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.25, 0.04), rahmen), b = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.09, 0.05), glas), c = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.25, 0.06), rahmen), e = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.22), rahmen); e.position.set(0, -0.65, 0.08); f.add(a, b, c, e); g.add(f); };
+  const nf = w > 8 ? 3 : 2; for (let i = 0; i < nf; i++) fenster(-w / 2 + (i + 0.5) * w / nf, -d / 2 + 0.02, 0); fenster(-fl * (w / 2 - 0.02), -d * 0.12, -fl * Math.PI / 2 * -1);
+  // Moebel stellen: rot 0 = Vorderseite zeigt nach Sueden (+z)
+  const put = (n, x, z, rot, yy = 0, solid = true) => { const src = MOEBEL[n]; if (!src) return null; const o = src.clone(true); o.scale.setScalar(S); o.rotation.y = rot + Math.PI; o.position.set(x, yy, z); g.add(o); o.updateMatrixWorld(true);
+    if (solid) { const b = new THREE.Box3().setFromObject(o); obs.push([b.min.x, b.max.x, b.min.z, b.max.z]); } return o; };
+  const X = v => fl * v;      // Grundriss zufaellig gespiegelt
+  // Wohnecke an der West- bzw. Ostwand
+  const wx = -w / 2 + 0.62, sofaZ = -d / 2 + 2.2;
+  put(pick(['couch', 'couch_pillows']), X(wx), sofaZ, X(1) > 0 ? Math.PI / 2 : -Math.PI / 2);
+  put(pick(['rug_rectangle_A', 'rug_rectangle_stripes_A', 'rug_oval_A', 'rug_rectangle_B']), X(wx + 1.75), sofaZ, Math.PI / 2, 0.005, false);
+  put('table_low', X(wx + 1.75), sofaZ, Math.PI / 2);
+  if (R() < 0.8) put(pick(['armchair', 'armchair_pillows']), X(wx + 1.9), sofaZ + 1.75, Math.PI);
+  put('lamp_standing', X(-w / 2 + 0.45), -d / 2 + 0.45, 0);
+  put(pick(['cabinet_medium_decorated', 'cabinet_medium']), X(wx + 2.7), -d / 2 + 0.4, 0);
+  put(pick(['pictureframe_large_A', 'pictureframe_large_B', 'pictureframe_medium']), X(-w / 2 + 0.08), sofaZ, X(1) > 0 ? Math.PI / 2 : -Math.PI / 2, 1.65, false);
+  // Essplatz oder Bett in der anderen Haelfte
+  const ox = w / 2 - 1.9;
+  if (w >= 7.5 && R() < 0.6) { const dbl = R() < 0.6; put(dbl ? pick(['bed_double_A', 'bed_double_B']) : 'bed_single_A', X(w / 2 - (dbl ? 1.2 : 0.7)), -d / 2 + 1.15, 0); put('cabinet_small_decorated', X(w / 2 - (dbl ? 2.8 : 1.75)), -d / 2 + 0.42, 0); put('lamp_table', X(w / 2 - (dbl ? 2.8 : 1.75)), -d / 2 + 0.42, 0, 0.72, false);
+    if (d >= 6.5) { put('table_small', X(ox - 0.4), d / 2 - 2.0, 0); put(pick(['chair_A', 'chair_B', 'chair_C']), X(ox - 0.4), d / 2 - 2.75, 0); put('chair_stool', X(ox + 0.45), d / 2 - 2.0, 0); } }
+  else { const lang = w >= 8 && R() < 0.5, tz = -0.1, tn = lang ? 'table_medium_long' : 'table_medium', ch = pick(['chair_A', 'chair_B', 'chair_C']); put(tn, X(ox - 0.3), tz, 0);
+    put(ch, X(ox - 0.3), tz - 1.05, 0); put(ch, X(ox - 0.3), tz + 1.05, Math.PI); if (R() < 0.7) put(ch, X(ox - 0.3 - (lang ? 1.4 : 1.05)), tz, Math.PI / 2 * X(1)); if (R() < 0.5) put(ch, X(ox - 0.3 + (lang ? 1.4 : 1.05)), tz, -Math.PI / 2 * X(1));
+    put(pick(['shelf_B_large_decorated', 'shelf_B_small_decorated']), X(ox - 0.3), -d / 2 + 0.2, 0, 1.25, false); }
+  put(pick(['cactus_medium_A', 'cactus_small_A']), X(w / 2 - 0.5), d / 2 - 0.5, 0);
+  if (R() < 0.7) put('pictureframe_medium', X(0.4), d / 2 - 0.08, Math.PI, 1.6, false);
+  const l1 = new THREE.PointLight(0xffe2b8, 26, 14, 2); l1.position.set(-w / 4, 2.2, 0); const l2 = new THREE.PointLight(0xffeeda, 22, 14, 2); l2.position.set(w / 4, 2.2, 0); g.add(l1, l2);
+  scene.add(g);
+  innen = { g, cx, cz, y, w, d, obs: obs.map(b => [b[0], b[1], b[2], b[3]]), tx: cx + tx, tz: cz + d / 2 - 0.75, out: [player.x, player.z, player.yaw], dist: cam.dist, sonne: sun.intensity };
+  sun.intensity = 0; player.x = innen.tx; player.z = innen.tz; player.y = y; player.vy = 0; player.onGround = true; player.yaw = 0; cam.yaw = 0; cam.pitch = 0.22; cam.dist = Math.min(cam.dist, 3.4); $('lade').textContent = '';
+}
+function hausRaus(sofort) {
+  const I = innen; if (!I) return; if (!sofort && Math.hypot(player.x - I.tx, player.z - I.tz) > 1.4) return;
+  scene.remove(I.g); I.g.traverse(o => { if (o.isMesh && o.geometry.type !== 'BufferGeometry') { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+  innen = null; sun.intensity = I.sonne; cam.dist = I.dist; player.x = I.out[0]; player.z = I.out[1]; player.yaw = I.out[2] + Math.PI; player.y = ground(player.x, player.z); player.vy = 0;
+}
+function innenStoss() {      // Waende und Moebel
+  const I = innen, R = 0.33; player.x = Math.min(I.cx + I.w / 2 - R, Math.max(I.cx - I.w / 2 + R, player.x)); player.z = Math.min(I.cz + I.d / 2 - R, Math.max(I.cz - I.d / 2 + R, player.z));
+  for (const b of I.obs) { const x0 = b[0] - R, x1 = b[1] + R, z0 = b[2] - R, z1 = b[3] + R; if (player.x <= x0 || player.x >= x1 || player.z <= z0 || player.z >= z1) continue;
+    const dl = player.x - x0, dr = x1 - player.x, du = player.z - z0, dd = z1 - player.z, m = Math.min(dl, dr, du, dd); if (m === dl) player.x = x0; else if (m === dr) player.x = x1; else if (m === du) player.z = z0; else player.z = z1; }
+}
+window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, hausSuche, hausRein, hausRaus, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
 </script>
 </body>
 </html>

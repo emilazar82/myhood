@@ -10,7 +10,7 @@ Idar-Oberstein als offene Spielwelt im Browser: 6 × 4 km zum Laufen und Fahren,
 |---|---|
 | W A S D, Maus | laufen, umsehen |
 | Shift / Leertaste | rennen / springen |
-| E | ins Auto ein- und aussteigen |
+| E | ins Auto ein- und aussteigen; an einer Hauswand: Haus betreten |
 | V | Cockpit / Außenansicht |
 | R / T | Radio an/aus, Sender wechseln |
 | M | Karte mit Sehenswürdigkeiten und Navigation |
@@ -30,6 +30,7 @@ Three.js, eine einzige `index.html`. Die Welt liegt in 24 Kacheln zu je 1 km unt
 - Auto: „Ford Mustang GT3 2024" von vecarz (Sketchfab), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – komprimiert
 - Polizeiauto: eigene Bearbeitung desselben Modells (neue Lackierung, Blaulichtbalken), ebenfalls CC BY 4.0
 - Figur: „Man" von Quaternius, CC0
+- Möbel: „KayKit Furniture Bits" von Kay Lousberg, CC0
 - Texturen: ambientCG, CC0 · Himmel: Poly Haven, CC0
 - three.js: MIT
 
