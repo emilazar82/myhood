@@ -149,7 +149,7 @@
     <tr><td>Q / C</td><td>Faustschlag / Tritt (auch linke / rechte Maustaste)</td></tr>
     <tr><td>Auto</td><td>nimmt bei Unfällen Schaden: erst Rauch, dann Feuer, dann fliegt es in die Luft</td></tr>
     <tr><td>B</td><td>Blaulicht im Polizeiauto an/aus</td></tr>
-    <tr><td>P</td><td>Bildeffekte an/aus (falls es ruckelt)</td></tr>
+    <tr><td>P</td><td>Bildqualität von Hand umschalten (sonst passt sie sich selbst an)</td></tr>
   </table>
   <p class="tipp"><b>Links</b> der Steuerknüppel zum Laufen und Fahren, <b>rechts</b> wischen zum Umsehen. Die runden Tasten: Springen bzw. Handbremse, Faustschlag und Tritt, Einsteigen, Ansicht, Radio und oben links die Karte. Am besten im Querformat.</p>
   <button id="go" disabled>Lade Daten …</button>
@@ -191,7 +191,7 @@ const ground = (x, z) => {
 };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(PR);
+let PRV = PR; renderer.setPixelRatio(PRV);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.78;
 const scene = new THREE.Scene();
@@ -209,8 +209,18 @@ composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, 4, 4); gtao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12 }); gtao.blendIntensity = 0.9; composer.addPass(gtao);
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.14, 0.5, 0.92); composer.addPass(bloom);
 composer.addPass(new OutputPass());
-let post = !MOBIL;
-const resize = () => { renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(PR); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+let post = !MOBIL, Q = MOBIL ? 1 : 3, qAuto = true, qMs = 0, qN = 0, qWarm = 6, fps = 0;
+const QNAME = ['minimal', 'niedrig', 'mittel', 'hoch'];
+function setQ(q) {      // 3 hoch: alle Effekte · 2 mittel: ohne Nachbearbeitung · 1 niedrig: kleinere Aufloesung und Schatten · 0 minimal: ohne Schatten
+  Q = Math.max(0, Math.min(3, q)); post = Q >= 3; PRV = Math.min(devicePixelRatio, [0.8, 1, 1.5, 2][Q], MOBIL ? 1.5 : 2);
+  sun.castShadow = Q > 0; const ms = Q >= 2 ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  renderer.shadowMap.autoUpdate = Q >= 3; renderer.shadowMap.needsUpdate = true; resize();
+}
+function qTick(ms) {      // misst die Bildrate und nimmt bei unter 38 Bildern je Sekunde eine Stufe zurueck
+  if (ms > 3000) return; qMs += ms; qN++; if (qMs < 2500) return; fps = Math.round(qN * 1000 / qMs); qMs = qN = 0;
+  if (qWarm > 0) { qWarm -= 2.5; return; } if (qAuto && !loading && fps < 38 && Q > 0) { setQ(Q - 1); qWarm = 4; }
+}
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); renderer.setPixelRatio(PRV); composer.setPixelRatio(PRV); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
 const NOISE = `float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -289,7 +299,7 @@ function stream(dt) {
   const x = fly ? flyPos.x : player.x, z = fly ? flyPos.z : player.z;
   if (!loading) { const t = wanted(x, z, LOAD_R).find(t => t.state === 0 && (t.err || 0) < 3); if (t) loadTile(t); }
   for (const t of TA) if (t && t.state === 2 && tdist(t, x, z) > DROP_R) dropTile(t);
-  for (const t of TA) if (t && t.chunks) for (const c of t.chunks) { const near = Math.hypot(c.x - x, c.z - z) < (MOBIL ? 190 : 300); for (const m of c.near) m.visible = near; for (const m of c.far) m.visible = !near; }
+  for (const t of TA) if (t && t.chunks) for (const c of t.chunks) { const near = Math.hypot(c.x - x, c.z - z) < [120, 170, 230, 300][Q]; for (const m of c.near) m.visible = near; for (const m of c.far) m.visible = !near; }
   $('lade').textContent = loading ? 'lade Umgebung …' : '';
 }
 
@@ -750,7 +760,7 @@ addEventListener('keydown', e => {
   if (mapOpen) return;
   if (e.code === 'KeyE' && !fly) { if (drive) exitCar(); else enterCar(); }
   if (e.code === 'KeyV' && drive) { cockpit = !cockpit; look.yaw = look.pitch = 0; }
-  if (e.code === 'KeyP') post = !post;
+  if (e.code === 'KeyP') { qAuto = false; setQ(Q === 0 ? 3 : Q - 1); }
   if (e.code === 'KeyB') blau = !blau;
   if (e.code === 'KeyQ') angriff('schlag');
   if (e.code === 'KeyC') angriff('tritt');
@@ -1007,6 +1017,7 @@ function boom(tx, tz, ex, ez) {
 let last = performance.now(), hudT = 0, figY = 0;
 const tmp = new THREE.Vector3(), cq = new THREE.Quaternion(), cq2 = new THREE.Quaternion(), ce = new THREE.Euler();
 function loop(now) {
+  qTick(now - last); if (!renderer.shadowMap.autoUpdate && frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const f = ((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)) || (Math.hypot(pad.x, pad.y) > 0.2 ? pad.y : 0), r = ((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) || (Math.hypot(pad.x, pad.y) > 0.2 ? pad.x : 0);
   const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
@@ -1075,7 +1086,7 @@ function loop(now) {
   if (post) composer.render(); else renderer.render(scene, camera);
   stream(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
   routeT -= dt; if (routeT <= 0) { routeT = 0.5; updateRoute(false); }
-  minimap();
+  if (frameN % 3 === 0) minimap();
   requestAnimationFrame(loop);
 }
 
@@ -1098,7 +1109,7 @@ function hud() {
     } }
   $('street').textContent = name;
   let bb = 30 * 30, ad = ''; { const ht = tileAt(x, z); for (const b of (ht ? ht.bld : [])) { if (!b.a) continue; const d = (b.x - x) ** 2 + (b.z - z) ** 2; if (d < bb) { bb = d; ad = b.a; } } }
-  $('addr').textContent = (ad ? 'nächstes Haus: ' + ad + ' · ' : '') + 'Höhe ' + Math.round((fly ? flyPos.y : player.y) + W.ybase) + ' m ü. NHN';
+  $('addr').textContent = (ad ? 'nächstes Haus: ' + ad + ' · ' : '') + 'Höhe ' + Math.round((fly ? flyPos.y : player.y) + W.ybase) + ' m ü. NHN' + (fps ? ' · ' + fps + ' Bilder/s · Qualität ' + QNAME[Q] : '');
   $('mode').innerHTML = drive ? 'E = aussteigen · V = Ansicht · R/T = Radio · M = Karte' : (fly ? '<b>Flugmodus</b> · F = zurück auf den Boden' : 'M = Karte · F = Flugmodus · 1–4 = Orte');
   const nc = !drive && !fly && nearCar(); $('hint').style.display = nc ? 'block' : 'none'; if (nc) $('hint').textContent = 'E  einsteigen';
   radioHud(); $('street').style.bottom = '44px'; document.body.classList.toggle('nahauto', !!nc); document.body.classList.toggle('fahrt', !!drive); $('bR').classList.toggle('an', radio.on);
@@ -1332,7 +1343,7 @@ let frameN = 0;
 function leben(dt) {
   if (!figSrc) return; frameN++;
   if (festT > 0) { festT -= dt; if (festT <= 0) $('fest').style.display = 'none'; }
-  spawnT -= dt; if (spawnT <= 0 && PEDS.length < PMAX && !fly) { spawnT = 0.12; pedSpawn(); }
+  spawnT -= dt; if (spawnT <= 0 && PEDS.length < Math.min(PMAX, [14, 24, 34, 44][Q]) && !fly) { spawnT = 0.12; pedSpawn(); }
   for (let i = PEDS.length - 1; i >= 0; i--) pedStep(PEDS[i], dt, PEDS);
   for (let i = COPS.length - 1; i >= 0; i--) pedStep(COPS[i], dt, COPS);
   const units = cars.filter(q => q.ai); let near = 1e9;
