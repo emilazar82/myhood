@@ -15,6 +15,7 @@ Idar-Oberstein als offene Spielwelt im Browser: 6 × 4 km zum Laufen und Fahren,
 | R / T | Radio an/aus, Sender wechseln |
 | M | Karte mit Sehenswürdigkeiten und Navigation |
 | F | Flugmodus |
+| Q / C, Maustasten | Faustschlag / Tritt |
 | B | Blaulicht im Polizeiauto an/aus |
 | P | Bildeffekte an/aus |
 
