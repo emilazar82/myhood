@@ -59,7 +59,8 @@
   body.fahrt #bP, body.fahrt #bK { display: none; }
   #bE .tuer { display: none; } body.haus #bE .tuer { display: block; } body.haus #bE .auto { display: none; }
   body.haus #bE { background: rgba(231,181,60,.34); border-color: rgba(255,226,150,.85); }
-  body.touch.haus #hint { display: block !important; bottom: auto; top: 62px; font-size: 14px; }
+  body.touch.haus #hint { display: block !important; bottom: auto; top: 62px; font-size: 15px; pointer-events: auto; padding: 10px 16px; border: 1px solid rgba(255,226,150,.8); background: rgba(120,90,20,.72); }
+  body.touch.haus #hint::before { content: '☝  '; }
   body.nahauto:not(.fahrt) #bE { bottom: calc(max(30px, env(safe-area-inset-bottom)) - 6px); right: calc(max(26px, env(safe-area-inset-right)) + 92px); }
   /* ---- Touch-Steuerung ---- */
   body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
@@ -130,7 +131,7 @@
   <div id="stick" role="application" aria-label="Steuerknüppel: laufen und fahren"><div id="knob"></div></div>
   <button class="tb" id="bM" aria-label="Karte öffnen"><svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13M15 6.5v13"/></svg></button>
   <button class="tb" id="bA" aria-label="Springen, im Auto Handbremse"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5 12 5.5l6 6"/></svg></button>
-  <button class="tb" id="bE" aria-label="Einsteigen, aussteigen, Haus betreten, im Haus benutzen"><svg class="tuer" viewBox="0 0 24 24"><path d="M6 21V4h12v17M3 21h18"/><circle cx="14.500" cy="12.500" r="0.900"/></svg><svg class="auto" viewBox="0 0 24 24"><path d="M4 16v-3l2-5h9l4 5h1v3"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="17" cy="16.5" r="1.8"/><path d="M10 16.5h5M6.5 12.5h11"/></svg></button>
+  <button class="tb" id="bE" aria-label="Einsteigen, aussteigen, Haus betreten, im Haus benutzen"><svg class="tuer" viewBox="0 0 24 24"><path d="M9 11.500V5a1.500 1.500 0 0 1 3 0v5.500m0-1a1.500 1.500 0 0 1 3 0v1.500m0-.500a1.500 1.500 0 0 1 3 0V15c0 3.300-2.200 6-5.500 6h-1c-2 0-3.300-.800-4.500-2.500L4.500 14.500a1.400 1.400 0 0 1 2.300-1.600L9 15.500"/></svg><svg class="auto" viewBox="0 0 24 24"><path d="M4 16v-3l2-5h9l4 5h1v3"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="17" cy="16.5" r="1.8"/><path d="M10 16.5h5M6.5 12.5h11"/></svg></button>
   <button class="tb" id="bV" aria-label="Ansicht wechseln: Cockpit oder außen"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 6 12 6s9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
   <button class="tb" id="bR" aria-label="Radio ein oder aus"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></svg></button>
   <button class="tb" id="bP" aria-label="Faustschlag"><svg viewBox="0 0 24 24"><path d="M6 11V8.500a1.500 1.500 0 0 1 3 0V8a1.500 1.500 0 0 1 3 0v.500a1.500 1.500 0 0 1 3 0V9.500a1.500 1.500 0 0 1 3 0V14c0 3.300-2.500 6-6 6h-1c-3 0-5-2.200-5-5v-4z"/><path d="M6 12.500h7.500"/></svg></button>
@@ -1388,6 +1389,7 @@ async function moebelLaden() {
   MOEBEL = M;
 }
 function sag(txt, ms = 4200) { const n = $('nav'); n.style.display = 'block'; n.textContent = txt; clearTimeout(sag.t); sag.t = setTimeout(() => { if (route) updateRoute(true); else n.style.display = 'none'; }, ms); }
+$('hint').addEventListener('click', () => { if (!fly) tasteE(); });
 function tasteE() {
   if (drive) return exitCar(); if (innen) { const it = innenZiel(); if (it) it.tun(); return; } if (nearCar()) return enterCar(); if (hausNah !== null || (hausNah = hausSuche()) !== null) hausRein(hausNah);
 }
