@@ -15,6 +15,7 @@ Idar-Oberstein als offene Spielwelt im Browser: 6 × 4 km zum Laufen und Fahren,
 | R / T | Radio an/aus, Sender wechseln |
 | M | Karte mit Sehenswürdigkeiten und Navigation |
 | F | Flugmodus |
+| B | Blaulicht im Polizeiauto an/aus |
 | P | Bildeffekte an/aus |
 
 ## Technik
@@ -26,6 +27,7 @@ Three.js, eine einzige `index.html`. Die Welt liegt in 24 Kacheln zu je 1 km unt
 - Geobasisdaten (Gelände DGM1, Gebäude LoD2, Luftbild DOP20): © GeoBasis-DE / LVermGeo RP (2026), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), www.lvermgeo.rlp.de – Daten bearbeitet
 - Straßen, Wege, Orte: © OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright)
 - Auto: „Ford Mustang GT3 2024" von vecarz (Sketchfab), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – komprimiert
+- Polizeiauto: eigene Bearbeitung desselben Modells (neue Lackierung, Blaulichtbalken), ebenfalls CC BY 4.0
 - Figur: „Man" von Quaternius, CC0
 - Texturen: ambientCG, CC0 · Himmel: Poly Haven, CC0
 - three.js: MIT
