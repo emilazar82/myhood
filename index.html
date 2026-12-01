@@ -276,7 +276,7 @@ let drive = null, cockpit = true, mapOpen = false;
 init().catch(e => { $('go').textContent = 'Fehler beim Laden: ' + e.message; console.error(e); });
 
 async function init() {
-  const [welt, fern, mod, karte, fernBild, himmel] = await Promise.all([fetch('welt.json').then(r => r.json()), fetch('fern.json').then(r => r.json()), fetch('modelle.json').then(r => r.json()), img('karte.jpg'), tex('fern.jpg'), bin('himmel.json')]);
+  const [welt, fern, mod, karte, fernBild, himmel] = await Promise.all([fetch('welt.json').then(r => r.json()), fetch('fern.json').then(r => r.json()), fetch('modelle.json').then(r => r.json()), img(MOBIL ? 'karte_m.jpg' : 'karte.jpg'), tex('fern.jpg'), bin('himmel.json')]);
   MOD = mod; W = welt; kartenBild = karte;
   FERN = { nx: fern.nx, nz: fern.nz, step: fern.step, H: new Uint16Array(b64buf(fern.b64)) };
   NTX = Math.round((W.x1 - W.x0) / TS); NTZ = Math.round((W.z1 - W.z0) / TS);
@@ -288,6 +288,7 @@ async function init() {
   GNX = Math.ceil((W.x1 - W.x0) / CELL) + 2; GNZ = Math.ceil((W.z1 - W.z0) / CELL) + 2; grid = new Array(GNX * GNZ); rgrid = new Array(GNX * GNZ);
   prepRoads(); buildShared(); buildFar(fernBild);
   for (const p of W.pois) { const t = tileAt(p.x, p.z); if (t) t.pois.push(p); }
+  try { const o = JSON.parse(localStorage.getItem('myhood_ort') || 'null'); if (o && Date.now() - o[2] < 12 * 3600e3 && o[0] > W.x0 + 30 && o[0] < W.x1 - 30 && o[1] > W.z0 + 30 && o[1] < W.z1 - 30) W.start = [o[0], o[1]]; } catch (e) {}      // nach einem Neuladen am letzten Ort weiter
   player.x = W.start[0]; player.z = W.start[1];
   $('go').textContent = 'Lade Stadt …';
   for (const t of wanted(player.x, player.z, 260)) await loadTile(t);
@@ -300,14 +301,14 @@ async function init() {
 }
 
 // ---- Kacheln: die Stadt wird in 1-km-Stuecken um den Spieler herum geladen ------------
-const LOAD_R = MOBIL ? 520 : 750, DROP_R = MOBIL ? 1100 : 1500;
+const LOAD_R = MOBIL ? 520 : 750, DROP_R = MOBIL ? 800 : 1500;
 const tdist = (t, x, z) => Math.hypot(Math.max(t.x0 - x, 0, x - t.x0 - TS), Math.max(t.z0 - z, 0, z - t.z0 - TS));
 const wanted = (x, z, r) => TA.filter(t => t && tdist(t, x, z) < r).sort((a, b) => tdist(a, x, z) - tdist(b, x, z));
 let loading = 0;
 async function loadTile(t) {
   if (t.state) return; t.state = 1; loading++;
   try {
-    const [d, boden, belag] = await Promise.all([fetch('k/' + t.key + '.json').then(r => { if (!r.ok) throw new Error(t.key + ' ' + r.status); return r.json(); }), tex('k/' + t.key + '_boden.jpg'), tex('k/' + t.key + '_belag.jpg')]);
+    const [d, boden, belag] = await Promise.all([fetch('k/' + t.key + '.json').then(r => { if (!r.ok) throw new Error(t.key + ' ' + r.status); return r.json(); }), tex('k/' + t.key + '_boden.jpg'), tex('k/' + t.key + (MOBIL ? '_belag_m.jpg' : '_belag.jpg'))]);
     belag.colorSpace = THREE.NoColorSpace; boden.anisotropy = 4;
     t.H = new Uint16Array(b64buf(d.terrain)); t.group = new THREE.Group(); t.own = [boden, belag]; t.bld = d.bld;
     buildTerrain(t, boden, belag); await pause();
@@ -1136,7 +1137,7 @@ function loop(now) {
   if (beacon && beacon.visible) beacon.material.opacity = 0.28 + 0.1 * Math.sin(now / 300);
   if (drive) $('tacho').textContent = Math.round(Math.abs(drive.v) * 3.6) + ' km/h' + (drive.burn > 0 ? '  ·  BRENNT – RAUS!' : drive.hp < 99 ? '  ·  Schaden ' + Math.round(100 - drive.hp) + ' %' : '');
   if (post) composer.render(); else renderer.render(scene, camera);
-  stream(dt); innenTick(dt); kraftTick(dt); huhnTick(dt); misTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
+  stream(dt); innenTick(dt); kraftTick(dt); huhnTick(dt); misTick(dt); merkTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
   routeT -= dt; if (routeT <= 0) { routeT = 0.5; updateRoute(false); }
   if (frameN % 3 === 0) minimap();
   requestAnimationFrame(loop);
@@ -1164,7 +1165,7 @@ function hud() {
   $('addr').textContent = (ad ? 'nächstes Haus: ' + ad + ' · ' : '') + 'Höhe ' + Math.round((fly ? flyPos.y : player.y) + W.ybase) + ' m ü. NHN' + (fps ? ' · ' + fps + ' Bilder/s · Qualität ' + QNAME[Q] : '');
   $('mode').innerHTML = drive ? 'E = aussteigen · V = Ansicht · R/T = Radio · M = Karte' : (fly ? '<b>Flugmodus</b> · F = zurück auf den Boden' : 'M = Karte · F = Flugmodus · 1–4 = Orte');
   const nc = !drive && !fly && nearCar(); $('hint').style.display = nc ? 'block' : 'none'; if (nc) $('hint').textContent = 'E  einsteigen';
-  radioHud(); $('street').style.bottom = '44px'; hausNah = null; let ht = ''; if (!nc && !drive && !fly) { if (innen) { const it = innenZiel(); ht = it ? 'E  ' + it.txt : ''; } else { hausNah = hausSuche(); if (hausNah !== null) ht = 'E  Gebäude betreten'; } } if (!ht && !nc && !drive && !fly && !innen && misNah && !MIS) ht = 'E  Auftrag annehmen: ' + misNah.titel; if (ht) { $('hint').style.display = 'block'; $('hint').textContent = MOBIL ? ht.slice(3) : ht; }
+  radioHud(); $('street').style.bottom = '44px'; hausNah = null; let ht = ''; if (!nc && !drive && !fly) { if (innen) { const it = innenZiel(); ht = it ? 'E  ' + it.txt : ''; } else { hausNah = hausSuche(); if (hausNah !== null) ht = 'E  Gebäude betreten'; } } if (misAkt && !drive && !innen) ht = 'E  ' + misAkt.txt; if (!ht && !nc && !drive && !fly && !innen && misNah && !MIS) ht = 'E  Auftrag annehmen: ' + misNah.titel; if (ht) { $('hint').style.display = 'block'; $('hint').textContent = MOBIL ? ht.slice(3) : ht; }
   document.body.classList.toggle('nahauto', !!nc || !!ht); document.body.classList.toggle('haus', !!ht); document.body.classList.toggle('fahrt', !!drive); $('bR').classList.toggle('an', radio.on);
 }
 const mctx = $('mini').getContext('2d');
@@ -1461,6 +1462,7 @@ async function moebelLaden() {
 function sag(txt, ms = 4200) { const n = $('nav'); n.style.display = 'block'; n.textContent = txt; clearTimeout(sag.t); sag.t = setTimeout(() => { if (route) updateRoute(true); else n.style.display = 'none'; }, ms); }
 $('hint').addEventListener('click', () => { if (!fly) tasteE(); });
 function tasteE() {
+  if (misAkt && !drive && !innen) { const a = misAkt; misAkt = null; return a.tun(); }
   if (!drive && !innen && !MIS && misNah) return misStart(misNah);
   if (drive) return exitCar(); if (innen) { const it = innenZiel(); if (it) it.tun(); return; } if (nearCar()) return enterCar(); if (hausNah !== null || (hausNah = hausSuche()) !== null) hausRein(hausNah);
 }
@@ -1772,7 +1774,7 @@ function huhnTick(dt) {
   im.count = N; im.instanceMatrix.needsUpdate = true;
 }
 // ---- Missionen: Auftraggeber stehen als gelbe Marken in der Stadt; Lohn in Euro -----------------------------
-let geld = 0, MIS = null, misDone = {}, misNah = null, misBereit = false, misHudT = 0; const MARK = [];
+let geld = 0, MIS = null, misDone = {}, misNah = null, misAkt = null, misBereit = false, misHudT = 0; const MARK = [];
 try { geld = +localStorage.getItem('myhood_geld') || 0; misDone = JSON.parse(localStorage.getItem('myhood_mis') || '{}') || {}; } catch (e) {}
 function zahl(n) { geld = Math.max(0, Math.round(geld + n)); try { localStorage.setItem('myhood_geld', geld); localStorage.setItem('myhood_mis', JSON.stringify(misDone)); } catch (e) {} misHud(); }
 const snap = (x, z, car) => { const i = nearestNode(x, z, car); return i < 0 ? [x, z] : [gNodes[i].x, gNodes[i].z]; };
@@ -1843,11 +1845,13 @@ const MDEF = [
   { id: 'liefer', titel: 'Spießbraten-Lieferdienst', geber: 'Spießbratenhaus Kammerhof', at: [-1448.3, 28.2], lohn: 0, text: 'Drei Bestellungen, frisch vom Buchenholz. Kalt will das keiner – beeil dich.',
     bau: M => { const H = adressen(M.sx, M.sz, 80, 650, 3); if (H.length < 3) return null; M.temp = 85; M.lohn = 0;
       return H.map((b, k) => ({ txt: () => 'Lieferung ' + (k + 1) + ' von 3: ' + b.a + ' · ' + Math.round(M.temp) + ' °C', ziel: [b.x, b.z, b.a], r: 17, immer: dt => { M.temp -= dt * 0.17; if (M.temp < 30) return 'Der Braten ist kalt. Die Kunden haben abbestellt.'; }, ab: () => { const e = 30 + Math.round(Math.max(0, M.temp - 30) * 1.2); M.lohn += e; sag('„Riecht das gut!“ +' + e + ' €'); } })); } },
-  { id: 'foto', titel: 'Fotosafari', geber: 'Tourist-Information', at: [3.6, -206.1], lohn: 150, text: 'Fünf Sehenswürdigkeiten für den neuen Prospekt: geh hin und sieh sie dir an.',
-    bau: M => { M.S = [/Felsenkirche/, /Schloss Oberstein/, /Bosselstein/, /Mineralienmuseum/, /Stadttheater/].map(ort).filter(Boolean).map(p => ({ p, ok: false })); M.nt = 0;
-      return [{ txt: () => 'Motive: ' + M.S.filter(s => s.ok).length + ' von ' + M.S.length + ' · als Nächstes: ' + (((M.S.filter(s => !s.ok).sort((a, b) => weit(a.p.x, a.p.z) - weit(b.p.x, b.p.z))[0] || {}).p || {}).n || '–'), tick: dt => { const offen = M.S.filter(s => !s.ok).sort((a, b) => weit(a.p.x, a.p.z) - weit(b.p.x, b.p.z)); if (!offen.length) return true;
-        for (const s of offen) { const dx = s.p.x - player.x, dz = s.p.z - player.z, d = Math.hypot(dx, dz); if (d < 95 && !innen && !drive && (-Math.sin(cam.yaw) * dx - Math.cos(cam.yaw) * dz) / d > 0.93) { s.ok = true; M.nt = 0; jingle(true); const w = $('weh'); w.style.transition = 'none'; w.style.background = '#fff'; w.style.opacity = '.85'; requestAnimationFrame(() => { w.style.transition = 'opacity .5s'; w.style.opacity = '0'; setTimeout(() => { w.style.background = ''; }, 600); }); sag('Klick! ' + s.p.n + ' ist im Kasten.'); } }
-        M.nt -= dt; if (M.nt <= 0 && offen[0] && !offen[0].ok) { M.nt = 6; if (!route || route.name !== offen[0].p.n) setTarget(offen[0].p.x, offen[0].p.z, offen[0].p.n); } return false; } }]; } },
+  { id: 'foto', titel: 'Fotosafari', geber: 'Tourist-Information', at: [3.6, -206.1], lohn: 250, text: 'Fünf Motive für den neuen Prospekt. Geh nah heran, richte den Blick aufs Motiv und drück die Aktionstaste.',
+    bau: M => { M.S = [[/Felsenkirche/, 85], [/Schloss Oberstein/, 55], [/Stadttheater/, 40], [/Christuskirche/, 40], [/Jakob Bengel/, 40]].map(([re, r]) => ({ p: ort(re), r, ok: false })).filter(s => s.p); if (M.S.length < 3) return null; M.nt = 0;
+      const offen = () => M.S.filter(s => !s.ok).sort((a, b) => weit(a.p.x, a.p.z) - weit(b.p.x, b.p.z));
+      return [{ txt: () => { const o = offen()[0]; return 'Fotos: ' + M.S.filter(s => s.ok).length + ' von ' + M.S.length + (o ? ' · nächstes Motiv: ' + o.p.n + (weit(o.p.x, o.p.z) < o.r ? ' – hinsehen und auslösen' : ' (' + Math.round(weit(o.p.x, o.p.z) / 10) * 10 + ' m)') : ''); },
+        tick: dt => { const O = offen(); if (!O.length) return true;
+          for (const s of O) { const dx = s.p.x - player.x, dz = s.p.z - player.z, d = Math.hypot(dx, dz); if (d < s.r && !innen && !drive && (-Math.sin(cam.yaw) * dx - Math.cos(cam.yaw) * dz) / d > 0.9) { misAkt = { txt: 'Foto machen: ' + s.p.n, tun: () => { s.ok = true; M.nt = 0; jingle(true); const w = $('weh'); w.style.transition = 'none'; w.style.background = '#fff'; w.style.opacity = '.85'; requestAnimationFrame(() => { w.style.transition = 'opacity .5s'; w.style.opacity = '0'; setTimeout(() => { w.style.background = ''; }, 600); }); sag('Klick! ' + s.p.n + ' ist im Kasten.'); } }; break; } }
+          M.nt -= dt; if (M.nt <= 0) { M.nt = 5; if (!route || route.name !== O[0].p.n) setTarget(O[0].p.x, O[0].p.z, O[0].p.n); } return false; } }]; } },
 ];
 function misInit() {
   if (misBereit || !gNodes.length) return; misBereit = true;
@@ -1878,7 +1882,7 @@ function misTick(dt) {
   if (!misBereit) { misInit(); return; }
   let nah = null; for (const k of MARK) { const dd = Math.hypot(k.d.x - player.x, k.d.z - player.z), v = !MIS && !innen && dd < 420; k.g.visible = v; if (!v) continue; if (dd < 260) k.g.position.set(k.d.x, ground0(k.d.x, k.d.z), k.d.z); k.g.rotation.y += dt; if (dd < 2.6 && !drive && !fly) nah = k.d; }
   if (nah !== misNah) { misNah = nah; if (nah) sag(nah.geber + ': „' + nah.text + '“', 9000); }
-  const M = MIS; if (!M) return; const s = M.steps[M.i];
+  misAkt = null; const M = MIS; if (!M) return; const s = M.steps[M.i];
   if (M.t != null) { M.t -= dt; if (M.t <= 0) return misEnde(false, 'die Zeit ist um.'); }
   if (s.immer) { const r = s.immer(dt); if (typeof r === 'string') return misEnde(false, r); }
   let ok = false;
@@ -1901,6 +1905,7 @@ function misListe() {      // Auftraege in der Kartenliste
   for (const d of MDEF) { const b = document.createElement('button'); b.textContent = (misDone[d.id] ? '✓ ' : '€ ') + d.titel + (d.lohn ? ' · ' + d.lohn + ' €' : ''); b.title = d.geber + ': ' + d.text; b.addEventListener('click', () => { if (MIS) return sag('Erst den laufenden Auftrag beenden.'); setTarget(d.x === undefined ? d.at[0] : d.x, d.x === undefined ? d.at[1] : d.z, d.geber); toggleMap(); }); box.appendChild(b); }
   const rep = document.createElement('button'); rep.textContent = 'Auto reparieren · 80 €'; rep.addEventListener('click', () => { const q = drive || nearCar(); if (!q || q.wrack) return sag('Kein Auto in der Nähe.'); if (q.hp >= 100) return sag('Das Auto ist in Ordnung.'); if (geld < 80) return sag('Dafür fehlt dir das Geld.'); q.hp = 100; q.burn = 0; zahl(-80); misListe(); sag('Auto repariert.'); toggleMap(); }); box.appendChild(rep);
 }
+let merkT = 0; function merkTick(dt) { merkT -= dt; if (merkT > 0) return; merkT = 4; if (innen || fly || festT > 0) return; try { const q = drive || player; localStorage.setItem('myhood_ort', JSON.stringify([Math.round(q.x), Math.round(q.z), Date.now()])); } catch (e) {} }
 window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, MDEF, misStart, misEnde, misTick, get MIS() { return MIS; }, get geld() { return geld; }, get drive() { return drive; }, enterCar, cars, get decks() { return W.decks; }, deckAt, ground0, HUEHNER, get huhnMesh() { return huhnMesh; }, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, hausTyp, ringAt, rings, tileAt, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
 </script>
 </body>
