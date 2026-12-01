@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>myhood – Idar-Oberstein im GTA1-Stil</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="myhood – Open-World-Actionspiel aus der Vogelperspektive im Stil der 90er im echten Idar-Oberstein: echte Straßen und Gebäude, Autos, Verkehr und Polizei. Spielbar am PC und auf dem Handy.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;700&family=Vazirmatn:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--saf:#f2b01e;--tq:#19b5a5;--red:#c8203a;--cream:#f4ead2;--ink:#0b1020;--pad-t:max(10px,env(safe-area-inset-top));--pad-l:max(10px,env(safe-area-inset-left));--pad-r:max(10px,env(safe-area-inset-right));--pad-b:max(10px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:var(--cream);font-family:Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hide{display:none!important}
+.dsp{font-family:Bungee,Impact,"Arial Black",sans-serif;letter-spacing:.02em}
+.fa{font-family:Vazirmatn,Tahoma,sans-serif;direction:rtl}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 0 #000,0 0 6px rgba(0,0,0,.8)}
+#tl{position:absolute;left:var(--pad-l);top:var(--pad-t);display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+#mini{width:132px;height:132px;border-radius:14px;border:3px solid rgba(244,234,210,.85);box-shadow:0 4px 18px rgba(0,0,0,.6);pointer-events:auto;background:#12151b}
+#clock{position:absolute;left:8px;top:6px;font:700 12px Rubik,sans-serif;background:rgba(0,0,0,.55);padding:1px 6px;border-radius:6px}
+#street{font:600 12px Rubik,sans-serif;background:rgba(11,16,32,.72);padding:2px 8px;border-radius:6px;max-width:190px;text-shadow:none}
+#street:empty{display:none}
+#tr{position:absolute;right:var(--pad-r);top:var(--pad-t);text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+#money{font-family:Bungee,Impact,sans-serif;font-size:clamp(20px,3.4vw,34px);color:var(--saf);line-height:1;-webkit-text-stroke:.09em #2a1c00;paint-order:stroke fill}
+#money small{font-size:.42em;margin-left:6px;color:var(--cream);-webkit-text-stroke:0}
+#gain{font:700 15px Rubik,sans-serif;color:#7dffa0;opacity:0;transform:translateY(-6px);transition:opacity .3s,transform .3s}
+#gain.on{opacity:1;transform:none}#gain.neg{color:#ff7a7a}
+#stars{font-size:clamp(20px,3vw,30px);line-height:1;letter-spacing:2px}
+#stars b{color:rgba(255,255,255,.22);font-weight:400}#stars b.on{color:#ffd21e;text-shadow:0 0 10px #ff9a1e,0 2px 0 #000}
+#stars.blink b.on{animation:bl .5s steps(2) infinite}@keyframes bl{50%{opacity:.25}}
+.bar{width:150px;height:9px;background:rgba(0,0,0,.6);border:1.5px solid rgba(255,255,255,.55);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c8203a,#ff5a6e);transition:width .2s}
+#hp.low i{animation:bl .4s steps(2) infinite}
+#veh{display:none;flex-direction:column;align-items:flex-end;gap:2px}#veh.on{display:flex}
+#veh .bar i{background:linear-gradient(90deg,#19b5a5,#7af0e0)}
+#vname{font:700 12px Rubik,sans-serif;opacity:.9;text-transform:uppercase;letter-spacing:.06em}
+#ammo{font:700 14px Rubik,sans-serif;color:#ffb3b3}
+#obj{position:absolute;left:50%;top:var(--pad-t);transform:translateX(-50%);width:min(520px,calc(100% - 370px));text-align:center;opacity:0;transition:opacity .3s}
+#obj.on{opacity:1}
+#objt{display:inline-block;background:rgba(11,16,32,.78);border:1.5px solid rgba(242,176,30,.7);border-radius:10px;padding:6px 12px;font:600 clamp(12px,1.7vw,15px)/1.3 Rubik,sans-serif;text-shadow:none}
+#objt.flash{animation:fl .9s ease-out}@keyframes fl{0%{background:var(--saf);color:#000}100%{background:rgba(11,16,32,.78)}}
+#timer{font-family:Bungee,Impact,sans-serif;font-size:clamp(20px,3.2vw,30px);margin-top:4px}#timer.low{color:#ff5a5a;animation:bl .5s steps(2) infinite}
+#big{position:absolute;left:0;right:0;top:24%;text-align:center;opacity:0;transform:scale(.9);transition:opacity .35s,transform .35s;padding:0 12px}
+#big.on{opacity:1;transform:none}
+#bigt{font-family:Bungee,Impact,sans-serif;font-size:clamp(24px,min(7vw,13vh),74px);line-height:1;color:var(--cream);-webkit-text-stroke:.09em #000;paint-order:stroke fill;text-shadow:0 .07em 0 #000,0 0 28px rgba(0,0,0,.7)}
+#big.gold #bigt{color:var(--saf)}#big.red #bigt{color:#ff3b4f}
+#bigs{font:700 clamp(13px,2.2vw,22px) Rubik,sans-serif;margin-top:8px}
+#dist{position:absolute;left:var(--pad-l);bottom:calc(var(--pad-b) + 8px);opacity:0;transform:translateX(-14px);transition:opacity .5s,transform .5s}
+#dist.on{opacity:1;transform:none}
+#distn{font-family:Bungee,Impact,sans-serif;font-size:clamp(20px,min(4.6vw,9vh),46px);color:var(--tq);-webkit-text-stroke:.09em #00231f;paint-order:stroke fill;line-height:1}
+#distf{font:700 clamp(16px,2.6vw,26px) Vazirmatn,Tahoma,sans-serif;color:var(--cream)}
+body.touch #dist{left:50%;bottom:auto;top:calc(var(--pad-t) + 58px);text-align:center;transform:translateX(-50%)}body.touch #dist.on{transform:translateX(-50%)}
+#sub{position:absolute;left:50%;bottom:calc(var(--pad-b) + 14px);transform:translateX(-50%);max-width:min(680px,calc(100% - 28px));text-align:center;background:rgba(0,0,0,.66);padding:7px 14px;border-radius:10px;font:600 clamp(12px,1.8vw,16px)/1.35 Rubik,sans-serif;opacity:0;transition:opacity .3s;text-shadow:none}
+#sub.on{opacity:1}
+body.touch #sub{max-width:calc(100% - 440px);bottom:calc(var(--pad-b) + 6px)}
+body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 236px);max-width:calc(100% - 24px)}
+#arrow{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .25s}
+#arrow.on{opacity:1}
+#arrow::before{content:"";position:absolute;left:-16px;top:-15px;border-left:32px solid #ffd21e;border-top:15px solid transparent;border-bottom:15px solid transparent;filter:drop-shadow(0 0 3px #000) drop-shadow(0 0 6px rgba(0,0,0,.8))}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(8,10,22,.42) 100%)}
+#hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,20,40,.9) 100%)}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .9s}#fade.on{opacity:1;transition:opacity 1.8s .7s}
+/* Touch */
+#touch{display:none}body.touch #touch{display:block}
+#touchzone{position:absolute;left:0;top:140px;bottom:0;width:52%;pointer-events:auto}
+#stick{position:absolute;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.07);left:calc(var(--pad-l) + 84px);top:calc(100% - var(--pad-b) - 92px);opacity:.55}
+#stick.on{opacity:1}
+#knob{position:absolute;left:35px;top:35px;width:54px;height:54px;border-radius:50%;background:rgba(244,234,210,.82);box-shadow:0 3px 10px rgba(0,0,0,.5)}
+#touch button{position:absolute;pointer-events:auto;border:2px solid rgba(255,255,255,.55);background:rgba(11,16,32,.55);color:#fff;font:700 13px Rubik,sans-serif;border-radius:50%;text-shadow:0 1px 2px #000;padding:0;touch-action:none}
+#touch button.down{background:rgba(242,176,30,.8);color:#000;transform:scale(.94)}
+#bAct{right:var(--pad-r);bottom:calc(var(--pad-b) + 8px);width:92px;height:92px;border-color:var(--saf)!important}
+#bEnter{right:calc(var(--pad-r) + 100px);bottom:calc(var(--pad-b) + 8px);width:70px;height:70px;border-color:var(--tq)!important}
+#bHorn{right:calc(var(--pad-r) + 6px);bottom:calc(var(--pad-b) + 110px);width:60px;height:60px}
+#bTaxi{right:calc(var(--pad-r) + 76px);bottom:calc(var(--pad-b) + 90px);width:60px;height:60px;border-color:#ffd21e!important;color:#ffd21e!important}
+#bRadio{right:calc(var(--pad-r) + 140px);bottom:calc(var(--pad-b) + 88px);width:46px;height:46px;font-size:18px!important}
+#bPause{left:calc(var(--pad-l) + 142px);top:var(--pad-t);width:40px;height:40px;border-radius:10px!important}
+#bCam{left:calc(var(--pad-l) + 142px);top:calc(var(--pad-t) + 46px);width:40px;height:40px;border-radius:10px!important;font-size:17px!important}
+body.touch #mini{width:112px;height:112px}body.touch #bPause,body.touch #bCam{left:calc(var(--pad-l) + 122px)}
+body.touch #obj{width:min(440px,calc(100% - 400px))}
+body.portrait #obj{top:calc(var(--pad-t) + 150px);width:calc(100% - 20px)}
+/* Karte */
+#mapov{position:fixed;inset:0;background:rgba(6,9,18,.93);z-index:5}
+#mapc{width:100%;height:100%;display:block}
+.maphint{position:absolute;left:0;right:0;bottom:var(--pad-b);text-align:center;font:600 12px Rubik,sans-serif;opacity:.85;padding:0 10px}
+.maphint b{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 4px 0 12px;vertical-align:-1px}
+/* Menü */
+#menu{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;overflow:auto;touch-action:pan-y;background:linear-gradient(180deg,rgba(11,16,32,.35) 0%,rgba(11,16,32,.8) 55%,rgba(11,16,32,.96) 100%);padding:var(--pad-t) 16px var(--pad-b)}
+#menu.paused{background:rgba(11,16,32,.88)}
+.mwrap{width:min(760px,100%);text-align:center;margin:auto}
+.logo{margin:0;font-family:Bungee,Impact,sans-serif;font-size:clamp(40px,min(13vw,24vh),128px);line-height:.86;background:linear-gradient(180deg,#ffd75e 10%,#f2b01e 45%,#c8203a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 5px 0 #000) drop-shadow(0 0 30px rgba(200,32,58,.45))}
+.logo span{display:block;font-size:.3em;margin-top:.25em;background:linear-gradient(180deg,#7af0e0,#19b5a5);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.2em}
+.sub1{font:700 clamp(16px,min(4vw,7vh),34px) Vazirmatn,Tahoma,sans-serif;margin:2px 0 0;color:var(--cream)}
+.sub2{font:600 clamp(11px,1.8vw,15px) Rubik,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:var(--tq);margin:2px 0 14px}
+.btn{font-family:Bungee,Impact,sans-serif;font-size:clamp(17px,3vw,26px);color:#1a1200;background:linear-gradient(180deg,#ffd75e,#f2b01e);border:0;border-bottom:5px solid #9c6c00;border-radius:14px;padding:12px 30px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5);touch-action:manipulation}
+.btn:disabled{filter:grayscale(1);opacity:.6}.btn:active{transform:translateY(3px);border-bottom-width:2px}
+.btn2{font:700 13px Rubik,sans-serif;color:var(--cream);background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.35);border-radius:10px;padding:8px 14px;margin:10px 4px 0;cursor:pointer;touch-action:manipulation}
+#load{font:600 13px Rubik,sans-serif;margin-top:10px;opacity:.85}
+.help{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px auto 0;text-align:left;font:400 12.5px/1.5 Rubik,sans-serif}
+.help>div{background:rgba(11,16,32,.72);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 12px}
+.help h3{margin:0 0 4px;font:700 12px Rubik,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--saf)}
+.help kbd{font:700 11px Rubik,sans-serif;background:rgba(255,255,255,.14);border-radius:4px;padding:1px 5px}
+.fine{font:400 11px Rubik,sans-serif;opacity:.6;margin-top:12px}
+@media (max-width:640px),(max-height:480px){.help{grid-template-columns:1fr 1fr;font-size:11px;gap:6px}.help>div{padding:7px 9px}.sub2{margin-bottom:8px}}
+@media (max-width:480px){.help{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig"></div>
+<div id="hurt"></div>
+<div id="hud" class="hide">
+  <div id="tl"><canvas id="mini" width="264" height="264" aria-label="Minikarte – antippen für Stadtplan"></canvas><div id="clock"></div><div id="street"></div></div>
+  <div id="tr">
+    <div id="money"><span id="moneyv">0</span><small>€</small></div>
+    <div id="gain"></div>
+    <div id="stars" aria-label="Fahndungslevel"></div>
+    <div id="hp" class="bar" aria-label="Gesundheit"><i id="hpb"></i></div>
+    <div id="veh"><span id="vname"></span><div class="bar" aria-label="Fahrzeugzustand"><i id="vdb"></i></div></div>
+    <div id="ammo"></div>
+  </div>
+  <div id="obj"><div id="objt"></div><div id="timer"></div></div>
+  <div id="big"><div id="bigt"></div><div id="bigs"></div></div>
+  <div id="dist"><div id="distn"></div><div id="distf"></div></div>
+  <div id="sub"></div>
+  <div id="arrow"></div>
+  <div id="touch">
+    <div id="touchzone"></div>
+    <div id="stick"><div id="knob"></div></div>
+    <button data-btn="act" id="bAct">BREMSE</button>
+    <button data-btn="enter" id="bEnter">REIN</button>
+    <button data-btn="horn" id="bHorn">HUPE</button>
+    <button data-btn="taxi" id="bTaxi" class="hide">TAXI</button>
+    <button data-btn="radio" id="bRadio" aria-label="Radio">♪</button>
+    <button data-btn="pause" id="bPause" aria-label="Pause">II</button>
+    <button data-btn="cam" id="bCam" aria-label="Zoom">⊕</button>
+  </div>
+</div>
+<div id="fade"></div>
+<div id="mapov" class="hide"><canvas id="mapc"></canvas>
+  <div class="maphint"><b style="background:#ffd21e"></b>Telefon / Ziel<b style="background:#30ff80"></b>Lackiererei (300 €)<b style="background:#ff4fb0"></b>Garage (Autos verkaufen) · Tippen oder <kbd>M</kbd> zum Schließen</div>
+</div>
+<div id="menu">
+  <div class="mwrap">
+    <h1 class="logo">MYHOOD<span>IDAR-OBERSTEIN</span></h1>
+    <p class="sub2">Die Edelsteinstadt von oben · Testausschnitt Oberstein</p>
+    <button id="start" class="btn" disabled>LADE STADT …</button>
+    <div><button id="fresh" class="btn2 hide">Neues Spiel</button><button id="qual" class="btn2">Grafik: Auto</button><button id="snd" class="btn2">Ton: An</button></div>
+    <div id="load">Die Stadt wird gebaut …</div>
+    <div class="help">
+      <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: schießen<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
+      <div><h3>Handy / Tablet</h3>Linker Daumen: Stick – im Auto einfach in die Richtung ziehen, in die du fahren willst.<br>Rechts: <b>REIN/RAUS</b>, <b>BREMSE</b> (Handbremse, zu Fuß Feuer), <b>HUPE</b>.<br>Minikarte antippen = Stadtplan. Am besten im Querformat.</div>
+      <div><h3>So läuft's</h3>Folge dem gelben Pfeil zum klingelnden Telefon für Missionen. Jedes Auto lässt sich nehmen. Grüne Marker: umlackieren löscht die Fahndung. Pinker Marker in Shush: Autos verkaufen.</div>
+      <div><h3>Geld verdienen</h3>Taxi-Schichten (Taste T im Taxi), Autos verkaufen und 14 versteckte Goldmünzen. Die Aufträge folgen. Spielstand wird in diesem Browser gespeichert.</div>
+    </div>
+    <p class="fine">Fiktives Spiel. Figuren, Fahrzeuge, Marken und Ereignisse sind frei erfunden; die Stadt ist eine stilisierte Miniatur.</p>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

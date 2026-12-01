@@ -1,0 +1,108 @@
+// TEHRAN 1405 – Start, Renderer, Tag/Nacht-Licht, Kamera, Hauptschleife
+import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput } from './core.js';
+import { W, buildWorld } from './world.js';
+import { FX, Sfx } from './fx.js';
+import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted } from './actors.js';
+import { initGame, updateGame, updateHud, loadSave, resetSave, welcome, toggleMap, isMapOpen, say, S } from './game.js';
+
+const $ = id => document.getElementById(id);
+const mobile = matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+G.isTouch = mobile; G.snd = { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 }; G.stats = { hits: 0, jacked: 0 }; G.viewR = 80; G.godT = 0; G.shake = 0; G.hurtFlash = 0;
+const FOV = 30; let quality = 'auto', renderer, scene, camera, sun, hemi, zoom = 1, cx = 0, cz = 0, lax = 0, laz = 0, slowT = 0, fpsAcc = 0, fpsN = 0, lightT = 0, hudT = 0;
+
+function applyQuality() {
+  const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low';
+  G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5);
+  G.q.shadow = lo ? 0 : hi ? 2048 : 1024; G.q.traffic = lo ? 12 : hi ? 24 : 16; G.q.peds = lo ? 14 : hi ? 34 : 22; G.q.park = lo ? 0.05 : hi ? 0.11 : 0.07;
+  if (renderer) { renderer.setPixelRatio(G.q.dpr); renderer.shadowMap.enabled = G.q.shadow > 0; sun.castShadow = G.q.shadow > 0; if (G.q.shadow && sun.shadow.mapSize.x !== G.q.shadow) { sun.shadow.mapSize.set(G.q.shadow, G.q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
+}
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); document.body.classList.toggle('portrait', h > w); }
+
+function init() {
+  const canvas = $('c');
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'WebGL wird von diesem Gerät/Browser nicht unterstützt.'; return; }
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  scene = G.scene = new THREE.Scene(); scene.background = new THREE.Color(0x66755a);
+  camera = G.camera = new THREE.PerspectiveCamera(FOV, 1, 8, 1200); camera.up.set(0, 0, -1);
+  hemi = new THREE.HemisphereLight(0xbfd6ff, 0x8a7a5c, 1); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xffffff, 3); const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 20; sc.far = 520; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
+  applyQuality(); G.renderer = renderer;
+  buildWorld(scene); FX.init(scene); initActors(scene);
+  const hasSave = loadSave(); initPlayer(W.poi.start.x, W.poi.start.z); cx = G.player.x; cz = G.player.z; initGame(); initInput(); resize(); addEventListener('resize', resize);
+  G.viewR = 95; populate(); clearAround(W.poi.startCar.x, W.poi.startCar.z, 5); spawnVehicle('paykar', W.poi.startCar.x, W.poi.startCar.z, W.poi.startCar.h, { col: 0xe9e2cf });
+  // Menü
+  const start = $('start'), fresh = $('fresh');
+  start.textContent = hasSave && (S.mission > 0 || G.money > 0) ? 'WEITERSPIELEN' : 'SPIEL STARTEN'; fresh.classList.toggle('hide', !(hasSave && (S.mission > 0 || G.money > 0)));
+  $('load').classList.add('hide'); start.disabled = false;
+  const go = () => {
+    Sfx.init(); if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
+    if (!G.started) { G.started = true; welcome(); $('hud').classList.remove('hide'); document.body.classList.toggle('touch', G.isTouch); start.textContent = 'WEITER'; fresh.classList.add('hide'); }
+    G.paused = false; $('menu').classList.add('hide');
+    if (G.isTouch) { const el = document.documentElement; try { (el.requestFullscreen || el.webkitRequestFullscreen || (() => { })).call(el)?.catch?.(() => { }); } catch (e) { } }
+  };
+  start.addEventListener('click', go);
+  fresh.addEventListener('click', () => { resetSave(); location.reload(); });
+  $('qual').addEventListener('click', e => { quality = { auto: 'high', high: 'low', low: 'auto' }[quality]; e.currentTarget.textContent = 'Grafik: ' + { auto: 'Auto', high: 'Hoch', low: 'Niedrig' }[quality]; applyQuality(); });
+  $('snd').addEventListener('click', e => { Sfx.on = !Sfx.on; e.currentTarget.textContent = 'Ton: ' + (Sfx.on ? 'An' : 'Aus'); });
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !G.isTouch) { G.isTouch = true; document.body.classList.toggle('touch', G.started); } }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && G.started && !G.paused) pause(); });
+  last = performance.now(); requestAnimationFrame(frame);
+}
+function pause() { G.paused = true; toggleMap(false); $('menu').classList.remove('hide'); $('menu').classList.add('paused'); }
+
+/* ---------------- Tag & Nacht ---------------- */
+const cDay = new THREE.Color(1, 0.96, 0.88), cDusk = new THREE.Color(1, 0.5, 0.22), cMoon = new THREE.Color(0.45, 0.6, 1), skyD = new THREE.Color(0.75, 0.86, 1), skyN = new THREE.Color(0.2, 0.28, 0.55), gndD = new THREE.Color(0.55, 0.48, 0.38), gndN = new THREE.Color(0.1, 0.1, 0.16), sd = new THREE.Vector3();
+function updateLight(dt) {
+  const day = G.tod > 5.5 && G.tod < 19.5; G.tod += dt * (day ? 1 / 26 : 1 / 9); if (G.tod >= 24) G.tod -= 24;
+  const a = (G.tod - 6) / 12 * Math.PI, el = Math.sin(a), d = smooth(-0.12, 0.22, el), n = 1 - d; G.night = n; G.uNight.value = smooth(0.35, 0.9, n);
+  if (d > 0.02) { sd.set(Math.cos(a) * 0.9, Math.max(0.16, el * 1.15), 0.5).normalize(); sun.color.copy(cDusk).lerp(cDay, smooth(0.05, 0.55, el)); sun.intensity = 3.3 * d; }
+  else { sd.set(-0.35, 0.8, 0.45).normalize(); sun.color.copy(cMoon); sun.intensity = 0.55; }
+  hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d);
+  renderer.toneMappingExposure = lerp(1.2, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.85; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d));
+  const tx = Math.round(cx / 2) * 2, tz = Math.round(cz / 2) * 2; sun.target.position.set(tx, 0, tz); sun.position.set(tx + sd.x * 260, sd.y * 260, tz + sd.z * 260);
+}
+
+/* ---------------- Kamera ---------------- */
+function updateCamera(dt) {
+  const p = G.player, sp = Math.hypot(p.vx, p.vz), asp = camera.aspect; let H;
+  if (!G.started) { const t = performance.now() / 1000; cx = p.x + Math.sin(t * 0.11) * 46 + 30; cz = p.z + Math.cos(t * 0.09) * 34 + 30; H = 150; G.camH = H; }
+  else {
+    H = (p.onFoot ? 92 : 104 + Math.min(sp, 46) * 1.3) * zoom; if (asp < 1) H *= 1 + (1 / asp - 1) * 0.5;
+    G.camH += (H - G.camH) * Math.min(1, dt * (H > G.camH ? 1.6 : 0.9)); H = G.camH;
+    const k = p.onFoot ? 0.25 : 0.55; lax += (p.vx * k - lax) * Math.min(1, dt * 2.2); laz += (p.vz * k - laz) * Math.min(1, dt * 2.2);
+    cx += (p.x + lax - cx) * Math.min(1, dt * 9); cz += (p.z + laz - cz) * Math.min(1, dt * 9);
+  }
+  let sx = 0, sz = 0; if (G.shake > 0.01) { sx = (Math.random() - 0.5) * G.shake * 2.2; sz = (Math.random() - 0.5) * G.shake * 2.2; G.shake *= Math.exp(-5 * dt); }
+  camera.position.set(cx + sx, H, cz + sz + 0.01); camera.lookAt(cx + sx, 0, cz + sz);
+  const vh = H * Math.tan(FOV / 2 * Math.PI / 180); G.viewR = vh * Math.hypot(1, asp) * 1.03;
+}
+
+/* ---------------- Schleife ---------------- */
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, (now - last) / 1000); last = now; if (dt <= 0) return;
+  pollInput();
+  if (G.started) {
+    if (In.press.pause) { if (isMapOpen()) toggleMap(false); else if (G.paused) { G.paused = false; $('menu').classList.add('hide'); } else pause(); }
+    if (In.press.map && !G.paused) toggleMap();
+    if (In.press.radio) { Sfx.radioOn = !Sfx.radioOn; say(Sfx.radioOn ? 'Radio Nahe: an' : 'Radio: aus', 1.5); }
+    if (In.press.cam) zoom = zoom === 1 ? 1.3 : zoom > 1 ? 0.82 : 1;
+  }
+  const run = !G.started || (!G.paused && !isMapOpen());
+  if (run) {
+    G.dt = dt; G.t += dt; if (G.godT > 0) G.godT -= dt;
+    const steps = dt > 0.022 ? 2 : 1; for (let i = 0; i < steps; i++) stepAll(dt / steps);
+    if (G.started) updateGame(dt);
+    FX.update(dt); updateLight(G.started ? dt : dt * 0.4); lightT -= dt; if (lightT <= 0) { lightT = 0.25; W.updateLights(); }
+  }
+  updateCamera(dt); syncVisuals();
+  if (G.started && run) { hudT -= dt; updateHud(dt); }
+  Sfx.frame(dt, G.started ? G.snd : { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 });
+  renderer.render(scene, camera); endInput();
+  // adaptive Auflösung
+  if (run && quality === 'auto') { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
+}
+window.__G = G; window.__T = { spawnVehicle, setWanted, W, In, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
+const boot = async () => { try { W.data = await (await fetch('stadt.json')).json(); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } requestAnimationFrame(() => setTimeout(init, 30)); };
+if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('700 30px Rubik'), document.fonts.load('30px Bungee')]), new Promise(r => setTimeout(r, 1800))]).then(boot, boot); else boot();
