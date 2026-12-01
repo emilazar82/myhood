@@ -289,7 +289,7 @@ async function loadTile(t) {
     buildBuildings(t, b64buf(d.buildings)); await pause();
     buildRoads(t, b64buf(d.strassen)); await pause();
     buildMarks(t); buildTrees(t, b64buf(d.trees)); await pause();
-    buildLamps(t); buildSigns(t);
+    buildLamps(t); buildSigns(t); huhnTile(t);
     scene.add(t.group); t.far.visible = false; t.state = 2; routeDirty = true;
     for (const L of labelEls) if (tileAt(L.v.x, L.v.z) === t) { let hh = 0, best = 900; for (const b of t.bld) { const dd = (b.x - L.v.x) ** 2 + (b.z - L.v.z) ** 2; if (dd < best) { best = dd; hh = b.h; } } L.v.y = ground(L.v.x, L.v.z) + hh + 6; }
     for (const q of cars) if (q !== drive && q.obj && tileAt(q.x, q.z) === t) placeCar(q);
@@ -302,6 +302,7 @@ function dropTile(t) {
   scene.remove(t.group);
   t.group.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material && o.material.userData.own) { if (o.material.map && o.material.userData.ownMap) o.material.map.dispose(); o.material.dispose(); } });
   for (const x of t.own) x.dispose();
+  for (let i = HUEHNER.length - 1; i >= 0; i--) if (HUEHNER[i].tile === t) HUEHNER.splice(i, 1);
   t.group = null; t.H = null; t.lift = null; t.rm = null; t.chunks = null; t.far.visible = true; t.state = 0;
 }
 let streamT = 0;
@@ -1097,7 +1098,7 @@ function loop(now) {
   if (beacon && beacon.visible) beacon.material.opacity = 0.28 + 0.1 * Math.sin(now / 300);
   if (drive) $('tacho').textContent = Math.round(Math.abs(drive.v) * 3.6) + ' km/h' + (drive.burn > 0 ? '  ·  BRENNT – RAUS!' : drive.hp < 99 ? '  ·  Schaden ' + Math.round(100 - drive.hp) + ' %' : '');
   if (post) composer.render(); else renderer.render(scene, camera);
-  stream(dt); innenTick(dt); kraftTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
+  stream(dt); innenTick(dt); kraftTick(dt); huhnTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
   routeT -= dt; if (routeT <= 0) { routeT = 0.5; updateRoute(false); }
   if (frameN % 3 === 0) minimap();
   requestAnimationFrame(loop);
@@ -1648,7 +1649,43 @@ function innenTick(dt) {
     } }
   p.g.position.set(p.x, I.y + 0.01, p.z); p.g.rotation.y = p.yaw; p.mx.update(dt);
 }
-window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, hausTyp, ringAt, rings, tileAt, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
+// ---- Huehner -------------------------------------------------------------------------
+const HUEHNER = [], HUHN_MAX = 30; let huhnMesh = null, huhnLade = false, gackT = 0; const _hd = new THREE.Object3D();
+async function huhnLaden() {
+  if (huhnLade) return; huhnLade = true;
+  try { const r = await fetch('huhn.json'); if (!r.ok) return; const dd = await r.json(), g = await new Promise((ok, err) => new GLTFLoader().parse(b64buf(dd.b64), '', ok, err)); let m = null; g.scene.traverse(o => { if (o.isMesh) m = o; }); if (!m) return;
+    const geo = m.geometry.clone(); geo.translate(0, 0.5, 0); geo.rotateY(Math.PI / 2); geo.scale(0.42, 0.42, 0.42); geo.computeVertexNormals(); geo.userData.shared = true;      // Fuesse auf den Boden, Kopf nach vorn, 42 cm hoch
+    const mat = new THREE.MeshStandardMaterial({ map: m.material.map, emissiveMap: m.material.map, emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.85, metalness: 0, envMapIntensity: 0.5 });
+    const im = new THREE.InstancedMesh(geo, mat, HUHN_MAX); im.count = 0; im.frustumCulled = false; scene.add(im); huhnMesh = im;
+  } catch (e) { console.warn('Huhn', e); }
+}
+function huhnTile(t) {      // Scharen an einzeln stehenden, niedrigen Wohnhaeusern (Ortsrand, Aussiedlerhoefe)
+  if (!t.bld) return; let n = 0;
+  for (const b of t.bld) { if (b.f !== '1000' || b.h > 10 || n >= 28) continue; let nb = 0; for (const c of t.bld) if (c !== b && (c.x - b.x) ** 2 + (c.z - b.z) ** 2 < 2025) nb++; if (nb > 4) continue;
+    let h = (Math.imul(b.x * 7.3 | 0, 73856093) ^ Math.imul(b.z * 7.3 | 0, 19349663)) >>> 0; const R = () => (h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296; if (R() > 0.55) continue;
+    let hx = 0, hz = 0, ok = false; for (let i = 0; i < 14 && !ok; i++) { const a = R() * 6.283, d = 7 + R() * 7; hx = b.x + Math.sin(a) * d; hz = b.z + Math.cos(a) * d; ok = tileAt(hx, hz) === t && !inside(hx, hz) && !surf(hx, hz) && pushOut(hx, hz, 1.2).every(v => v === 0); } if (!ok) continue;
+    const k = 3 + (R() * 4 | 0); for (let i = 0; i < k; i++) { const a = R() * 6.283, d = R() * 3; HUEHNER.push({ tile: t, hx, hz, x: hx + Math.sin(a) * d, z: hz + Math.cos(a) * d, tx: hx, tz: hz, yaw: R() * 6.283, st: 'pick', t: R() * 4, ph: R() * 9, y: 0, vy: 0, gr: 0.88 + R() * 0.26 }); n++; } }
+  if (n) huhnLaden();
+}
+function gack(vol) { if (!AC || gackT > 0) return; gackT = 0.22; try { const t0 = AC.currentTime; tone(t0, 540 + Math.random() * 120, 0.05, 'square', vol, master); tone(t0 + 0.07, 760 + Math.random() * 160, 0.09, 'square', vol, master); } catch (e) {} }
+function huhnTick(dt) {
+  const im = huhnMesh; if (!im) return; gackT -= dt; if (innen || !HUEHNER.length) { im.count = 0; return; }
+  const px = drive ? drive.x : player.x, pz = drive ? drive.z : player.z, nah = [];
+  for (const c of HUEHNER) { c.d = (c.x - px) ** 2 + (c.z - pz) ** 2; if (c.d < 110 * 110) nah.push(c); }
+  nah.sort((a, b) => a.d - b.d); const N = Math.min(nah.length, [8, 14, 22, HUHN_MAX][Q] || 14);
+  for (let i = 0; i < N; i++) { const c = nah[i], dP = Math.sqrt(c.d); c.ph += dt; let v = 0, pick = 0;
+    if (dP < (drive ? 10 : 3) && c.st !== 'flucht') { c.st = 'flucht'; c.t = 1.4 + Math.random(); const a = Math.atan2(c.x - px, c.z - pz) + (Math.random() - 0.5) * 1.2; c.tx = c.x + Math.sin(a) * 9; c.tz = c.z + Math.cos(a) * 9; gack(Math.max(0.01, 0.05 - dP * 0.004)); }
+    if (!drive && atk && dP < 1.5 && c.y === 0) { c.vy = 4.6; c.st = 'flucht'; c.t = 2.5; gackT = 0; gack(0.07); }      // Tritt oder Schlag: das Huhn flattert hoch
+    if (c.st === 'pick') { c.t -= dt; pick = Math.max(0, Math.sin(c.ph * 7)) * (Math.sin(c.ph * 0.9) > -0.2 ? 0.75 : 0); if (c.t <= 0) { const a = Math.random() * 6.283, d = 1 + Math.random() * 4.5; c.tx = c.hx + Math.sin(a) * d; c.tz = c.hz + Math.cos(a) * d; c.st = 'geh'; c.t = 8; } }
+    else { v = c.st === 'flucht' ? 3.6 : 0.55; c.t -= dt; const dx = c.tx - c.x, dz = c.tz - c.z, dd = Math.hypot(dx, dz);
+      if (dd < 0.25 || c.t <= 0) { c.st = 'pick'; c.t = 1.5 + Math.random() * 4; v = 0; }
+      else { let a = Math.atan2(-dx, -dz) - c.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); c.yaw += a * Math.min(1, dt * 9); const nx = c.x + dx / dd * v * dt, nz = c.z + dz / dd * v * dt; if (inside(nx, nz) || tileAt(nx, nz) !== c.tile) { c.st = 'pick'; c.t = 0.4; v = 0; } else { c.x = nx; c.z = nz; } } }
+    if (c.vy || c.y > 0) { c.vy -= 9.81 * 0.55 * dt; c.y += c.vy * dt; if (c.y <= 0) { c.y = 0; c.vy = 0; } }
+    const w = v ? c.ph * (v > 1 ? 22 : 11) : 0, luft = c.y > 0;
+    _hd.position.set(c.x, ground(c.x, c.z) + surf(c.x, c.z) + c.y + (v ? Math.abs(Math.sin(w)) * 0.022 : 0), c.z); _hd.rotation.set(luft ? 0.35 : -pick, c.yaw, luft ? Math.sin(c.ph * 30) * 0.3 : v ? Math.sin(w) * 0.09 : 0, 'YXZ'); _hd.scale.setScalar(c.gr); _hd.updateMatrix(); im.setMatrixAt(i, _hd.matrix); }
+  im.count = N; im.instanceMatrix.needsUpdate = true;
+}
+window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, HUEHNER, get huhnMesh() { return huhnMesh; }, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, hausTyp, ringAt, rings, tileAt, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
 </script>
 </body>
 </html>
