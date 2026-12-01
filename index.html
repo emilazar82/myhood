@@ -314,7 +314,7 @@ async function loadTile(t) {
     buildBuildings(t, b64buf(d.buildings)); await pause();
     buildRoads(t, b64buf(d.strassen)); await pause();
     gy = 1e9; buildMarks(t); gy = -1e9; buildTrees(t, b64buf(d.trees)); await pause();
-    buildLamps(t); buildSigns(t); huhnTile(t);
+    buildLamps(t); buildSigns(t); huhnTile(t); SPERR.clear(); routeDirty = true;
     scene.add(t.group); t.far.visible = false; t.state = 2; routeDirty = true;
     for (const L of labelEls) if (tileAt(L.v.x, L.v.z) === t) { let hh = 0, best = 900; for (const b of t.bld) { const dd = (b.x - L.v.x) ** 2 + (b.z - L.v.z) ** 2; if (dd < best) { best = dd; hh = b.h; } } L.v.y = ground(L.v.x, L.v.z) + hh + 6; }
     for (const q of cars) if (q !== drive && q.obj && tileAt(q.x, q.z) === t) placeCar(q);
@@ -957,6 +957,14 @@ function buildGraph() {
     for (let i = 0; i < r.p.length - 1; i++) { const a = node(r.p[i]), b = node(r.p[i + 1]), d = Math.hypot(r.p[i][0] - r.p[i + 1][0], r.p[i][1] - r.p[i + 1][1]), cost = d * (r.k === 'steps' ? 2.5 : 1); gNodes[a].e.push([b, cost, car, r.w]); gNodes[b].e.push([a, cost, car, r.w]); if (car) gNodes[a].car = gNodes[b].car = true; } }
 }
 function nearestNode(x, z, car) { let b = 1e12, hit = -1; for (let i = 0; i < gNodes.length; i++) { const n = gNodes[i]; if (car && !n.car) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < b) { b = d; hit = i; } } return hit; }
+const SPERR = new Map();
+function kanteZu(u, v) {      // fuehrt dieses Wegstueck mehr als 3 m durch ein Gebaeude? (nur fuer geladene Umgebung bekannt)
+  const k = u < v ? u * 1e6 + v : v * 1e6 + u; let r = SPERR.get(k); if (r !== undefined) return r;
+  const a = gNodes[u], b = gNodes[v]; if (!geladen(a.x, a.z) || !geladen(b.x, b.z)) return false;
+  const l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(l / 1.5); let lauf = 0; r = false;
+  for (let i = 1; i < n && !r; i++) { if (inside(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) { if (++lauf >= 2) r = true; } else lauf = 0; }
+  SPERR.set(k, r); return r;
+}
 function findRoute(x0, z0, x1, z1, car) {
   const s = nearestNode(x0, z0, car), t = nearestNode(x1, z1, car); if (s < 0 || t < 0) return null;
   const N = gNodes.length, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N); dist[s] = 0;
@@ -964,10 +972,11 @@ function findRoute(x0, z0, x1, z1, car) {
   while (heap.length) {
     let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0]) bi = i; const [d, u] = heap.splice(bi, 1)[0];
     if (done[u]) continue; done[u] = 1; if (u === t) break;
-    for (const [v, c, isCar] of gNodes[u].e) { if (car && !isCar) continue; const nd = d + c; if (nd < dist[v]) { dist[v] = nd; prev[v] = u; heap.push([nd, v]); } }
+    for (const [v, c, isCar] of gNodes[u].e) { if (car && !isCar) continue; if (kanteZu(u, v)) continue; const nd = d + c; if (nd < dist[v]) { dist[v] = nd; prev[v] = u; heap.push([nd, v]); } }
   }
   if (!isFinite(dist[t])) return null;
-  const pts = [[x1, z1]]; for (let u = t; u >= 0; u = prev[u]) pts.push([gNodes[u].x, gNodes[u].z]); pts.push([x0, z0]); return pts.reverse();
+  let ex = x1, ez = z1; { const a = gNodes[t], l = Math.hypot(x1 - a.x, z1 - a.z), n = Math.ceil(l); for (let i = 1; i <= n; i++) if (inside(a.x + (x1 - a.x) * i / n, a.z + (z1 - a.z) * i / n)) { const f = Math.max(0, i - 1.5) / n; ex = a.x + (x1 - a.x) * f; ez = a.z + (z1 - a.z) * f; break; } }      // letztes Stueck nur bis zur Hauswand
+  const pts = [[ex, ez]]; for (let u = t; u >= 0; u = prev[u]) pts.push([gNodes[u].x, gNodes[u].z]); pts.push([x0, z0]); return pts.reverse();
 }
 function setTarget(x, z, name) { route = { tx: x, tz: z, name, pts: null, left: 0 }; routeDirty = true; updateRoute(true); }
 function clearRoute(msg) { route = null; if (routeMesh) { scene.remove(routeMesh); routeMesh.geometry.dispose(); routeMesh = null; } if (beacon) beacon.visible = false; $('nav').style.display = msg ? 'block' : 'none'; if (msg) { $('nav').textContent = msg; setTimeout(() => { if (!route) $('nav').style.display = 'none'; }, 3500); } }
@@ -1845,7 +1854,7 @@ function misInit() {
   const g1 = new THREE.CylinderGeometry(1.5, 1.5, 0.22, 24), g2 = new THREE.CylinderGeometry(0.22, 0.22, 26, 8), m1 = new THREE.MeshBasicMaterial({ color: 0xffc928, transparent: true, opacity: 0.85 }), m2 = new THREE.MeshBasicMaterial({ color: 0xffd95a, transparent: true, opacity: 0.33, depthWrite: false });
   for (const d of MDEF) { const p = snap(d.at[0], d.at[1], false); d.x = p[0]; d.z = p[1]; const g = new THREE.Group(), a = new THREE.Mesh(g1, m1), b = new THREE.Mesh(g2, m2); a.position.y = 0.14; b.position.y = 13; g.add(a, b); g.visible = false; scene.add(g); MARK.push({ d, g }); }
   const el = document.createElement('div'); el.id = 'mis'; el.className = 'hud'; el.style.cssText = 'left:16px;bottom:118px;max-width:300px;font-size:13.5px;line-height:1.35;padding:7px 11px;border-radius:9px;background:rgba(12,20,30,.55);text-shadow:none;'; document.body.appendChild(el);
-  const st = document.createElement('style'); st.textContent = 'body.touch #mis{left:74px!important;top:78px;bottom:auto!important;max-width:calc(100vw - 250px);font-size:12px!important;padding:4px 8px!important} body.karteauf #mis{display:none} #mis b{color:#ffd95a} #mis i{font-style:normal;opacity:.8}'; document.head.appendChild(st); misHud();
+  const st = document.createElement('style'); st.textContent = 'body.touch #mis{left:74px!important;top:78px;bottom:auto!important;max-width:230px!important;font-size:12px!important;padding:4px 8px!important} @media (orientation:portrait){body.touch #mis{max-width:calc(100vw - 212px)!important} body.touch #nav{top:150px!important;max-width:calc(100vw - 40px)} body.touch.haus #hint{top:196px!important}} body.karteauf #mis{display:none} #mis b{color:#ffd95a} #mis i{font-style:normal;opacity:.8}'; document.head.appendChild(st); misHud();
 }
 function misHud() {
   const el = $('mis'); if (!el) return; let h = '<i>' + geld.toLocaleString('de-DE') + ' €</i>';
