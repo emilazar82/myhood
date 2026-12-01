@@ -151,7 +151,7 @@
     <tr><td>W A S D</td><td>laufen</td></tr>
     <tr><td>Maus</td><td>umsehen, Mausrad = Abstand</td></tr>
     <tr><td>Shift / Leertaste</td><td>sprinten / springen</td></tr>
-    <tr><td>E</td><td>ins Auto ein- und aussteigen · an einer Hauswand: Haus betreten</td></tr>
+    <tr><td>E</td><td>ins Auto ein- und aussteigen · an einer Hauswand: Gebäude betreten</td></tr>
     <tr><td>im Auto</td><td>W/S Gas und Bremse, A/D lenken, Leertaste Handbremse, V Cockpit/Außenansicht</td></tr>
     <tr><td>R / T</td><td>Radio an/aus, Sender wechseln</td></tr>
     <tr><td>M</td><td>Karte mit Sehenswürdigkeiten und Navigation</td></tr>
@@ -192,7 +192,6 @@ let W, FERN, NTX, NTZ; const TS = 1000, TG = 501, STEP = 2, TA = [];
 const tix = (x, z) => { const i = Math.floor((x - W.x0) / TS), j = Math.floor((z - W.z0) / TS); return i < 0 || j < 0 || i >= NTX || j >= NTZ ? -1 : j * NTX + i; };
 const tileAt = (x, z) => { const k = tix(x, z); return k < 0 ? null : TA[k]; };
 const ground = (x, z) => {
-  if (innen && Math.abs(x - innen.cx) < innen.w / 2 + 0.6 && Math.abs(z - innen.cz) < innen.d / 2 + 0.6) return innen.y;
   const k = tix(x, z), t = k < 0 ? null : TA[k];
   if (t && t.H) {                                   // geladene Kachel: 2-m-Raster
     const fx = Math.min(Math.max((x - t.x0) / STEP, 0), TG - 1.001), fz = Math.min(Math.max((z - t.z0) / STEP, 0), TG - 1.001), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, o = j * TG + i, H = t.H;
@@ -294,7 +293,7 @@ async function loadTile(t) {
     scene.add(t.group); t.far.visible = false; t.state = 2; routeDirty = true;
     for (const L of labelEls) if (tileAt(L.v.x, L.v.z) === t) { let hh = 0, best = 900; for (const b of t.bld) { const dd = (b.x - L.v.x) ** 2 + (b.z - L.v.z) ** 2; if (dd < best) { best = dd; hh = b.h; } } L.v.y = ground(L.v.x, L.v.z) + hh + 6; }
     for (const q of cars) if (q !== drive && q.obj && tileAt(q.x, q.z) === t) placeCar(q);
-    if (!fly && !drive && tileAt(player.x, player.z) === t) { unstick(); player.y = ground(player.x, player.z); player.vy = 0; }
+    if (!fly && !drive && !innen && tileAt(player.x, player.z) === t) { unstick(); player.y = ground(player.x, player.z); player.vy = 0; }
   } catch (e) { console.error(e); t.state = 0; t.err = (t.err || 0) + 1; }
   loading--;
 }
@@ -1076,7 +1075,7 @@ function loop(now) {
     }
     if (innen) innenStoss(); else collide(0.42);
     player.x = Math.min(W.x1 - 1, Math.max(W.x0 + 1, player.x)); player.z = Math.min(W.z1 - 1, Math.max(W.z0 + 1, player.z));
-    const g = ground(player.x, player.z);
+    const g = innen ? innen.y : ground(player.x, player.z);
     if (player.onGround && keys.Space && !mapOpen) { player.vy = 5.2; player.onGround = false; }
     if (player.onGround && player.y - g < 0.6) player.y = g;
     else { player.onGround = false; player.vy -= 14 * dt; player.y += player.vy * dt; if (player.y <= g) { player.y = g; player.vy = 0; player.onGround = true; } }
@@ -1087,7 +1086,7 @@ function loop(now) {
     const k = innen ? 1 : Math.max(0.12, boom(player.x, player.z, ex, ez) - 0.06);
     ex = player.x + (ex - player.x) * k; ez = player.z + (ez - player.z) * k; ey = ty + (ey - ty) * k;
     if (!innen) ey = Math.max(ey, ground(ex, ez) + 0.9);
-    if (innen) { const hy = innen.y + (sitz ? 1.16 : 1.62); camera.position.set(player.x, hy, player.z); camera.lookAt(player.x - sy * cp, hy - Math.sin(cam.pitch), player.z - cy * cp); figure.visible = false; }      // im Haus: Ich-Perspektive
+    if (innen) { const hy = innen.y + (sitz ? (sitz.h || 1.16) : 1.62); camera.position.set(player.x, hy, player.z); camera.lookAt(player.x - sy * cp, hy - Math.sin(cam.pitch), player.z - cy * cp); figure.visible = false; }      // im Haus: Ich-Perspektive
     else { camera.position.set(ex, ey, ez); camera.lookAt(player.x, ty, player.z); }
     fx = player.x - sy * 35; fz = player.z - cy * 35; fy = player.y;
   }
@@ -1126,7 +1125,7 @@ function hud() {
   $('addr').textContent = (ad ? 'nächstes Haus: ' + ad + ' · ' : '') + 'Höhe ' + Math.round((fly ? flyPos.y : player.y) + W.ybase) + ' m ü. NHN' + (fps ? ' · ' + fps + ' Bilder/s · Qualität ' + QNAME[Q] : '');
   $('mode').innerHTML = drive ? 'E = aussteigen · V = Ansicht · R/T = Radio · M = Karte' : (fly ? '<b>Flugmodus</b> · F = zurück auf den Boden' : 'M = Karte · F = Flugmodus · 1–4 = Orte');
   const nc = !drive && !fly && nearCar(); $('hint').style.display = nc ? 'block' : 'none'; if (nc) $('hint').textContent = 'E  einsteigen';
-  radioHud(); $('street').style.bottom = '44px'; hausNah = null; let ht = ''; if (!nc && !drive && !fly) { if (innen) { const it = innenZiel(); ht = it ? 'E  ' + it.txt : ''; } else { hausNah = hausSuche(); if (hausNah !== null) ht = 'E  Haus betreten'; } } if (ht) { $('hint').style.display = 'block'; $('hint').textContent = MOBIL ? ht.slice(3) : ht; }
+  radioHud(); $('street').style.bottom = '44px'; hausNah = null; let ht = ''; if (!nc && !drive && !fly) { if (innen) { const it = innenZiel(); ht = it ? 'E  ' + it.txt : ''; } else { hausNah = hausSuche(); if (hausNah !== null) ht = 'E  Gebäude betreten'; } } if (ht) { $('hint').style.display = 'block'; $('hint').textContent = MOBIL ? ht.slice(3) : ht; }
   document.body.classList.toggle('nahauto', !!nc || !!ht); document.body.classList.toggle('haus', !!ht); document.body.classList.toggle('fahrt', !!drive); $('bR').classList.toggle('an', radio.on);
 }
 const mctx = $('mini').getContext('2d');
@@ -1248,7 +1247,7 @@ function pedStep(p, dt, list) {
     else if (run) { const [ox, oz] = pushOut(p.x, p.z, 0.35); p.x += ox; p.z += oz; }
     if (p.hau > 0) { p.hau -= dt; pAnim(p, 'punch', 1.6); } else pAnim(p, v < 0.1 ? 'idle' : run ? 'run' : 'walk', v < 0.1 ? 1 : run ? v / 6.2 : v / 1.9);
   }
-  p.g.position.set(p.x, ground(p.x, p.z) + surf(p.x, p.z) + 0.015, p.z); p.g.rotation.y = p.yaw;
+  p.g.position.set(p.x, p.drin && innen ? innen.y : ground(p.x, p.z) + surf(p.x, p.z) + 0.015, p.z); p.g.rotation.y = p.yaw;
   if (dP < 90 || (frameN + list.indexOf(p)) % 3 === 0) p.mx.update(dP < 90 ? dt : dt * 3);
 }
 function umhauen(p, kx, kz) { p.st = 'down'; p.t = p.cop ? 5 : 9 + rnd() * 8; p.kx = kx; p.kz = kz; pAnim(p, 'death', 1.3); klatsch(0.5); }
@@ -1267,7 +1266,7 @@ function atkStep(dt) {
   if (tr && atk.t < atk.len * 0.6) { player.x += fx * 2.4 * dt; player.z += fz * 2.4 * dt; }
   if (!atk.hit && atk.t > atk.len * (tr ? 0.42 : 0.35)) {
     atk.hit = true; const R = tr ? 2.0 : 1.5; let best = null, bd = R;
-    for (const p of [...PEDS, ...COPS, ...(innen && innen.wer ? [innen.wer] : [])]) { if (p.st === 'down') continue; const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / (d || 1) > 0.25) { bd = d; best = p; } }
+    for (const p of [...PEDS, ...COPS, ...(innen ? [...innen.leute, ...(innen.wer ? [innen.wer] : [])] : [])]) { if (p.st === 'down') continue; const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / (d || 1) > 0.25) { bd = d; best = p; } }
     if (best) { best.hp -= tr ? 2 : 1; panik(best.x, best.z);
       if (best.hp <= 0) { umhauen(best, fx * (tr ? 6 : 2.5), fz * (tr ? 6 : 2.5)); tat(best.cop ? 2.5 : 1.3); }
       else { klatsch(0.35); best.x += fx * 0.5; best.z += fz * 0.5; if (best.st === 'haus') best.wut = true; else if (!best.cop) { if (rnd() < 0.38) { best.st = 'kampf'; best.t = 10; best.hauT = 0.6; } else { best.st = 'flee'; best.t = 6; } } tat(best.cop ? 1.5 : 0.6); } }
@@ -1397,7 +1396,7 @@ function leben(dt) {
   sirene(stern > 0 ? near : 1e9);
   const F = $('fahndung'); F.style.display = stern ? 'block' : 'none'; if (stern) { F.className = 'hud' + (lostT > 3 ? ' weg' : ''); F.innerHTML = '★'.repeat(stern) + '☆'.repeat(3 - stern) + '<small>' + (lostT > 3 ? 'ABGEHÄNGT …' : 'GESUCHT') + '</small>'; }
 }
-// ---- Haeuser betreten: je Gebaeude eine zufaellig moeblierte Wohnung mit Fernseher, Sitzen, Schlafen, Bewohner ----
+// ---- Gebaeude betreten: Innenraum so gross wie der Grundriss, eingerichtet nach Zweck ------------------------
 let innen = null, MOEBEL = null, hausNah = null, hausLade = false, sitz = null;
 function ringAt(x, z) {
   const cell = rgrid[Math.min(GNZ - 1, Math.max(0, ((z - W.z0) / CELL | 0) + 1)) * GNX + Math.min(GNX - 1, Math.max(0, ((x - W.x0) / CELL | 0) + 1))]; if (!cell) return -1;
@@ -1428,75 +1427,180 @@ function innenZiel() {      // das naechste benutzbare Ding in Reichweite
   return hit;
 }
 function aufstehen() { if (!sitz) return; const s = sitz; sitz = null; player.x = s.ax; player.z = s.az; }
+const POI_TYP = { place_of_worship: 'kirche', church: 'kirche', chapel: 'kirche', hospital: 'klinik', clinic: 'klinik', doctors: 'klinik', dentist: 'klinik', townhall: 'amt', courthouse: 'amt', public: 'amt', bank: 'amt', post_office: 'amt', library: 'amt', community_centre: 'amt', social_facility: 'amt', police: 'polizei', school: 'schule', kindergarten: 'schule', childcare: 'schule', restaurant: 'lokal', cafe: 'lokal', pub: 'lokal', bar: 'lokal', fast_food: 'lokal', bakery: 'lokal', hotel: 'hotel', hostel: 'hotel', museum: 'museum', attraction: 'museum', castle: 'museum', industrial: 'halle', fuel: 'laden' };
+const F_TYP = { 3040: 'kirche', 3041: 'kirche', 3043: 'kirche', 3045: 'kirche', 3081: 'kirche', 3046: 'moschee', 3050: 'klinik', 3051: 'klinik', 3052: 'klinik', 3000: 'amt', 3010: 'amt', 3012: 'amt', 3014: 'amt', 3015: 'amt', 3017: 'amt', 3019: 'amt', 3060: 'amt', 3070: 'amt', 3071: 'polizei', 3072: 'halle', 3020: 'schule', 3021: 'schule', 3022: 'schule', 3065: 'schule', 3030: 'museum', 3031: 'museum', 3032: 'museum', 3034: 'museum', 3037: 'museum', 3211: 'sport', 3221: 'sport', 2513: 'halle', 2523: 'halle', 2611: 'halle', 2461: 'halle', 3090: 'halle', 2072: 'hotel' };
+const TYP_NAME = { wohnung: 'Wohnhaus', kirche: 'Kirche', moschee: 'Moschee', klinik: 'Klinik', amt: 'Verwaltung', polizei: 'Polizeiwache', schule: 'Schule', lokal: 'Gaststätte', hotel: 'Hotel', museum: 'Museum', halle: 'Halle', sport: 'Sporthalle', laden: 'Geschäft' };
+function hausTyp(ri) {      // Zweck und wahre Groesse des Gebaeudes: amtliche Gebaeudefunktion, ergaenzt um Orte aus OpenStreetMap
+  const r = rings[ri]; let A = 0, lang = 0, ang = 0;
+  for (let e = r.a; e < r.b; e++) { const x1 = edges[e * 4], z1 = edges[e * 4 + 1], x2 = edges[e * 4 + 2], z2 = edges[e * 4 + 3]; A += x1 * z2 - x2 * z1; const l = Math.hypot(x2 - x1, z2 - z1); if (l > lang) { lang = l; ang = Math.atan2(z2 - z1, x2 - x1); } }
+  A = Math.abs(A) / 2; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; const ca = Math.cos(ang), sa = Math.sin(ang);
+  for (let e = r.a; e < r.b; e++) { const x = edges[e * 4], z = edges[e * 4 + 1], u = x * ca + z * sa, v = -x * sa + z * ca; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const L = Math.max(u1 - u0, v1 - v0), S = Math.max(1, Math.min(u1 - u0, v1 - v0)), k = Math.sqrt(A / (L * S)) || 1;      // Rechteck mit gleicher Flaeche und gleichem Seitenverhaeltnis
+  const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, t = tileAt(cx, cz); let f = '', h = 6, adr = '';
+  { const ts = new Set([t, tileAt(r.x0, r.z0), tileAt(r.x1, r.z0), tileAt(r.x0, r.z1), tileAt(r.x1, r.z1)]); let bd = 1e9; for (const tt of ts) if (tt && tt.bld) for (const b of tt.bld) { if (b.x < r.x0 - 3 || b.x > r.x1 + 3 || b.z < r.z0 - 3 || b.z > r.z1 + 3) continue; const d = (b.x - cx) ** 2 + (b.z - cz) ** 2; if (d < bd && (ringAt(b.x, b.z) === ri || d < 9)) { bd = d; f = b.f || ''; h = b.h || 6; adr = b.a || ''; } } }
+  let typ = F_TYP[f] || '', name = '';
+  for (const p of W.pois) { if (p.x < r.x0 - 3 || p.x > r.x1 + 3 || p.z < r.z0 - 3 || p.z > r.z1 + 3 || ringAt(p.x, p.z) !== ri) continue; const pt = p.r === 'muslim' ? 'moschee' : POI_TYP[p.k] || 'laden'; if (!name || p.big) { name = p.n; typ = pt; } }
+  if (!typ) { const hs = (ri * 2654435761 >>> 0) % 100; typ = f === '2000' ? (A > 450 ? 'halle' : hs < 30 ? 'laden' : hs < 50 ? 'amt' : 'wohnung') : 'wohnung'; }
+  return { typ, name: name || adr || TYP_NAME[typ], h, w: Math.min(46, Math.max(4.8, L * k)), d: Math.min(32, Math.max(4.6, S * k)), flaeche: A };
+}
 async function hausRein(ri) {
   if (innen || hausLade || ri === null || ri < 0) return; hausLade = true; $('lade').textContent = 'öffne Tür …';
   try { await moebelLaden(); } catch (e) { console.error(e); hausLade = false; sag('Tür klemmt: ' + (e && e.message || e), 5000); return; } hausLade = false; if (drive || innen) return;
   let sd = (ri + 1) * 2654435761 >>> 0; const R = () => { sd = (sd + 0x6D2B79F5) >>> 0; let t = sd; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }, pick = a => a[R() * a.length | 0];
-  const r = rings[ri], w = Math.min(7.4, Math.max(4.8, r.x1 - r.x0 - 1)), d = Math.min(6.2, Math.max(4.6, r.z1 - r.z0 - 1)), cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, y = ground(cx, cz) - 40, H = 3.0, S = 0.85, fl = R() < 0.5 ? -1 : 1;
-  const g = new THREE.Group(); g.position.set(cx, y, cz); g.updateMatrixWorld(true); const obs = [], dinge = [];
+  const T = hausTyp(ri), typ = T.typ, quer = typ === 'kirche' && T.w > T.d, w = quer ? T.d : T.w, d = quer ? T.w : T.d, r = rings[ri], cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, y = ground(cx, cz) - 60, S = 0.85, fl = R() < 0.5 ? -1 : 1;
+  const H = typ === 'kirche' ? Math.min(13, Math.max(6.5, T.h * 0.75)) : typ === 'moschee' ? 5.6 : typ === 'sport' ? 7.5 : typ === 'halle' ? Math.min(8, Math.max(4.5, T.h * 0.8)) : typ === 'klinik' || typ === 'amt' || typ === 'schule' || typ === 'museum' ? 3.3 : 3.0;
+  const g = new THREE.Group(); g.position.set(cx, y, cz); g.updateMatrixWorld(true); const obs = [], dinge = [], leute = []; let tv = null, wer = null;
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.9, envMapIntensity: 0.5 }, o));
-  const box = (bw, bh, bd, x, yy, z, m) => { const q = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); q.position.set(x, yy, z); g.add(q); return q; };
-  // Boden mit Dielen, Decke, Waende
-  { const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'), tone = pick([[150, 108, 70], [176, 138, 96], [120, 88, 60], [196, 170, 132]]);
-    for (let i = 0; i < 8; i++) { const k = 0.86 + R() * 0.26; q.fillStyle = `rgb(${tone[0] * k | 0},${tone[1] * k | 0},${tone[2] * k | 0})`; q.fillRect(0, i * 32, 256, 31); q.fillStyle = 'rgba(0,0,0,.28)'; q.fillRect(0, i * 32 + 31, 256, 1); q.fillRect((R() * 256) | 0, i * 32, 1, 31); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 2.2, d / 2.2); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xffffff, { map: t, roughness: 0.7 })); f.rotation.x = -Math.PI / 2; g.add(f);
-    const ce = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xf4f1ea)); ce.rotation.x = Math.PI / 2; ce.position.y = H; g.add(ce); }
-  const wc = pick([0xe9e2d2, 0xdfe6e4, 0xe8d9c6, 0xd9dfd0, 0xeee9e0, 0xd6dde8, 0xead7d0]), wm = mat(wc), wm2 = mat(R() < 0.45 ? pick([0x7d93a8, 0x9aa986, 0xb88d6a, 0x8e7f9c, 0xc2a35c]) : wc), sock = mat(0xf7f5f0);
-  box(w, H, 0.1, 0, H / 2, -d / 2 - 0.05, wm2); box(w, H, 0.1, 0, H / 2, d / 2 + 0.05, wm); box(0.1, H, d, -w / 2 - 0.05, H / 2, 0, wm); box(0.1, H, d, w / 2 + 0.05, H / 2, 0, wm);
-  box(w, 0.09, 0.02, 0, 0.045, -d / 2 + 0.01, sock); box(w, 0.09, 0.02, 0, 0.045, d / 2 - 0.01, sock); box(0.02, 0.09, d, -w / 2 + 0.01, 0.045, 0, sock); box(0.02, 0.09, d, w / 2 - 0.01, 0.045, 0, sock);
-  const X = v => fl * v, ding = (typ, x, z, txt, tun, r = 0) => dinge.push({ typ, x: cx + x, z: cz + z, txt, tun, r });
-  // Tuer (Suedwand) und Fenster
-  const tx = X(w / 2 - 0.95); box(0.95, 2.02, 0.06, tx, 1.01, d / 2 - 0.03, mat(pick([0x6b4a32, 0xf2efe8, 0x3c4a3f, 0x7a2f28]), { roughness: 0.6 })); box(0.04, 0.12, 0.05, tx - 0.34, 1.02, d / 2 - 0.08, mat(0xc9c2a8, { metalness: 0.8, roughness: 0.3 }));
-  ding('tuer', tx, d / 2 - 0.5, 'Haus verlassen', () => hausRaus(false));
-  const glas = new THREE.MeshStandardMaterial({ color: 0xbfd9ee, emissive: 0xcfe6ff, emissiveIntensity: 1.5, roughness: 0.2 }), rahmen = mat(0xfbfaf6);
-  const fenster = (x, z, rot) => { const f = new THREE.Group(); f.position.set(x, 1.55, z); f.rotation.y = rot; const a = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.4, 0.04), rahmen), b = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.25, 0.05), glas), c = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.4, 0.06), rahmen), e = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.2), rahmen); e.position.set(0, -0.72, 0.07); f.add(a, b, c, e); g.add(f); };
-  fenster(X(w / 2 - 1.2), -d / 2 + 0.02, 0); fenster(X(-w / 2 + 0.02), 0.6, X(1) * Math.PI / 2); fenster(X(w / 2 - 0.02), d / 2 - 1.9, -X(1) * Math.PI / 2);
-  // Moebel stellen: rot 0 = Vorderseite zeigt nach Sueden (+z)
+  const box = (bw, bh, bd, x, yy, z, m, solid) => { const q = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); q.position.set(x, yy, z); g.add(q); if (solid) obs.push([cx + x - bw / 2, cx + x + bw / 2, cz + z - bd / 2, cz + z + bd / 2]); return q; };
+  const X = v => fl * v, ding = (t, x, z, txt, tun, rr = 0) => dinge.push({ typ: t, x: cx + x, z: cz + z, txt, tun, r: rr });
   const put = (n, x, z, rot, yy = 0, solid = true) => { const src = MOEBEL[n]; if (!src) return null; const o = src.clone(true); o.scale.setScalar(S); o.rotation.y = rot + Math.PI; o.position.set(x, yy, z); g.add(o); o.updateMatrixWorld(true);
     if (solid) { const b = new THREE.Box3().setFromObject(o); obs.push([b.min.x, b.max.x, b.min.z, b.max.z]); } return o; };
-  const sitzen = (x, z, rot, txt = 'hinsetzen', auf) => ding('sitz', x, z, txt, () => { sitz = { x: cx + x, z: cz + z, ax: player.x, az: player.z, t: 0 }; player.x = sitz.x; player.z = sitz.z; cam.yaw = rot + Math.PI; cam.pitch = 0.05; if (auf) auf(); }, 0.35);
-  // Fernsehecke: Kommode mit Fernseher an der Nordwand, Sofa schaut darauf
-  const lx = X(-w / 2 + 1.75), tvZ = -d / 2 + 0.45, sofaZ = Math.min(d / 2 - 0.85, -d / 2 + 3.25);
-  put('cabinet_medium', lx, tvZ, 0);
-  const tvC = document.createElement('canvas'); tvC.width = 256; tvC.height = 144; const tvT = new THREE.CanvasTexture(tvC); tvT.colorSpace = THREE.SRGBColorSpace;
-  box(1.3, 0.76, 0.06, lx, 1.36, tvZ, mat(0x111214, { roughness: 0.4 })); box(0.3, 0.14, 0.2, lx, 0.92, tvZ, mat(0x15161a)); const schirm = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.69), new THREE.MeshBasicMaterial({ map: tvT, toneMapped: false })); schirm.position.set(lx, 1.36, tvZ + 0.035); g.add(schirm);
-  const tv = { c: tvC, t: tvT, an: false, k: 0, zeit: 0, uhr: 0 };
-  const tvAn = () => { if (!tv.an) { tv.an = true; audioInit(); if (!radio.on) radioToggle(true); } }, tvAus = () => { tv.an = false; radioStop(); tvMalen(tv, 0); };
-  ding('tv', lx, tvZ + 0.5, 'Fernseher an / umschalten / aus', () => { if (!tv.an) { tv.k = 0; tvAn(); sag('Fernseher an – Sport'); } else if (tv.k < 2) { tv.k++; radio.i = (radio.i + 1) % STATIONS.length; if (radio.on) { radioStop(); radioToggle(true); } sag(tv.k === 1 ? 'Nachrichten' : 'Musiksender'); } else { tvAus(); sag('Fernseher aus'); } }, 0.3);
-  put(pick(['rug_rectangle_A', 'rug_rectangle_stripes_A', 'rug_oval_A', 'rug_rectangle_B']), lx, (tvZ + sofaZ) / 2 + 0.1, 0, 0.005, false);
-  put(pick(['couch', 'couch_pillows']), lx, sofaZ, Math.PI); sitzen(lx, sofaZ - 0.5, Math.PI, 'aufs Sofa setzen und fernsehen', tvAn);
-  if (sofaZ - tvZ > 2.5) put('table_low', lx, (tvZ + sofaZ) / 2 + 0.15, 0);
-  const lampe = put('lamp_standing', X(-w / 2 + 0.42), -d / 2 + 0.42, 0);
-  put(pick(['pictureframe_large_A', 'pictureframe_medium']), X(-w / 2 + 0.07), -d / 2 + 2.0, X(1) > 0 ? Math.PI / 2 : -Math.PI / 2, 1.6, false);
-  // andere Raumhaelfte: Bett, bei genug Platz auch Essplatz
-  const rest = w - 3.6, rx = X(w / 2), dbl = rest >= 2.9 && R() < 0.5, bw = dbl ? 1.32 : 0.68, bz = -d / 2 + 1.3;
-  const bett = (x) => { put(dbl ? pick(['bed_double_A', 'bed_double_B']) : 'bed_single_A', x, bz, 0); ding('bett', x, bz + 0.2, 'schlafen legen', () => { if (stern) return sag('Mit der Polizei im Nacken ist an Schlaf nicht zu denken.'); if (innen.wer && innen.wer.st !== 'down') return sag('„Raus aus meinem Bett!“'); festT = 2.8; $('fest').firstElementChild.innerHTML = '<b>Zzz …</b><span>Du schläfst eine Runde.</span>'; $('fest').style.display = 'grid'; kraft = 100; $('hp').firstElementChild.style.width = '100%'; setTimeout(() => sag('Ausgeschlafen – wieder bei vollen Kräften.'), 2900); }, 0.7); };
-  if (rest >= 1.5) bett(X(w / 2 - bw - 0.08));
-  if (rest >= 3.3 && d >= 5.2) { const ex = X(w / 2 - 2.2 - (dbl ? 0.5 : 0)), ez = d / 2 - 1.75, ch = pick(['chair_A', 'chair_B', 'chair_C']); put('table_small', ex, ez, 0); put(ch, ex, ez - 0.85, 0); sitzen(ex, ez - 0.85, 0, 'an den Tisch setzen'); put(ch, ex - X(0.85), ez, X(1) * Math.PI / 2); sitzen(ex - X(0.85), ez, X(1) * Math.PI / 2, 'an den Tisch setzen'); }
-  else if (rest >= 1.5 && d >= 5.4) { put('chair_stool', X(w / 2 - 0.5), 0.4, 0); sitzen(X(w / 2 - 0.5), 0.4, -X(1) * Math.PI / 2, 'auf den Hocker setzen'); }
-  put(pick(['cactus_medium_A', 'cactus_small_A']), X(-w / 2 + 0.45), d / 2 - 0.45, 0);
-  if (R() < 0.7) put('pictureframe_medium', X(-0.6), d / 2 - 0.07, Math.PI, 1.6, false);
-  const l1 = new THREE.PointLight(0xffe2b8, 20, 12, 2); l1.position.set(-w / 4, 2.6, 0); const l2 = new THREE.PointLight(0xffeeda, 17, 12, 2); l2.position.set(w / 4, 2.6, 0); g.add(l1, l2);
-  if (lampe) ding('lampe', X(-w / 2 + 0.42), -d / 2 + 0.42, 'Licht an / aus', () => { const an = l1.intensity < 1; l1.intensity = an ? 20 : 0; l2.intensity = an ? 17 : 0; glas.emissiveIntensity = an ? 1.5 : 0.5; }, 0.3);
-  // Bewohner: in gut der Haelfte der Wohnungen ist jemand zu Hause
-  let wer = null; if (R() < 0.58 && figSrc) { wer = person(false); wer.x = cx + (rest >= 3.3 ? X(0.3) : X(w / 2 - 1.9)); wer.z = cz + (rest >= 3.3 ? 0.2 : d / 2 - 0.9); wer.st = 'haus'; wer.zorn = 0; wer.spruch = 0; pAnim(wer, 'idle'); wer.g.position.set(wer.x, y, wer.z); scene.add(wer.g); }
-  scene.add(g); tvMalen(tv, 0);
-  innen = { g, cx, cz, y, w, d, obs, dinge, tv, wer, out: [player.x, player.z, player.yaw], dist: cam.dist, sonne: sun.intensity };
-  sun.intensity = 0; sitz = null; player.x = cx + tx; player.z = cz + d / 2 - 0.75; player.y = y; player.vy = 0; player.onGround = true; player.yaw = 0; cam.yaw = 0; cam.pitch = 0.06; camera.near = 0.08; camera.fov = 72; camera.updateProjectionMatrix(); $('lade').textContent = '';
-  sag(wer ? 'Hier wohnt jemand …' : 'Niemand zu Hause.', 2500);
+  const sitzen = (x, z, rot, txt = 'hinsetzen', auf, hoch) => ding('sitz', x, z, txt, () => { sitz = { x: cx + x, z: cz + z, ax: player.x, az: player.z, t: 0, h: hoch || 1.16 }; player.x = sitz.x; player.z = sitz.z; cam.yaw = rot + Math.PI; cam.pitch = 0.05; if (auf) auf(); }, 0.35);
+  const npc = (x, z, texte, cop) => { if (!figSrc || leute.length >= 6) return null; const p = person(!!cop); p.x = cx + x; p.z = cz + z; p.st = 'haus'; p.texte = texte; p.spruch = 0; p.zorn = 0; pAnim(p, 'idle'); p.g.position.set(p.x, y, p.z); scene.add(p.g); leute.push(p); return p; };
+  const heile = (n, txt) => { kraft = Math.min(100, kraft + n); $('hp').firstElementChild.style.width = kraft + '%'; sag(txt); };
+  // Boden nach Zweck
+  const boden = (art) => { const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'); let rep = [w / 2.2, d / 2.2];
+    if (art === 'holz') { const tone = pick([[150, 108, 70], [176, 138, 96], [120, 88, 60], [196, 170, 132]]); for (let i = 0; i < 8; i++) { const k = 0.86 + R() * 0.26; q.fillStyle = `rgb(${tone[0] * k | 0},${tone[1] * k | 0},${tone[2] * k | 0})`; q.fillRect(0, i * 32, 256, 31); q.fillStyle = 'rgba(0,0,0,.28)'; q.fillRect(0, i * 32 + 31, 256, 1); q.fillRect((R() * 256) | 0, i * 32, 1, 31); } }
+    else if (art === 'fliese') { const hell = pick([[226, 226, 220], [214, 220, 224], [232, 224, 208]]); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const k = 0.95 + R() * 0.07; q.fillStyle = `rgb(${hell[0] * k | 0},${hell[1] * k | 0},${hell[2] * k | 0})`; q.fillRect(i * 64, j * 64, 63, 63); } rep = [w / 2.4, d / 2.4]; }
+    else if (art === 'stein') { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const k = 150 + R() * 40 | 0; q.fillStyle = (i + j) % 2 ? `rgb(${k},${k - 6},${k - 16})` : `rgb(${k - 38},${k - 42},${k - 48})`; q.fillRect(i * 64, j * 64, 64, 64); } rep = [w / 3.2, d / 3.2]; }
+    else if (art === 'gebet') { q.fillStyle = '#7a1f2b'; q.fillRect(0, 0, 256, 256); for (let i = 0; i < 4; i++) { q.fillStyle = '#c9a24a'; q.fillRect(i * 64 + 4, 6, 56, 3); q.fillRect(i * 64 + 4, 247, 56, 3); q.strokeStyle = '#e6c873'; q.lineWidth = 3; q.beginPath(); q.moveTo(i * 64 + 8, 244); q.lineTo(i * 64 + 8, 70); q.quadraticCurveTo(i * 64 + 32, 18, i * 64 + 56, 70); q.lineTo(i * 64 + 56, 244); q.stroke(); q.fillStyle = '#5c1620'; q.fillRect(i * 64 + 14, 90, 36, 140); } rep = [w / 2.6, d / 1.35]; }
+    else if (art === 'sport') { q.fillStyle = '#c98a4a'; q.fillRect(0, 0, 256, 256); for (let i = 0; i < 16; i++) { q.fillStyle = 'rgba(0,0,0,.07)'; q.fillRect(0, i * 16, 256, 1); } rep = [w / 4, d / 4]; }
+    else { const k = art === 'halle' ? 132 : 170; q.fillStyle = `rgb(${k},${k},${k - 4})`; q.fillRect(0, 0, 256, 256); for (let i = 0; i < 300; i++) { q.fillStyle = `rgba(0,0,0,${R() * 0.06})`; q.fillRect(R() * 256, R() * 256, 3, 3); } rep = [w / 4, d / 4]; }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xffffff, { map: t, roughness: art === 'fliese' ? 0.35 : 0.75 })); f.rotation.x = -Math.PI / 2; g.add(f); };
+  boden({ wohnung: 'holz', hotel: 'holz', lokal: 'holz', kirche: 'stein', museum: 'stein', moschee: 'gebet', klinik: 'fliese', amt: 'fliese', polizei: 'fliese', schule: 'fliese', laden: 'fliese', sport: 'sport', halle: 'halle' }[typ]);
+  { const ce = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(typ === 'halle' ? 0x9aa0a6 : 0xf4f1ea, { emissive: typ === 'halle' ? 0x3a3d40 : 0x77746c })); ce.rotation.x = Math.PI / 2; ce.position.y = H; g.add(ce); }
+  const wc = typ === 'wohnung' || typ === 'hotel' || typ === 'lokal' ? pick([0xe9e2d2, 0xdfe6e4, 0xe8d9c6, 0xd9dfd0, 0xeee9e0, 0xd6dde8, 0xead7d0]) : typ === 'kirche' ? 0xe6dfd0 : typ === 'moschee' ? 0xeef0e8 : typ === 'halle' ? 0xb9bcc0 : 0xeceff0, wm = mat(wc), wm2 = mat(typ === 'wohnung' && R() < 0.45 ? pick([0x7d93a8, 0x9aa986, 0xb88d6a, 0x8e7f9c, 0xc2a35c]) : wc), sock = mat(0xf7f5f0);
+  box(w, H, 0.1, 0, H / 2, -d / 2 - 0.05, wm2); box(w, H, 0.1, 0, H / 2, d / 2 + 0.05, wm); box(0.1, H, d, -w / 2 - 0.05, H / 2, 0, wm); box(0.1, H, d, w / 2 + 0.05, H / 2, 0, wm);
+  box(w, 0.09, 0.02, 0, 0.045, -d / 2 + 0.01, sock); box(w, 0.09, 0.02, 0, 0.045, d / 2 - 0.01, sock); box(0.02, 0.09, d, -w / 2 + 0.01, 0.045, 0, sock); box(0.02, 0.09, d, w / 2 - 0.01, 0.045, 0, sock);
+  // Tuer in der Suedwand
+  const gross = w > 9.5, tx = gross ? 0 : X(w / 2 - 0.95), tb = typ === 'kirche' || typ === 'moschee' || typ === 'halle' ? 1.7 : 0.95;
+  box(tb, 2.05 + (tb > 1 ? 0.5 : 0), 0.06, tx, 1.02 + (tb > 1 ? 0.25 : 0), d / 2 - 0.03, mat(pick([0x6b4a32, 0x5a3d2b, 0x3c4a3f, 0x7a2f28]), { roughness: 0.6 })); ding('tuer', tx, d / 2 - 0.5, 'Gebäude verlassen', () => hausRaus(false));
+  const glas = new THREE.MeshStandardMaterial({ color: 0xbfd9ee, emissive: 0xcfe6ff, emissiveIntensity: 1.5, roughness: 0.2 }), rahmen = mat(0xfbfaf6), bunt = [0xd43a3a, 0x2f6fd0, 0xe2b93b, 0x2f9a5a, 0x8a3fb0].map(c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.1, roughness: 0.3 }));
+  const fenster = (x, z, rot, fh = 1.4, fy = 1.55, m = glas) => { const f = new THREE.Group(); f.position.set(x, fy, z); f.rotation.y = rot; const a = new THREE.Mesh(new THREE.BoxGeometry(1.2, fh, 0.04), rahmen), b = new THREE.Mesh(new THREE.BoxGeometry(1.05, fh - 0.15, 0.05), m), c = new THREE.Mesh(new THREE.BoxGeometry(0.05, fh, 0.06), rahmen); f.add(a, b, c); g.add(f); };
+  { const hoch = typ === 'kirche', fh = hoch ? Math.min(5, H * 0.5) : typ === 'moschee' ? 2.4 : 1.4, fy = hoch ? H * 0.5 : typ === 'moschee' ? 2.3 : 1.55, nN = Math.max(1, Math.round(w / 3.4)), nS = Math.max(1, Math.round(d / 3.6));
+    if (typ !== 'halle') for (let i = 0; i < nN; i++) { const x = -w / 2 + (i + 0.5) * w / nN; if ((typ === 'moschee' || typ === 'kirche') && Math.abs(x) < 1.8) continue; fenster(x, -d / 2 + 0.02, 0, fh, fy, hoch ? bunt[i % 5] : glas); }
+    for (let i = 0; i < nS; i++) { const z = -d / 2 + (i + 0.5) * d / nS; fenster(-w / 2 + 0.02, z, Math.PI / 2, fh, typ === 'halle' ? H - 1.2 : fy, hoch ? bunt[(i + 2) % 5] : glas); fenster(w / 2 - 0.02, z, -Math.PI / 2, fh, typ === 'halle' ? H - 1.2 : fy, hoch ? bunt[(i + 4) % 5] : glas); } }
+  // Licht: wenige Lampen, dafuer mit grosser Reichweite
+  const lichter = []; { const nx = Math.min(3, Math.max(1, Math.round(w / 8))), nz = Math.min(2, Math.max(1, Math.round(d / 9))), st = 20 * Math.max(1, Math.min(4, (w / nx) * (d / nz) / 28)) * (H > 4 ? 1.8 : 1);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const l = new THREE.PointLight(typ === 'klinik' || typ === 'amt' || typ === 'schule' || typ === 'laden' ? 0xf4f7ff : 0xffe6c2, st, Math.max(14, Math.hypot(w / nx, d / nz) * 1.3), 2); l.position.set(-w / 2 + (i + 0.5) * w / nx, Math.min(H - 0.4, 4.2), -d / 2 + (j + 0.5) * d / nz); l.userData.st = st; g.add(l); lichter.push(l); } }
+  // ---- Bausteine ----
+  const theke = (x, z, br, farbe = 0x8a6a4a) => { box(br, 1.05, 0.6, x, 0.525, z, mat(farbe, { roughness: 0.6 }), true); box(br + 0.1, 0.05, 0.7, x, 1.08, z, mat(0xe9e6df, { roughness: 0.35 })); };
+  const schreibtisch = (x, z, rot) => { put('table_small', x, z, rot); const dx = Math.sin(rot), dz = Math.cos(rot); put(pick(['chair_A', 'chair_B', 'chair_C']), x - dx * 0.85, z - dz * 0.85, rot); sitzen(x - dx * 0.85, z - dz * 0.85, rot, 'an den Schreibtisch setzen'); const mo = box(0.5, 0.32, 0.04, x + dx * 0.15, 1.02, z + dz * 0.15, mat(0x101214, { roughness: 0.3 })); mo.rotation.y = rot; const sc = box(0.44, 0.26, 0.045, x + dx * 0.146, 1.02, z + dz * 0.146, new THREE.MeshBasicMaterial({ color: 0x9fc4ee })); sc.rotation.y = rot; };
+  const wand = (x0, z0, x1, z1) => { const lx = Math.abs(x1 - x0), lz = Math.abs(z1 - z0); if (lx < 0.2 && lz < 0.2) return; box(Math.max(0.1, lx), H, Math.max(0.1, lz), (x0 + x1) / 2, H / 2, (z0 + z1) / 2, wm, true); };
+  const fernseher = (lx, tvZ) => { put('cabinet_medium', lx, tvZ, 0); const tvC = document.createElement('canvas'); tvC.width = 256; tvC.height = 144; const tvT = new THREE.CanvasTexture(tvC); tvT.colorSpace = THREE.SRGBColorSpace;
+    box(1.3, 0.76, 0.06, lx, 1.36, tvZ, mat(0x111214, { roughness: 0.4 })); box(0.3, 0.14, 0.2, lx, 0.92, tvZ, mat(0x15161a)); const schirm = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.69), new THREE.MeshBasicMaterial({ map: tvT, toneMapped: false })); schirm.position.set(lx, 1.36, tvZ + 0.035); g.add(schirm);
+    tv = { c: tvC, t: tvT, an: false, k: 0, zeit: 0, uhr: 0 }; const TVv = tv;
+    const tvAn = () => { if (!TVv.an) { TVv.an = true; audioInit(); if (!radio.on) radioToggle(true); } }, tvAus = () => { TVv.an = false; radioStop(); tvMalen(TVv, 0); };
+    ding('tv', lx, tvZ + 0.5, 'Fernseher an / umschalten / aus', () => { if (!TVv.an) { TVv.k = 0; tvAn(); sag('Fernseher an – Sport'); } else if (TVv.k < 2) { TVv.k++; radio.i = (radio.i + 1) % STATIONS.length; if (radio.on) { radioStop(); radioToggle(true); } sag(TVv.k === 1 ? 'Nachrichten' : 'Musiksender'); } else { tvAus(); sag('Fernseher aus'); } }, 0.3); return tvAn; };
+  const bettDing = (x, z, txt, heilt) => ding('bett', x, z, txt, () => { if (stern) return sag('Mit der Polizei im Nacken ist an Schlaf nicht zu denken.'); if (wer && wer.st !== 'down') return sag('„Raus aus meinem Bett!“'); festT = 2.8; $('fest').firstElementChild.innerHTML = '<b>Zzz …</b><span>' + (heilt ? 'Du wirst versorgt.' : 'Du schläfst eine Runde.') + '</span>'; $('fest').style.display = 'grid'; kraft = 100; $('hp').firstElementChild.style.width = '100%'; setTimeout(() => sag(heilt ? 'Verarztet – wieder bei vollen Kräften.' : 'Ausgeschlafen – wieder bei vollen Kräften.'), 2900); }, 0.7);
+  // Raster aus Zellen fuer grosse Grundrisse; die Zelle an der Tuer bleibt Flur
+  const raster = (zb, zt) => { const nx = Math.max(1, Math.round(w / zb)), nz = Math.max(1, Math.round(d / zt)), cw = w / nx, cd = d / nz, tc = Math.min(nx - 1, Math.max(0, Math.floor((tx + w / 2) / cw))), out = [];
+    for (let j = nz - 1; j >= 0; j--) for (let i = 0; i < nx; i++) out.push({ i, j, x: -w / 2 + (i + 0.5) * cw, z: -d / 2 + (j + 0.5) * cd, cw, cd, flur: i === tc && j === nz - 1 && nx * nz > 2 }); return { nx, nz, cw, cd, tc, zellen: out }; };
+  const trennwaende = (G, luecke = 1.25) => { for (let i = 1; i < G.nx; i++) for (let j = 0; j < G.nz; j++) { const x = -w / 2 + i * G.cw, z0 = -d / 2 + j * G.cd, z1 = z0 + G.cd, lz = z1 - 0.5 - luecke; wand(x, z0, x, lz); wand(x, lz + luecke, x, z1); }
+    for (let j = 1; j < G.nz; j++) for (let i = 0; i < G.nx; i++) { const z = -d / 2 + j * G.cd, x0 = -w / 2 + i * G.cw, x1 = x0 + G.cw, lx = x1 - 0.5 - luecke; wand(x0, z, lx, z); wand(lx + luecke, z, x1, z); } };
+  // ---- Wohnraeume (auch Hotelzimmer) ----
+  const zWohnen = (c) => { const tvZ = c.z - c.cd / 2 + 0.5, sofaZ = Math.min(c.z + c.cd / 2 - 1.0, tvZ + 2.9), an = tv ? null : fernseher(c.x, tvZ); if (!an) put('shelf_A_big', c.x, tvZ - 0.1, 0);
+    put(pick(['rug_rectangle_A', 'rug_rectangle_stripes_A', 'rug_oval_A', 'rug_rectangle_B']), c.x, (tvZ + sofaZ) / 2 + 0.1, 0, 0.005, false); put(pick(['couch', 'couch_pillows']), c.x, sofaZ, Math.PI); sitzen(c.x, sofaZ - 0.5, Math.PI, an ? 'aufs Sofa setzen und fernsehen' : 'aufs Sofa setzen', an || undefined);
+    if (sofaZ - tvZ > 2.5) put('table_low', c.x, (tvZ + sofaZ) / 2 + 0.15, 0); if (c.cw > 3.9) put('lamp_standing', c.x - c.cw / 2 + 0.45, c.z - c.cd / 2 + 0.45, 0); };
+  const zSchlafen = (c) => { const dbl = c.cw > 3.6 && R() < 0.6, bx = c.x - c.cw / 2 + (dbl ? 1.45 : 0.85), bz = c.z - c.cd / 2 + 1.3; put(dbl ? pick(['bed_double_A', 'bed_double_B']) : 'bed_single_A', bx, bz, 0); bettDing(bx, bz + 0.2, 'schlafen legen');
+    if (c.cw > 3.3) { put('cabinet_small_decorated', bx + (dbl ? 1.75 : 1.1), c.z - c.cd / 2 + 0.42, 0); put('lamp_table', bx + (dbl ? 1.75 : 1.1), c.z - c.cd / 2 + 0.42, 0, 0.85, false); } if (c.cd > 4) put('rug_oval_A', bx, bz + 1.9, 0, 0.005, false); };
+  const zEssen = (c) => { const ch = pick(['chair_A', 'chair_B', 'chair_C']), lang = c.cw > 4.6; put(lang ? 'table_medium_long' : 'table_medium', c.x, c.z, 0); for (const [dx, dz, rot] of [[0, -1.2, 0], [0, 1.2, Math.PI], [lang ? -1.6 : -1.2, 0, Math.PI / 2], [lang ? 1.6 : 1.2, 0, -Math.PI / 2]]) { if (Math.abs(dx) > c.cw / 2 - 0.5 || Math.abs(dz) > c.cd / 2 - 0.5) continue; put(ch, c.x + dx, c.z + dz, rot); sitzen(c.x + dx, c.z + dz, rot, 'an den Tisch setzen'); } };
+  const zKueche = (c) => { const z = c.z - c.cd / 2 + 0.35, br = Math.min(c.cw - 1.4, 3.0), wei = mat(0xf2f1ec, { roughness: 0.5 }); box(br, 0.9, 0.6, c.x, 0.45, z, wei, true); box(br + 0.04, 0.04, 0.64, c.x, 0.92, z, mat(0x3a3d42, { roughness: 0.3 })); box(br, 0.7, 0.35, c.x, 1.85, z - 0.12, wei);
+    box(0.5, 0.02, 0.5, c.x - br / 2 + 0.5, 0.945, z, mat(0x111111, { roughness: 0.2 })); box(0.5, 0.03, 0.4, c.x + 0.4, 0.93, z, mat(0xb9bec4, { metalness: 0.7, roughness: 0.3 })); box(0.7, 1.9, 0.65, c.x - br / 2 - 0.42, 0.95, z, mat(0xdfe3e6, { roughness: 0.35, metalness: 0.3 }), true);
+    ding('essen', c.x - br / 2 - 0.42, z + 0.6, 'am Kühlschrank bedienen', () => heile(25, 'Ein belegtes Brot – das tut gut.'), 0.4); if (c.cd > 3.6) { put('table_small', c.x, c.z + 0.7, 0); put('chair_stool', c.x, c.z + 1.45, Math.PI); sitzen(c.x, c.z + 1.45, Math.PI, 'auf den Hocker setzen'); } };
+  const zArbeit = (c) => { schreibtisch(c.x - 0.4, c.z - c.cd / 2 + 1.5, Math.PI); if (c.cw > 3.4) put(pick(['shelf_B_large_decorated', 'shelf_A_big']), c.x + c.cw / 2 - 1.0, c.z - c.cd / 2 + 0.3, 0); put(pick(['cactus_medium_A', 'cactus_small_A']), c.x - c.cw / 2 + 0.45, c.z + c.cd / 2 - 0.45, 0); };
+  const flur = (c) => { put(pick(['cactus_medium_A', 'cactus_small_A']), c.x - X(c.cw / 2 - 0.45), c.z - c.cd / 2 + 0.45, 0); put('rug_rectangle_B', tx, c.z + c.cd / 2 - 1.4, Math.PI / 2, 0.005, false); };
+  const bild = () => { if (R() < 0.8) put(pick(['pictureframe_large_A', 'pictureframe_large_B', 'pictureframe_medium']), -w / 2 + 0.07, -d / 4 + R() * d / 2, Math.PI / 2, 1.7, false); if (R() < 0.8) put('pictureframe_medium', w / 2 - 0.07, -d / 4 + R() * d / 2, -Math.PI / 2, 1.7, false); };
+  // ---- Einrichtung nach Zweck ----
+  if (typ === 'wohnung' || typ === 'hotel') {
+    const G = raster(4.3, 4.5); const folge = typ === 'hotel' ? [zSchlafen, zSchlafen, zWohnen, zSchlafen] : [zWohnen, zSchlafen, zKueche, zEssen, zArbeit, zSchlafen]; let k = 0;
+    if (G.zellen.length <= 2) { const c = G.zellen[0], eng = G.nx === 1; zWohnen({ x: eng ? X(-w / 2 + 1.75) : c.x, z: eng ? 0 : c.z, cw: 3.5, cd: eng ? d : c.cd }); if (eng) { if (w - 3.6 >= 1.6) zSchlafen({ x: X(w / 2 - Math.min(2.1, (w - 3.6) / 2 + 0.1)), z: -d / 2 + Math.min(d, 3.4) / 2, cw: Math.min(3.4, w - 3.6), cd: Math.min(d, 3.4) }); } else if (G.zellen[1]) { trennwaende(G); zSchlafen(G.zellen[1]); } }
+    else { trennwaende(G); for (const c of G.zellen) { if (c.flur) { flur(c); if (typ === 'hotel') { theke(c.x, c.z - 0.3, Math.min(2.4, c.cw - 1.6)); npc(c.x, c.z - 1.0, ['Willkommen im Haus. Zimmer sind leider alle belegt.', 'Frühstück gibt es ab sieben.']); } continue; } folge[k++ % folge.length](c); } }
+    bild();
+    if (typ === 'wohnung' && R() < 0.58 && figSrc) { wer = person(false); const c = G.zellen.find(q => q.flur); wer.x = cx + (c ? c.x - X(0.9) : X(w / 2 - 1.9)); wer.z = cz + (c ? c.z - 0.6 : d / 2 - 0.9); wer.st = 'haus'; wer.zorn = 0; wer.spruch = 0; pAnim(wer, 'idle'); wer.g.position.set(wer.x, y, wer.z); scene.add(wer.g); }
+  } else if (typ === 'kirche') {
+    const altZ = -d / 2 + Math.min(3.2, d * 0.2), holz = mat(0x6b4a32, { roughness: 0.7 }), gold = new THREE.MeshStandardMaterial({ color: 0xd9b24c, metalness: 0.8, roughness: 0.3, envMapIntensity: 1 });
+    box(Math.min(w - 1, 7), 0.25, altZ + d / 2 + 0.6, 0, 0.125, (altZ - d / 2) / 2 + 0.3, mat(0xb9b2a4), false); box(2.2, 1.0, 0.9, 0, 0.75, altZ, mat(0xe9e4d8, { roughness: 0.5 }), true); box(2.4, 0.03, 1.0, 0, 1.27, altZ, mat(0xfafafa));
+    box(0.14, 2.6, 0.1, 0, Math.min(H - 2, 3.4), -d / 2 + 0.08, gold); box(1.1, 0.14, 0.1, 0, Math.min(H - 2, 3.4) + 0.55, -d / 2 + 0.08, gold);
+    const kerzen = []; for (const sx of [-0.8, 0.8]) { box(0.06, 0.3, 0.06, sx, 1.43, altZ, mat(0xf5f0e0)); kerzen.push(box(0.05, 0.08, 0.05, sx, 1.63, altZ, new THREE.MeshBasicMaterial({ color: 0x1a1a1a }))); }
+    ding('kerze', 0, altZ + 0.8, 'Kerze anzünden', () => { for (const k of kerzen) k.material.color.set(0xffc35a); if (!kerzen.an) { kerzen.an = true; const l = new THREE.PointLight(0xffb45a, 14, 9, 2); l.position.set(0, 1.9, altZ + 0.2); g.add(l); } sag('Die Kerzen brennen.'); }, 0.4);
+    const reihen = Math.max(2, Math.floor((d / 2 - 1.6 - (altZ + 1.8)) / 1.15)), bb = Math.min(4.2, (w - 2.4) / 2);
+    for (let i = 0; i < reihen; i++) { const z = altZ + 2.2 + i * 1.15; for (const sx of [-1, 1]) { const x = sx * (0.8 + bb / 2); box(bb, 0.08, 0.42, x, 0.46, z, holz, true); box(bb, 0.55, 0.06, x, 0.75, z + 0.22, holz); box(0.06, 0.46, 0.42, x - bb / 2, 0.23, z, holz); box(0.06, 0.46, 0.42, x + bb / 2, 0.23, z, holz); if (i % 2 === 0) sitzen(x - sx * (bb / 2 - 0.5), z - 0.02, Math.PI, 'in die Bank setzen', null, 1.2); } }
+    put('rug_rectangle_B', 0, altZ + 2.4, Math.PI / 2, 0.005, false); box(0.9, 1.1, 0.5, X(Math.min(w / 2 - 1, 2.6)), 0.8, altZ + 0.9, holz, true);
+  } else if (typ === 'moschee') {
+    const tue = mat(0x1f7a70, { roughness: 0.5 }), gold = new THREE.MeshStandardMaterial({ color: 0xd9b24c, metalness: 0.8, roughness: 0.3, envMapIntensity: 1 }), nz = -d / 2 + 0.12, braun = mat(0x7a5a3a, { roughness: 0.6 });
+    box(2.0, 3.0, 0.14, 0, 1.5, nz, tue); box(1.4, 2.5, 0.16, 0, 1.25, nz + 0.01, mat(0x0f3f3a, { roughness: 0.4 })); box(2.3, 0.18, 0.2, 0, 3.08, nz, gold); for (const sx of [-1.1, 1.1]) box(0.16, 3.1, 0.2, sx, 1.55, nz, gold);      // Gebetsnische (Mihrab)
+    { const l = new THREE.PointLight(0xfff0c8, 9, 7, 2); l.position.set(0, 2.3, nz + 0.8); g.add(l); }
+    const mx = X(Math.min(w / 2 - 1.2, 3.0)); for (let i = 0; i < 5; i++) box(0.9, 0.24 * (i + 1), 0.42, mx, 0.12 * (i + 1), nz + 2.3 - i * 0.42, braun, true); box(0.9, 0.9, 0.06, mx, 1.65, nz + 0.4, braun); box(1.0, 0.1, 0.5, mx, 2.5, nz + 0.6, tue);      // Predigtkanzel (Minbar)
+    { const rr = Math.min(1.6, w / 6), ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.05, 8, 28), gold); ring.rotation.x = Math.PI / 2; ring.position.set(0, H - 1.5, 0); g.add(ring); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff1c9 })); b.position.set(Math.cos(a) * rr, H - 1.62, Math.sin(a) * rr); g.add(b); } box(0.03, 1.5, 0.03, 0, H - 0.75, 0, gold); }
+    put('shelf_A_big', X(-w / 2 + 1.3), d / 2 - 0.3, Math.PI); ding('schuhe', X(-w / 2 + 1.3), d / 2 - 0.9, 'Schuhe ins Regal stellen', () => sag('Schuhe ausgezogen.'), 0.4);
+    put('table_small', -X(Math.min(w / 2 - 1, 2.6)), nz + 1.2, 0); box(0.42, 0.06, 0.3, -X(Math.min(w / 2 - 1, 2.6)), 0.9, nz + 1.2, mat(0x2a5a3a));
+    for (let i = 0; i < Math.max(1, Math.floor((d - 4) / 2.7)); i++) for (const sx of [-1.6, 1.6]) if (Math.abs(sx) < w / 2 - 1) sitzen(sx, nz + 2.6 + i * 2.7, 0, 'auf den Teppich setzen', null, 0.75);
+  } else if (typ === 'klinik') {
+    theke(tx, d / 2 - 2.6, Math.min(3, w - 2), 0xdde6ea); npc(tx, d / 2 - 3.3, ['Guten Tag. Bitte nehmen Sie im Wartebereich Platz.', 'Die Versichertenkarte, bitte.', 'Der Arzt kommt gleich.']); ding('anmeldung', tx, d / 2 - 2.0, 'an der Anmeldung melden', () => sag('„Sie werden aufgerufen. Legen Sie sich schon mal auf ein freies Bett.“'), 0.5);
+    for (let i = 0; i < 4; i++) { const x = gross ? tx + 2.6 + i * 0.85 : tx - fl * (1.3 + i * 0.85); if (Math.abs(x) > w / 2 - 0.6) continue; put('chair_A', x, d / 2 - 0.6, Math.PI); sitzen(x, d / 2 - 0.6, Math.PI, 'im Wartebereich setzen'); }
+    const nb = Math.max(1, Math.floor((w - 1) / 2.6)), vor = mat(0xcfe3e6, { roughness: 0.8 }), wei = mat(0xf2f1ec);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < nb; i++) { const x = nb === 1 ? 0 : -w / 2 + 1.2 + i * ((w - 2.4) / (nb - 1)), z = -d / 2 + 1.3 + j * 4.2; if (z > d / 2 - 4.9) continue; put('bed_single_A', x, z, 0); bettDing(x, z + 0.3, 'behandeln lassen', true); box(0.04, 2.0, 2.4, x + 0.95, 1.0, z, vor); if ((i + j) % 2 === 0) box(0.5, 0.7, 0.45, x - 0.95, 0.35, z - 0.75, wei, true); }
+    if (w > 12) npc(X(w / 4), -d / 2 + 3.3, ['Bitte leise, hier wird sich erholt.', 'Händedesinfektion nicht vergessen.']);
+    { const kr = new THREE.MeshBasicMaterial({ color: 0xd22b2b }); box(0.9, 0.28, 0.03, tx, 2.6, d / 2 - 0.02, kr); box(0.28, 0.9, 0.03, tx, 2.6, d / 2 - 0.021, kr); }
+  } else if (typ === 'amt' || typ === 'polizei') {
+    const pol = typ === 'polizei'; theke(tx, d / 2 - 2.8, Math.min(3.4, w - 1.6), pol ? 0x2c3e66 : 0x8a6a4a); npc(tx, d / 2 - 3.5, pol ? ['Polizeiinspektion. Was kann ich für Sie tun?', 'Anzeigen bitte am Schalter.'] : ['Ziehen Sie bitte eine Nummer.', 'Ohne Termin wird das heute nichts mehr.', 'Das Formular gibt es am Automaten.'], pol);
+    ding('schalter', tx, d / 2 - 2.2, pol ? 'am Schalter melden' : 'Nummer ziehen', () => { if (pol && stern) return festnahme(); sag(pol ? '„Alles ruhig heute. Schönen Tag noch.“' : 'Ihre Nummer: ' + (100 + (Math.random() * 800 | 0)) + '. Vor Ihnen warten 37 Personen.'); }, 0.5);
+    for (let i = 0; i < 3; i++) { const x = gross ? tx - 3.2 - i * 0.85 : tx - fl * (1.4 + i * 0.85); if (Math.abs(x) > w / 2 - 0.6) continue; put('chair_B', x, d / 2 - 0.6, Math.PI); sitzen(x, d / 2 - 0.6, Math.PI, 'im Wartebereich setzen'); }
+    const G = raster(3.8, 4.0), frei = d / 2 - 4.6; let n = 0; for (const c of G.zellen) { if (c.z + c.cd / 2 > frei + 0.5) continue; if (pol && c.i === (fl > 0 ? G.nx - 1 : 0) && c.j === 0) continue; schreibtisch(c.x - 0.3, c.z - c.cd / 2 + 1.5, Math.PI); if (c.cw > 3.2) put(pick(['shelf_A_big', 'shelf_B_large_decorated', 'cabinet_medium']), c.x + c.cw / 2 - 1.0, c.z - c.cd / 2 + 0.3, 0); if (n++ % 3 === 1) npc(c.x + 0.9, c.z + 0.9, pol ? ['Nicht stören, Bericht schreiben.'] : ['Mittagspause.', 'Dafür ist Zimmer 12 zuständig.'], pol); }
+    if (pol) { const bx = X(w / 2 - 1.4), bz = -d / 2 + 1.3, st = mat(0x3b4046, { metalness: 0.6, roughness: 0.4 }); for (let i = 0; i < 9; i++) box(0.05, 2.3, 0.05, bx - 1.2 + i * 0.3, 1.15, bz + 1.35, st); box(2.5, 2.3, 0.08, bx, 1.15, bz + 1.35, new THREE.MeshBasicMaterial({ visible: false }), true); put('bed_single_A', bx, bz, 0);
+      if (stern) setTimeout(() => { if (innen && innen.typ === 'polizei') { sag('„Den suchen wir doch!“'); festnahme(); } }, 1600); }
+    put(pick(['cactus_medium_A', 'cactus_small_A']), X(w / 2 - 0.5), d / 2 - 0.5, 0);
+  } else if (typ === 'schule') {
+    box(Math.min(w - 2, 5), 1.3, 0.06, 0, 1.75, -d / 2 + 0.05, mat(0x1f4a38, { roughness: 0.8 })); const lx = X(Math.min(w / 2 - 1.6, 2.6)); put('table_medium', lx, -d / 2 + 1.5, 0); npc(lx - X(1.5), -d / 2 + 1.6, ['Ruhe bitte! Wer sind Sie überhaupt?', 'Der Unterricht hat längst begonnen.', 'Hausaufgaben dabei?']);
+    const nx = Math.max(2, Math.floor((w - 1.5) / 2.0)), nz = Math.max(1, Math.floor((d - 5.5) / 1.9));
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = -(nx - 1) + i * 2.0, z = -d / 2 + 3.6 + j * 1.9; if (Math.abs(x) > w / 2 - 0.8 || (Math.abs(x - tx) < 1 && z > d / 2 - 2.6)) continue; put('table_small', x, z, 0); put('chair_stool', x, z + 0.75, Math.PI); if ((i + j) % 2 === 0) sitzen(x, z + 0.75, Math.PI, 'in die Bank setzen'); }
+    put('shelf_A_big', -X(w / 2 - 1.2), d / 2 - 0.3, Math.PI);
+  } else if (typ === 'lokal') {
+    const bx = X(-w / 2 + Math.min(2.2, w / 2 - 0.4)); theke(bx, -d / 2 + 1.5, Math.min(3.6, w / 2), 0x5a3d2b); npc(bx, -d / 2 + 0.8, ['Was darf’s sein?', 'Tagesgericht ist Spießbraten.', 'Zahlen bitte erst nach dem Essen.']);
+    ding('essen', bx, -d / 2 + 2.1, 'etwas bestellen', () => heile(40, 'Spießbraten mit Brötchen – das gibt Kraft.'), 0.6); put('shelf_B_large_decorated', bx, -d / 2 + 0.2, 0, 1.4, false);
+    const nx = Math.max(1, Math.floor((w - 1) / 3.2)), nz = Math.max(1, Math.floor((d - 4.2) / 3.0)), ch = pick(['chair_A', 'chair_B', 'chair_C']);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = nx === 1 ? X(w / 4) : -w / 2 + 1.7 + i * ((w - 3.4) / (nx - 1)), z = -d / 2 + 4.2 + j * 3.0; if (z > d / 2 - 1.6 || (Math.abs(x - tx) < 1.4 && z > d / 2 - 2.6)) continue; put('table_small', x, z, 0); for (const [dx, dz, rot] of [[0, -0.85, 0], [0, 0.85, Math.PI]]) { put(ch, x + dx, z + dz, rot); sitzen(x + dx, z + dz, rot, 'an den Tisch setzen'); } if ((i + j) % 3 === 0 && leute.length < 4) npc(x + 0.9, z + 0.2, ['Schmeckt wie bei Muttern.', 'Der Tisch ist besetzt.']); }
+    bild();
+  } else if (typ === 'laden') {
+    const kx = gross ? tx + 2.8 : tx - fl * 2.2; theke(kx, d / 2 - 2.0, 1.8, 0x3d6a8a); npc(kx, d / 2 - 2.7, ['Kann ich helfen?', 'Kasse ist hier vorne.', 'Heute alles im Angebot.']); ding('kasse', kx, d / 2 - 1.4, 'einkaufen', () => heile(20, 'Eine Kleinigkeit gekauft und gleich gegessen.'), 0.5);
+    const nx = Math.max(1, Math.floor((w - 1.5) / 2.6)), tief = Math.max(1.5, d - 5.6), ware = [0xd95a4a, 0x4a8fd9, 0xe2c14a, 0x5ab06a, 0xb06ad1, 0xf0f0f0].map(c => mat(c, { roughness: 0.6 })), reg = mat(0xe9e6df, { roughness: 0.6 });
+    for (let i = 0; i < nx; i++) { const x = nx === 1 ? 0 : -w / 2 + 1.3 + i * ((w - 2.6) / (nx - 1)), z = -d / 2 + 0.8 + tief / 2; box(0.5, 1.7, tief, x, 0.85, z, reg, true); for (let k = 0; k < Math.floor(tief / 0.45); k++) for (const hh of [0.45, 0.95, 1.45]) for (const sx of [-1, 1]) box(0.14, 0.28, 0.32, x + sx * 0.3, hh, z - tief / 2 + 0.3 + k * 0.45, ware[(k + i + (hh * 10 | 0) + (sx > 0 ? 2 : 0)) % 6]); }
+  } else if (typ === 'museum') {
+    const farben = [[0x9b5de5, 'Amethyst'], [0xe07a3a, 'Achat'], [0xdff3ff, 'Bergkristall'], [0x6b4a3a, 'Rauchquarz'], [0xc0392b, 'Jaspis'], [0x2fa37a, 'Malachit'], [0xf1c40f, 'Citrin']], sockel = mat(0x2a2c30, { roughness: 0.5 }), vitr = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, roughness: 0.05 });
+    const nx = Math.max(1, Math.floor((w - 2) / 3.0)), nz = Math.max(1, Math.floor((d - 4) / 3.0)); let k = 0;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = nx === 1 ? 0 : -w / 2 + 1.8 + i * ((w - 3.6) / (nx - 1)), z = -d / 2 + 1.8 + j * 3.0; if (z > d / 2 - 2.8) continue; const [c, nm] = farben[k++ % farben.length]; box(0.8, 1.0, 0.8, x, 0.5, z, sockel, true); box(0.76, 0.7, 0.76, x, 1.35, z, vitr);
+      const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.1, envMapIntensity: 1.4 })); st.position.set(x, 1.24, z); st.rotation.set(0.4, k, 0.2); g.add(st); ding('stein', x, z, nm + ' ansehen', () => sag(nm + ' – ein Schmuckstein, wie er in Idar-Oberstein geschliffen wird.'), 0.5); }
+    const kx = gross ? tx + 3 : tx - fl * 2.2; theke(kx, d / 2 - 1.6, 1.8, 0x4a3b2e); npc(kx, d / 2 - 0.9, ['Bitte nichts anfassen.', 'Führungen immer zur vollen Stunde.']);
+  } else if (typ === 'sport') {
+    const li = new THREE.MeshBasicMaterial({ color: 0xffffff }); box(w - 3, 0.01, 0.08, 0, 0.012, 0, li); box(0.08, 0.01, d - 3, -w / 2 + 1.5, 0.012, 0, li); box(0.08, 0.01, d - 3, w / 2 - 1.5, 0.012, 0, li); box(w - 3, 0.01, 0.08, 0, 0.012, -d / 2 + 1.5, li); box(w - 3, 0.01, 0.08, 0, 0.012, d / 2 - 1.5, li);
+    for (const sx of [-1, 1]) { const x = sx * (w / 2 - 1.5), pf = mat(0xf2f2f2, { roughness: 0.4 }); box(0.08, 2.0, 0.08, x, 1.0, -1.5, pf, true); box(0.08, 2.0, 0.08, x, 1.0, 1.5, pf, true); box(0.08, 0.08, 3.08, x, 2.0, 0, pf); }
+    for (let i = 0; i < Math.floor((w - 6) / 2.2); i++) { const x = -w / 2 + 3 + i * 2.2; if (Math.abs(x - tx) < 1.4) continue; box(1.8, 0.42, 0.4, x, 0.21, -d / 2 + 0.4, mat(0x8a6a4a), true); sitzen(x, -d / 2 + 0.5, 0, 'auf die Bank setzen'); }
+  } else {      // Halle / Gewerbe
+    const regal = mat(0x3d6a8a, { roughness: 0.5, metalness: 0.3 }), kiste = [0xb98a52, 0xa07840, 0xc79a60].map(c => mat(c)), nx = Math.max(1, Math.floor((w - 3) / 4.2)), tief = Math.max(2, d - 6.5), hh2 = Math.min(H - 0.9, 4.1);
+    for (let i = 0; i < nx; i++) { const x = nx === 1 ? X(-w / 4) : -w / 2 + 2 + i * ((w - 4) / (nx - 1)), z = -d / 2 + 1 + tief / 2; box(1.1, 0.08, tief, x, 0.1, z, regal, true); for (const hh of [1.4, 2.7, hh2]) if (hh <= hh2) box(1.1, 0.08, tief, x, hh, z, regal); const np = Math.max(1, Math.floor(tief / 2.5)); for (let k = 0; k <= np; k++) for (const sx of [-0.5, 0.5]) box(0.08, hh2, 0.08, x + sx, hh2 / 2, z - tief / 2 + k * (tief / np), regal);
+      for (let k = 0; k < Math.floor(tief / 1.1); k++) for (const hh of [0.14, 1.44, 2.74]) if (hh + 1 < hh2 && R() < 0.75) { const s2 = 0.6 + R() * 0.35; box(s2, s2, s2, x + (R() - 0.5) * 0.2, hh + s2 / 2, z - tief / 2 + 0.55 + k * 1.1, pick(kiste)); } }
+    for (let i = 0; i < 5; i++) { const s2 = 0.8 + R() * 0.5, x = (R() - 0.5) * (w - 3), z = d / 2 - 2.6 - R() * 1.6; if (Math.abs(x - tx) < 1.6) continue; box(s2, s2, s2, x, s2 / 2, z, pick(kiste), true); }
+    if (w > 9) { put('table_medium_long', X(w / 2 - 2), d / 2 - 1.1, 0); npc(X(w / 2 - 2), d / 2 - 2.2, ['Zutritt nur für Mitarbeiter!', 'Suchen Sie die Warenannahme?', 'Vorsicht, Stapler.']); }
+  }
+  scene.add(g); if (tv) tvMalen(tv, 0);
+  innen = { g, cx, cz, y, w, d, H, typ, obs, dinge, tv, wer, leute, lichter, glas, out: [player.x, player.z, player.yaw], dist: cam.dist, sonne: sun.intensity };
+  if (typ === 'wohnung' || typ === 'hotel') dinge.push({ typ: 'lampe', x: cx + tx - X(0.95), z: cz + d / 2 - 0.3, r: 0.1, txt: 'Licht an / aus', tun: () => { const an = lichter[0].intensity < 1; for (const l of lichter) l.intensity = an ? l.userData.st : 0; glas.emissiveIntensity = an ? 1.5 : 0.5; } });
+  $('labels').style.visibility = 'hidden'; sun.intensity = 0; sitz = null; player.x = cx + tx; player.z = cz + d / 2 - 0.75; player.y = y; player.vy = 0; player.onGround = true; player.yaw = 0; cam.yaw = 0; cam.pitch = 0.06; camera.near = 0.08; camera.fov = 72; camera.updateProjectionMatrix(); $('lade').textContent = '';
+  sag(typ === 'wohnung' ? (wer ? 'Hier wohnt jemand …' : 'Niemand zu Hause.') : T.name === TYP_NAME[typ] ? T.name : T.name + ' · ' + TYP_NAME[typ], 3000);
 }
 function hausRaus(sofort) {
   const I = innen; if (!I) return;
-  if (I.tv.an) radioStop(); if (I.wer) scene.remove(I.wer.g);
+  if (I.tv && I.tv.an) radioStop(); if (I.wer) scene.remove(I.wer.g); for (const p of I.leute) scene.remove(p.g);
   scene.remove(I.g); I.g.traverse(o => { if (o.isMesh && o.geometry.type !== 'BufferGeometry') { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
-  innen = null; sitz = null; sun.intensity = I.sonne; cam.dist = I.dist; camera.near = 0.3; camera.fov = 60; camera.updateProjectionMatrix(); player.x = I.out[0]; player.z = I.out[1]; player.yaw = I.out[2] + Math.PI; player.y = ground(player.x, player.z); player.vy = 0; cam.pitch = 0.2;
+  innen = null; sitz = null; $('labels').style.visibility = ''; sun.intensity = I.sonne; cam.dist = I.dist; camera.near = 0.3; camera.fov = 60; camera.updateProjectionMatrix(); player.x = I.out[0]; player.z = I.out[1]; player.yaw = I.out[2] + Math.PI; player.y = ground(player.x, player.z); player.vy = 0; cam.pitch = 0.2;
 }
 function innenStoss() {      // Waende und Moebel; im Sitzen bleibt man sitzen, bis man sich bewegt
   const I = innen, R = 0.3; player.yaw = cam.yaw;
   if (sitz) { sitz.t += 1 / 60; const mv = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || Math.hypot(pad.x, pad.y) > 0.5; if (mv && sitz.t > 0.5) aufstehen(); else { player.x = sitz.x; player.z = sitz.z; player.speed = 0; return; } }
   player.x = Math.min(I.cx + I.w / 2 - R, Math.max(I.cx - I.w / 2 + R, player.x)); player.z = Math.min(I.cz + I.d / 2 - R, Math.max(I.cz - I.d / 2 + R, player.z));
-  for (const b of I.obs) { const x0 = b[0] - R, x1 = b[1] + R, z0 = b[2] - R, z1 = b[3] + R; if (player.x <= x0 || player.x >= x1 || player.z <= z0 || player.z >= z1) continue;
+  for (let pass = 0; pass < 2; pass++) for (const b of I.obs) { const x0 = b[0] - R, x1 = b[1] + R, z0 = b[2] - R, z1 = b[3] + R; if (player.x <= x0 || player.x >= x1 || player.z <= z0 || player.z >= z1) continue;
     const dl = player.x - x0, dr = x1 - player.x, du = player.z - z0, dd = z1 - player.z, m = Math.min(dl, dr, du, dd); if (m === dl) player.x = x0; else if (m === dr) player.x = x1; else if (m === du) player.z = z0; else player.z = z1; }
 }
 function tvMalen(tv, t) {
@@ -1510,7 +1614,7 @@ function tvMalen(tv, t) {
     q.fillStyle = 'rgba(0,0,0,.7)'; q.fillRect(8, 8, 118, 18); q.fillStyle = '#fff'; q.font = '700 11px system-ui, sans-serif'; q.fillText('SC IDAR  2 : 1  FCO   ' + (60 + Math.floor(t / 4) % 30) + "'", 13, 21);
   } else if (tv.k === 1) {      // Nachrichten
     q.fillStyle = '#0d2350'; q.fillRect(0, 0, Wd, Hd); q.fillStyle = '#16377a'; q.fillRect(0, 0, Wd, 30); q.fillStyle = '#fff'; q.font = '700 15px system-ui, sans-serif'; q.fillText('myhood NACHRICHTEN', 10, 21);
-    q.fillStyle = '#c9d6f2'; q.font = '600 12px system-ui, sans-serif'; const z1 = stern ? 'EILMELDUNG' : 'Idar-Oberstein', z2 = stern ? 'Schläger in der Innenstadt gesucht' : 'Ruhiger Tag in der Edelsteinstadt'; q.fillStyle = stern ? '#ffd24a' : '#c9d6f2'; q.fillText(z1, 96, 62); q.fillStyle = '#fff'; q.fillText(z2.slice(0, 26), 96, 80); q.fillText(z2.slice(26), 96, 96);
+    q.font = '600 12px system-ui, sans-serif'; const z1 = stern ? 'EILMELDUNG' : 'Idar-Oberstein', z2 = stern ? 'Schläger in der Innenstadt gesucht' : 'Ruhiger Tag in der Edelsteinstadt'; q.fillStyle = stern ? '#ffd24a' : '#c9d6f2'; q.fillText(z1, 96, 62); q.fillStyle = '#fff'; q.fillText(z2.slice(0, 26), 96, 80); q.fillText(z2.slice(26), 96, 96);
     q.fillStyle = '#e8c9a8'; q.beginPath(); q.arc(48, 66, 17, 0, 7); q.fill(); q.fillStyle = '#243'; q.fillRect(20, 86, 56, 34); q.fillStyle = '#3b2a1e'; q.fillRect(31, 46, 34, 10); q.fillStyle = '#a33'; q.fillRect(40, 72 + (Math.sin(t * 9) > 0 ? 2 : 0), 16, 3);
     q.fillStyle = '#c0392b'; q.fillRect(0, 122, Wd, 22); q.fillStyle = '#fff'; q.font = '600 12px system-ui, sans-serif'; const tk = '+++ Felsenkirche weiter geöffnet +++ Wetter: 3 Grad, bewölkt +++ Polizei mahnt: Finger weg von fremden Autos +++ Edelsteinmuseum meldet Besucherrekord '; q.fillText(tk + tk, 256 - (t * 45) % q.measureText(tk).width - 256, 137);
   } else {      // Musik
@@ -1521,20 +1625,30 @@ function tvMalen(tv, t) {
 }
 const SPRUECHE = ['Was machst du in meiner Wohnung?!', 'Schuhe aus!', 'Kennen wir uns?', 'Raus hier, oder ich rufe die Polizei!', 'Die Fernbedienung bleibt, wo sie ist!', 'Hast du geklingelt? Nein!'];
 function innenTick(dt) {
-  const I = innen; if (!I) return; I.tv.zeit += dt; I.tv.uhr -= dt; if (I.tv.an && I.tv.uhr <= 0) { I.tv.uhr = 0.09; tvMalen(I.tv, I.tv.zeit); }
+  const I = innen; if (!I) return; if (I.tv) { I.tv.zeit += dt; I.tv.uhr -= dt; if (I.tv.an && I.tv.uhr <= 0) { I.tv.uhr = 0.09; tvMalen(I.tv, I.tv.zeit); } }
+  const klemm = p => { p.x = Math.min(I.cx + I.w / 2 - 0.35, Math.max(I.cx - I.w / 2 + 0.35, p.x)); p.z = Math.min(I.cz + I.d / 2 - 0.35, Math.max(I.cz - I.d / 2 + 0.35, p.z)); };
+  for (const p of I.leute) {      // Personal: friedlich, wehrt sich aber, wenn man es schlaegt
+    const dx = player.x - p.x, dz = player.z - p.z, dd = Math.hypot(dx, dz);
+    if (p.st === 'down') { p.t -= dt; if (p.t <= 0) { p.st = 'haus'; p.hp = 2; p.wut = true; pAnim(p, 'idle'); } }
+    else { if (p.st !== 'haus') { p.st = 'haus'; p.wut = true; } if (dd < 6) { let a = Math.atan2(-dx, -dz) - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 5); }
+      p.spruch -= dt; if (dd < 2.4 && p.spruch <= 0 && !p.wut) { p.spruch = 9; p.zorn++; sag('„' + p.texte[p.zorn % p.texte.length] + '“'); }
+      if (p.wut) { if (dd > 1.1 && dd < 14) { const st = Math.min(dd - 1.0, 2.9 * dt); p.x += dx / dd * st; p.z += dz / dd * st; klemm(p); } p.hauT = (p.hauT || 0.7) - dt; if (dd < 1.45 && p.hauT <= 0) { p.hauT = 1.15; p.hau = 0.45; weh(p.cop ? 16 : 11); }
+        if (p.hau > 0) { p.hau -= dt; pAnim(p, 'punch', 1.6); } else pAnim(p, dd > 1.1 && dd < 14 ? 'walk' : 'idle', 1.4); } }
+    p.g.position.set(p.x, I.y + 0.01, p.z); p.g.rotation.y = p.yaw; if (dd < 25) p.mx.update(dt);
+  }
   const p = I.wer; if (!p) return;
   if (p.st === 'down') { p.t -= dt; if (p.t <= 0) { p.st = 'haus'; p.hp = 2; pAnim(p, 'idle'); } }
   else { if (p.st !== 'haus') p.st = 'haus'; const dx = player.x - p.x, dz = player.z - p.z, dd = Math.hypot(dx, dz); let a = Math.atan2(-dx, -dz) - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 5);
-    p.zorn += dt; p.spruch -= dt; if (dd < 2.6 && p.spruch <= 0) { p.spruch = 7; sag('„' + SPRUECHE[Math.floor(p.zorn * 7 + p.x) % SPRUECHE.length] + '“'); }
+    p.zorn += dt; p.spruch -= dt; if (dd < 2.6 && p.spruch <= 0) { p.spruch = 7; sag('„' + SPRUECHE[Math.abs(Math.floor(p.zorn * 7 + p.x)) % SPRUECHE.length] + '“'); }
     if (p.zorn > 14 && !p.ruf) { p.ruf = true; sag('„Einbrecher! Ich rufe die Polizei!“'); tat(1); }
     if (p.zorn > 7 || p.wut) {      // wehrt sich: kommt auf dich zu und schlaegt
-      const I2 = I; if (dd > 1.1) { const st = Math.min(dd - 1.0, 2.7 * dt); p.x += dx / dd * st; p.z += dz / dd * st; p.x = Math.min(I2.cx + I2.w / 2 - 0.35, Math.max(I2.cx - I2.w / 2 + 0.35, p.x)); p.z = Math.min(I2.cz + I2.d / 2 - 0.35, Math.max(I2.cz - I2.d / 2 + 0.35, p.z)); }
+      if (dd > 1.1) { const st = Math.min(dd - 1.0, 2.7 * dt); p.x += dx / dd * st; p.z += dz / dd * st; klemm(p); }
       p.hauT = (p.hauT || 0.8) - dt; if (dd < 1.45 && p.hauT <= 0) { p.hauT = 1.15; p.hau = 0.45; weh(13); if (!p.gesagt) { p.gesagt = true; sag('„Raus aus meinem Haus!“'); } }
       if (p.hau > 0) { p.hau -= dt; pAnim(p, 'punch', 1.6); } else pAnim(p, dd > 1.1 ? 'walk' : 'idle', 1.4);
     } }
   p.g.position.set(p.x, I.y + 0.01, p.z); p.g.rotation.y = p.yaw; p.mx.update(dt);
 }
-window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
+window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, hausTyp, ringAt, rings, tileAt, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
 </script>
 </body>
 </html>
