@@ -994,11 +994,12 @@ const SIGHT = { castle: '🏰', church: '⛪', place_of_worship: '⛪', museum: 
 function buildMapUI() {
   const L = $('liste');
   for (const p of W.pois.filter(q => q.big)) { const b = document.createElement('button'); b.textContent = (SIGHT[p.k] || '★') + '  ' + p.n; b.addEventListener('click', () => { setTarget(p.x, p.z, p.n); toggleMap(); }); L.appendChild(b); }
+  misListe();
   const off = document.createElement('button'); off.className = 'aus'; off.textContent = 'Navigation beenden'; off.addEventListener('click', () => { clearRoute(); drawMap(); }); L.appendChild(off);
   $('kcv').addEventListener('click', e => { const r = $('kcv').getBoundingClientRect(), x = (e.clientX - r.left) / r.width * (W.x1 - W.x0) + W.x0, z = (e.clientY - r.top) / r.height * (W.z1 - W.z0) + W.z0;
     let name = 'Kartenpunkt', b = 30 * 30; for (const p of W.pois) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; name = p.n; } } setTarget(x, z, name); toggleMap(); });
 }
-function toggleMap() { mapOpen = !mapOpen; document.body.classList.toggle('karteauf', mapOpen); $('karte').classList.toggle('auf', mapOpen); if (mapOpen) { try { document.exitPointerLock(); } catch (e) {} for (const k in keys) keys[k] = false; drawMap(); } }
+function toggleMap() { mapOpen = !mapOpen; if (mapOpen) misListe(); document.body.classList.toggle('karteauf', mapOpen); $('karte').classList.toggle('auf', mapOpen); if (mapOpen) { try { document.exitPointerLock(); } catch (e) {} for (const k in keys) keys[k] = false; drawMap(); } }
 function drawMap() {
   const cv = $('kcv'), g = cv.getContext('2d'), k = cv.width / (W.x1 - W.x0), P = (x, z) => [(x - W.x0) * k, (z - W.z0) * k];
   g.drawImage(kartenBild, 0, 0, cv.width, cv.height);
@@ -1006,6 +1007,7 @@ function drawMap() {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const p of W.pois) if (p.big) { const [a, b] = P(p.x, p.z); g.beginPath(); g.arc(a, b, 15, 0, 7); g.fillStyle = '#c0392b'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); g.font = '17px system-ui, sans-serif'; g.fillStyle = '#fff'; g.fillText(SIGHT[p.k] || '★', a, b + 1);
     g.font = '700 17px system-ui, sans-serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(p.n, a, b - 26); g.fillStyle = '#7a1f15'; g.fillText(p.n, a, b - 26); }
+  misKarte(g, P);
   const [a, b] = P(player.x, player.z); g.save(); g.translate(a, b); g.rotate(-(drive ? drive.a + Math.PI : cam.yaw)); g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.fill(); g.stroke(); g.restore();
 }
 
@@ -1125,7 +1127,7 @@ function loop(now) {
   if (beacon && beacon.visible) beacon.material.opacity = 0.28 + 0.1 * Math.sin(now / 300);
   if (drive) $('tacho').textContent = Math.round(Math.abs(drive.v) * 3.6) + ' km/h' + (drive.burn > 0 ? '  ·  BRENNT – RAUS!' : drive.hp < 99 ? '  ·  Schaden ' + Math.round(100 - drive.hp) + ' %' : '');
   if (post) composer.render(); else renderer.render(scene, camera);
-  stream(dt); innenTick(dt); kraftTick(dt); huhnTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
+  stream(dt); innenTick(dt); kraftTick(dt); huhnTick(dt); misTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
   routeT -= dt; if (routeT <= 0) { routeT = 0.5; updateRoute(false); }
   if (frameN % 3 === 0) minimap();
   requestAnimationFrame(loop);
@@ -1153,7 +1155,7 @@ function hud() {
   $('addr').textContent = (ad ? 'nächstes Haus: ' + ad + ' · ' : '') + 'Höhe ' + Math.round((fly ? flyPos.y : player.y) + W.ybase) + ' m ü. NHN' + (fps ? ' · ' + fps + ' Bilder/s · Qualität ' + QNAME[Q] : '');
   $('mode').innerHTML = drive ? 'E = aussteigen · V = Ansicht · R/T = Radio · M = Karte' : (fly ? '<b>Flugmodus</b> · F = zurück auf den Boden' : 'M = Karte · F = Flugmodus · 1–4 = Orte');
   const nc = !drive && !fly && nearCar(); $('hint').style.display = nc ? 'block' : 'none'; if (nc) $('hint').textContent = 'E  einsteigen';
-  radioHud(); $('street').style.bottom = '44px'; hausNah = null; let ht = ''; if (!nc && !drive && !fly) { if (innen) { const it = innenZiel(); ht = it ? 'E  ' + it.txt : ''; } else { hausNah = hausSuche(); if (hausNah !== null) ht = 'E  Gebäude betreten'; } } if (ht) { $('hint').style.display = 'block'; $('hint').textContent = MOBIL ? ht.slice(3) : ht; }
+  radioHud(); $('street').style.bottom = '44px'; hausNah = null; let ht = ''; if (!nc && !drive && !fly) { if (innen) { const it = innenZiel(); ht = it ? 'E  ' + it.txt : ''; } else { hausNah = hausSuche(); if (hausNah !== null) ht = 'E  Gebäude betreten'; } } if (!ht && !nc && !drive && !fly && !innen && misNah && !MIS) ht = 'E  Auftrag annehmen: ' + misNah.titel; if (ht) { $('hint').style.display = 'block'; $('hint').textContent = MOBIL ? ht.slice(3) : ht; }
   document.body.classList.toggle('nahauto', !!nc || !!ht); document.body.classList.toggle('haus', !!ht); document.body.classList.toggle('fahrt', !!drive); $('bR').classList.toggle('an', radio.on);
 }
 const mctx = $('mini').getContext('2d');
@@ -1163,7 +1165,7 @@ function minimap() {
   mctx.fillStyle = '#cbd6be'; mctx.fillRect(0, 0, S, S);
   mctx.drawImage(kartenBild, (x - W.x0 - R) * k, (z - W.z0 - R) * k, 2 * R * k, 2 * R * k, 0, 0, S, S);
   if (route && route.pts) { mctx.beginPath(); const s2 = S / (2 * R); route.pts.forEach((p, i) => { const a = (p[0] - x + R) * s2, b = (p[1] - z + R) * s2; i ? mctx.lineTo(a, b) : mctx.moveTo(a, b); }); mctx.lineWidth = 4; mctx.strokeStyle = '#1f7fe0'; mctx.lineJoin = 'round'; mctx.stroke(); }
-  mctx.translate(S / 2, S / 2); mctx.rotate(-(drive ? (cockpit ? drive.a + Math.PI + look.yaw : cam.yaw) : cam.yaw));
+  misMini(x, z, S, R); mctx.translate(S / 2, S / 2); mctx.rotate(-(drive ? (cockpit ? drive.a + Math.PI + look.yaw : cam.yaw) : cam.yaw));
   mctx.beginPath(); mctx.moveTo(0, -9); mctx.lineTo(6, 7); mctx.lineTo(0, 3); mctx.lineTo(-6, 7); mctx.closePath();
   mctx.fillStyle = '#d6332a'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5; mctx.fill(); mctx.stroke(); mctx.restore();
 }
@@ -1249,7 +1251,7 @@ function pedSpawn() {
 }
 function pedStep(p, dt, list) {
   const dP = Math.hypot(p.x - player.x, p.z - player.z);
-  if (!p.cop && (dP > 175 || !geladen(p.x, p.z))) { scene.remove(p.g); POOL.push(p); list.splice(list.indexOf(p), 1); return; }
+  if (!p.cop && (dP > (p.mis ? 450 : 175) || !geladen(p.x, p.z))) { scene.remove(p.g); POOL.push(p); list.splice(list.indexOf(p), 1); return; }
   if (drive && p.st !== 'down' && Math.abs(drive.v) > 3.5 && dP < 1.9) { umhauen(p, Math.sin(drive.a) * drive.v * 0.5, Math.cos(drive.a) * drive.v * 0.5); tat(p.cop ? 2 : 1.2); }
   if (p.st === 'down') {
     p.x += p.kx * dt; p.z += p.kz * dt; p.kx *= Math.max(0, 1 - dt * 5); p.kz *= Math.max(0, 1 - dt * 5); const [ox, oz] = pushOut(p.x, p.z, 0.35); p.x += ox; p.z += oz;
@@ -1354,6 +1356,7 @@ function weh(d) {
   $('hp').firstElementChild.style.width = kraft + '%'; if (kraft <= 0) tot('DU BIST TOT', 'Weiter geht es vor dem Krankenhaus in Göttschied.');
 }
 function tot(titel, text) {
+  if (MIS) misEnde(false, 'du hast es nicht überlebt.');
   festT = 3.6; $('fest').firstElementChild.innerHTML = '<b>' + titel + '</b><span>' + text + '</span>'; $('fest').style.display = 'grid'; heat = stern = 0; lostT = bustT = 0; atk = null;
   if (drive) { drive.v = 0; exitCar(); } if (innen) hausRaus(true);
   for (const u of cars.filter(c => c.unit && c !== drive)) carGone(u); for (const c of [...COPS]) { scene.remove(c.g); COPS.splice(COPS.indexOf(c), 1); }
@@ -1397,6 +1400,7 @@ function sirene(d) {
   sir.o.frequency.setValueAtTime(Math.floor(t / 0.72) % 2 ? 440 : 587, t); sir.g.gain.setTargetAtTime(blau && d < 320 ? 0.13 * Math.pow(1 - d / 320, 1.5) : 0, t, 0.12);
 }
 function festnahme() {
+  if (MIS) misEnde(false, 'du wurdest festgenommen.');
   if (innen) hausRaus(true);
   festT = 3.2; $('fest').firstElementChild.innerHTML = '<b>FESTGENOMMEN</b><span>Die Polizei hat dich erwischt.</span>'; $('fest').style.display = 'grid'; heat = stern = 0; lostT = bustT = 0; atk = null;
   if (drive) { drive.v = 0; exitCar(); }
@@ -1448,6 +1452,7 @@ async function moebelLaden() {
 function sag(txt, ms = 4200) { const n = $('nav'); n.style.display = 'block'; n.textContent = txt; clearTimeout(sag.t); sag.t = setTimeout(() => { if (route) updateRoute(true); else n.style.display = 'none'; }, ms); }
 $('hint').addEventListener('click', () => { if (!fly) tasteE(); });
 function tasteE() {
+  if (!drive && !innen && !MIS && misNah) return misStart(misNah);
   if (drive) return exitCar(); if (innen) { const it = innenZiel(); if (it) it.tun(); return; } if (nearCar()) return enterCar(); if (hausNah !== null || (hausNah = hausSuche()) !== null) hausRein(hausNah);
 }
 function innenZiel() {      // das naechste benutzbare Ding in Reichweite
@@ -1757,7 +1762,137 @@ function huhnTick(dt) {
     _hd.position.set(c.x, ground(c.x, c.z) + surf(c.x, c.z) + c.y + (v ? Math.abs(Math.sin(w)) * 0.022 : 0), c.z); _hd.rotation.set(luft ? 0.35 : -pick, c.yaw, luft ? Math.sin(c.ph * 30) * 0.3 : v ? Math.sin(w) * 0.09 : 0, 'YXZ'); _hd.scale.setScalar(c.gr); _hd.updateMatrix(); im.setMatrixAt(i, _hd.matrix); }
   im.count = N; im.instanceMatrix.needsUpdate = true;
 }
-window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, get decks() { return W.decks; }, deckAt, ground0, HUEHNER, get huhnMesh() { return huhnMesh; }, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, hausTyp, ringAt, rings, tileAt, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
+// ---- Missionen: Auftraggeber stehen als gelbe Marken in der Stadt; Lohn in Euro -----------------------------
+let geld = 0, MIS = null, misDone = {}, misNah = null, misBereit = false, misHudT = 0; const MARK = [];
+try { geld = +localStorage.getItem('myhood_geld') || 0; misDone = JSON.parse(localStorage.getItem('myhood_mis') || '{}') || {}; } catch (e) {}
+function zahl(n) { geld = Math.max(0, Math.round(geld + n)); try { localStorage.setItem('myhood_geld', geld); localStorage.setItem('myhood_mis', JSON.stringify(misDone)); } catch (e) {} misHud(); }
+const snap = (x, z, car) => { const i = nearestNode(x, z, car); return i < 0 ? [x, z] : [gNodes[i].x, gNodes[i].z]; };
+const ort = re => W.pois.find(p => re.test(p.n)), wo = () => drive ? [drive.x, drive.z] : [player.x, player.z], weit = (x, z) => { const p = wo(); return Math.hypot(p[0] - x, p[1] - z); };
+function jingle(gut) { audioInit(); if (!AC) return; try { const t = AC.currentTime; (gut ? [523, 659, 784, 1047] : [330, 262, 196]).forEach((f, i) => tone(t + i * 0.13, f, 0.22, 'triangle', 0.09, master)); } catch (e) {} }
+function hausPasst(h) { if (!innen) return false; const ri = ringAt(h.x, h.z); if (ri >= 0) { const r = rings[ri]; return Math.abs(innen.cx - (r.x0 + r.x1) / 2) < 0.6 && Math.abs(innen.cz - (r.z0 + r.z1) / 2) < 0.6; } return Math.hypot(innen.cx - h.x, innen.cz - h.z) < 40; }
+function dingRein(txt, tun, ecke) {      // Missionsgegenstand im Raum: leuchtende Kugel, per Aktionstaste benutzbar
+  const I = innen, tuer = I.dinge.find(d => d.typ === 'tuer'), x = ecke ? I.cx - I.w / 2 + 1.0 : tuer.x, z = ecke ? I.cz - I.d / 2 + 1.0 : tuer.z - 2.6;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd23a })); m.position.set(x - I.cx, 1.25, z - I.cz); I.g.add(m); const l = new THREE.PointLight(0xffc840, 5, 5, 2); l.position.copy(m.position); I.g.add(l);
+  const d = { typ: 'mission', x, z, r: ecke ? 1.1 : 0.7, txt, tun: () => { I.dinge.splice(I.dinge.indexOf(d), 1); I.g.remove(m); I.g.remove(l); tun(); } }; I.dinge.push(d);
+}
+const stAuto = { txt: 'Steig in ein Auto', tick: () => !!drive };
+const adressen = (x, z, r0, r1, n) => { const out = [], L = TA.filter(t => t.state === 2 && t.bld).flatMap(t => t.bld).filter(b => b.f === '1000' && b.a && Math.hypot(b.x - x, b.z - z) > r0 && Math.hypot(b.x - x, b.z - z) < r1 && ringAt(b.x, b.z) >= 0); while (out.length < n && L.length) out.push(L.splice(Math.random() * L.length | 0, 1)[0]); return out; };
+const MDEF = [
+  { id: 'kurier', titel: 'Edelstein-Kurier', geber: 'Schleifer bei Jakob Bengel', at: [283.3, -74.1], lohn: 500, text: 'Bring die Rohsteine heil zum Edelsteinladen in Idar. Jeder Rempler kostet Wert.',
+    bau: M => { const z = ort(/Edelsteinladen/) || { x: -1837.4, z: -1892.2 }, p = snap(z.x, z.z, true); M.wert = 500;
+      return [stAuto, { txt: () => 'Zum Edelsteinladen · Ladung ' + Math.round(M.wert) + ' €', ziel: [p[0], p[1], 'Der Edelsteinladen'], r: 12, auto: 1, halt: 1, zeit: 360, an: () => { M.hp = drive ? drive.hp : 100; },
+        immer: () => { if (drive) { if (drive.hp < M.hp) M.wert -= (M.hp - drive.hp) * 9; M.hp = drive.hp; } if (M.wert <= 100) return 'Von den Steinen sind nur Splitter übrig.'; M.lohn = Math.round(M.wert); } }]; } },
+  { id: 'raub', titel: 'Museumsraub', geber: 'Hehler an der Tankstelle', at: [-946.7, -758.5], lohn: 800, text: 'Hol mir einen Stein aus dem Mineralienmuseum. Sobald du ihn nimmst, geht der Alarm los.',
+    bau: M => [{ txt: 'Geh ins Deutsche Mineralienmuseum und nimm einen Stein', haus: { x: -26.6, z: -209.1, n: 'Deutsches Mineralienmuseum', ding: 'Stein einstecken', dingTyp: 'stein', tun: () => { tat(6); sag('Alarm! Nichts wie raus.'); } } },
+      { txt: 'Bring den Stein zum Hehler – die Polizei sucht dich', ziel: [M.sx, M.sz, 'Hehler'], r: 6 }] },
+  { id: 'achat', titel: 'Der gefälschte Achat', geber: 'Gutachterin am Edelsteinmuseum', at: [-1712.4, -1809.9], lohn: 300, text: 'Einer von drei Händlern verkauft gefärbtes Glas als Achat. Sieh dir die Steine an und finde ihn.',
+    bau: M => { const L = W.pois.filter(p => /jewel|gems|gift|second_hand|variety|books|florist|toys|optician|clothes/.test(p.k)).sort((a, b) => Math.hypot(a.x - M.sx, a.z - M.sz) - Math.hypot(b.x - M.sx, b.z - M.sz)).reduce((o, p) => (o.length < 3 && o.every(q => Math.hypot(q.x - p.x, q.z - p.z) > 70) ? o.concat([p]) : o), []); if (L.length < 3) return null; M.fake = Math.random() * 3 | 0;
+      const echt = ['Feine, unregelmäßige Bänder, kühl in der Hand. 180 € – der Händler zeigt dir die Rohknolle dazu.', 'Gedeckte Naturfarben, kleine Einschlüsse. 210 € mit Herkunftsnachweis.', 'Leicht durchscheinend, jede Schicht anders breit. 160 €, mit Quittung.'];
+      const st = L.map((p, k) => ({ txt: 'Händler ' + (k + 1) + ' von 3: ' + p.n, haus: { x: p.x, z: p.z, n: p.n, ding: 'Achat begutachten', tun: () => sag('„' + (k === M.fake ? 'Knallbunte, völlig gleichmäßige Bänder, federleicht und warm. „Heute nur 25 €, aber ohne Quittung.“' : echt[k]) + '“', 9000) } }));
+      st.push({ txt: 'Wer ist der Betrüger? Geh zu seinem Laden und stell ihn', tick: () => { if (!innen) { M.ia = null; return false; } if (innen !== M.ia) { M.ia = innen; let k = 0; L.forEach((p, j) => { if (Math.hypot(p.x - innen.cx, p.z - innen.cz) < Math.hypot(L[k].x - innen.cx, L[k].z - innen.cz)) k = j; }); if (hausPasst(L[k])) dingRein('Diesen Händler beschuldigen', () => { M.urteil = k === M.fake ? 1 : -1; }); } return M.urteil === 1 ? true : M.urteil === -1 ? 'Das war ein ehrlicher Händler. Der Betrüger lacht sich ins Fäustchen.' : false; }, an: () => clearRoute() }); return st; } },
+  { id: 'taxi', titel: 'Taxi-Schicht', geber: 'Taxi Allmang', at: [-1095.3, -770.6], lohn: 0, text: 'Drei Fahrgäste warten. Fahr vorsichtig – für Beulen gibt es kein Trinkgeld.',
+    bau: M => { const P = W.pois.filter(p => p.n && p.n.length < 34), st = [stAuto]; let c = [M.sx, M.sz]; M.lohn = 0;
+      for (let f = 0; f < 3; f++) { const pick = () => { for (let i = 0; i < 60; i++) { const p = P[Math.random() * P.length | 0], d = Math.hypot(p.x - c[0], p.z - c[1]); if (d > 350 && d < 1500) return p; } return P[Math.random() * P.length | 0]; }, A = pick(); c = [A.x, A.z]; const B = pick(); c = [B.x, B.z];
+        const a = snap(A.x, A.z, true), b = snap(B.x, B.z, true), fahr = Math.round(18 + Math.hypot(a[0] - b[0], a[1] - b[1]) / 22);
+        st.push({ txt: 'Fahrgast ' + (f + 1) + ' von 3 abholen: ' + A.n, ziel: [a[0], a[1], A.n], r: 11, auto: 1, halt: 1, zeit: 200 });
+        st.push({ txt: () => 'Nach: ' + B.n + ' · Trinkgeld ' + Math.round(M.tg) + ' €', ziel: [b[0], b[1], B.n], r: 12, auto: 1, halt: 1, zeit: 260, an: () => { M.tg = 30; M.hp = drive ? drive.hp : 100; sag('„Einmal ' + B.n + ', bitte.“'); },
+          immer: () => { if (drive) { if (drive.hp < M.hp) M.tg = Math.max(0, M.tg - (M.hp - drive.hp) * 2.5); M.hp = drive.hp; } }, ab: () => { M.lohn += fahr + Math.round(M.tg); sag('Fahrpreis ' + fahr + ' € + ' + Math.round(M.tg) + ' € Trinkgeld'); } }); }
+      return st; } },
+  { id: 'rennen', titel: 'Rennen über die Hochstraße', geber: 'Rennleiter an der B 41', at: [1240, -95], lohn: 300, text: 'Einmal quer durch die Stadt bis ans Ende des Viadukts. Jede Sekunde unter der Zeit bringt Geld.',
+    bau: M => { const e = snap(-1893, -55, true), s = snap(M.sx, M.sz, true), R = findRoute(s[0], s[1], e[0], e[1], true) || [s, e], st = [stAuto]; let l = 0, next = 320, ges = 0; const cp = [];
+      for (let i = 1; i < R.length; i++) { l += Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1]); if (l >= next) { cp.push(R[i]); next += 320; } } ges = l; cp.push(e);
+      cp.forEach((p, k) => st.push({ txt: 'Kontrollpunkt ' + (k + 1) + ' von ' + cp.length, ziel: [p[0], p[1], 'Kontrollpunkt ' + (k + 1)], r: 17, auto: 1, zeit: k ? undefined : Math.round(ges / 15 + 20), ab: () => { M.lohn = 300 + Math.min(400, Math.round(Math.max(0, M.t) * 5)); } })); return st; } },
+  { id: 'kranken', titel: 'Krankentransport', geber: 'Sanitäter am Stadttheater', at: [173.3, -109.8], lohn: 400, text: 'Ein Verletzter muss ins Klinikum Göttschied. Schnell, aber ohne Stöße!',
+    bau: M => { const k = snap(-514, -1480, true); M.pat = 100;
+      return [stAuto, { txt: 'Hol den Verletzten ab', ziel: [M.sx, M.sz, 'Verletzter'], r: 11, auto: 1, halt: 1 },
+        { txt: () => 'Zum Klinikum Göttschied · Patient ' + Math.max(0, Math.round(M.pat)) + ' %', ziel: [k[0], k[1], 'Klinikum Göttschied'], r: 15, auto: 1, halt: 1, an: () => { M.hp = drive ? drive.hp : 100; },
+          immer: dt => { M.pat -= dt * (drive ? 0.4 : 1.2); if (drive) { if (drive.hp < M.hp) M.pat -= (M.hp - drive.hp) * 1.6; M.hp = drive.hp; } if (M.pat <= 0) return 'Der Patient hat es nicht geschafft.'; M.lohn = 150 + Math.round(M.pat * 3.5); } }]; } },
+  { id: 'brand', titel: 'Feuer an der Tankstelle', geber: 'Feuerwehr, Wache 1', at: [-937.8, -571.3], lohn: 450, text: 'An der Aral-Tankstelle brennt ein Auto. Fahr es weg, bevor es hochgeht – und dann nichts wie raus!',
+    bau: M => { const a = snap(-946.7, -758.5, true); let z = a, bd = 0; for (let i = 0; i < 400; i++) { const n = gNodes[Math.random() * gNodes.length | 0]; if (!n.car) continue; const d = Math.hypot(n.x - a[0], n.z - a[1]); if (d > 300 && d < 430 && d > bd) { bd = d; z = [n.x, n.z]; } }
+      return [{ txt: 'Steig in das brennende Auto an der Tankstelle', ziel: [a[0], a[1], 'Brennendes Auto'], zeit: 150, an: () => { M.q = makeCar('mustang', 0x8a1c14, a[0], a[1], 0); M.q.hp = 24; M.q.home = null; }, tick: () => M.q.wrack ? 'Zu spät – die Tankstelle ist in die Luft geflogen.' : drive === M.q },
+        { txt: 'Fahr es weit weg von der Tankstelle!', ziel: [z[0], z[1], 'Sicherer Abstand'], zeit: 70, tick: () => M.q.wrack ? 'Das Auto ist explodiert.' : drive === M.q && weit(z[0], z[1]) < 18 },
+        { txt: 'Raus und weg vom Auto!', zeit: 14, an: () => clearRoute(), tick: () => !drive && Math.hypot(player.x - M.q.x, player.z - M.q.z) > 26, ab: () => { if (!M.q.wrack) explosion(M.q); } }]; },
+    aus: (M, ok) => { if (!ok && M.q && !M.q.wrack) explosion(M.q); } },
+  { id: 'amt', titel: 'Behördengang', geber: 'Bürgerbüro der Stadtverwaltung', at: [-697.4, -73.2], lohn: 250, text: 'Für Ihren Antrag fehlen drei Stempel: Stadtverwaltung, Amtsgericht, Polizei. Wir schließen in acht Minuten.',
+    bau: M => { const A = [[-697.4, -73.2, 'Stadtverwaltung'], [-953.3, -335.1, 'Amtsgericht'], [-1042.7, -950.8, 'Polizeiinspektion']];
+      return A.map((p, k) => ({ txt: 'Stempel ' + (k + 1) + ' von 3: ' + p[2], zeit: k ? undefined : 480, haus: { x: p[0], z: p[1], n: p[2], ding: 'Stempel holen', tun: () => sag(['„Zimmer 12 ist zuständig, aber ausnahmsweise …“ – Stempel 1.', '„Das Formular ist veraltet. Na gut.“ – Stempel 2.', '„Und Sie sind sicher nicht vorbestraft?“ – Stempel 3.'][k], 6000) } })); } },
+  { id: 'einbruch', titel: 'Einbruchserie', geber: 'Der Lange im Zapfhahn', at: [-517.8, 306.5], lohn: 350, text: 'In drei Häusern liegt je ein Umschlag für mich. Kein Aufsehen – wenn jemand die Polizei ruft, ist der Auftrag geplatzt.',
+    bau: M => { const H = adressen(M.sx, M.sz, 40, 420, 3); if (H.length < 3) return null;
+      const st = H.map((b, k) => ({ txt: 'Haus ' + (k + 1) + ' von 3: ' + b.a + ' – such den Umschlag', haus: { x: b.x, z: b.z, n: b.a, ding: 'Umschlag einstecken', ecke: true }, immer: () => stern > 0 ? 'Die Polizei ist alarmiert – Auftrag geplatzt.' : undefined }));
+      st.push({ txt: 'Bring die Umschläge zurück zum Zapfhahn', ziel: [M.sx, M.sz, 'Zapfhahn'], r: 6, immer: () => stern > 0 ? 'Die Polizei ist alarmiert – Auftrag geplatzt.' : undefined }); return st; } },
+  { id: 'schlaeger', titel: 'Schläger gesucht', geber: 'Wirt vom Ratsstübchen', at: [-69.4, -223.4], lohn: 300, text: 'Ein Kerl pöbelt seit Tagen die Gäste an. Stell ihn, bevor die Polizei ihn einsammelt.',
+    bau: M => { for (let k = 0; k < 80 && !M.p; k++) { const list = nodesNear(player.x + (Math.random() * 5 - 2.5 | 0) * 100, player.z + (Math.random() * 5 - 2.5 | 0) * 100); if (!list.length) continue; const i = list[Math.random() * list.length | 0], n = gNodes[i], d = Math.hypot(n.x - player.x, n.z - player.z);
+        if (d < 80 || d > 165 || !n.e.length || !geladen(n.x, n.z) || inside(n.x, n.z)) continue; const p = POOL.pop() || person(false); p.i = i; p.j = i; p.off = 1; pedNext(p); p.i = i; p.s = 0; pedTarget(p); p.x = p.tx; p.z = p.tz; p.st = 'walk'; p.hp = 5; p.v = 1.9; p.kx = p.kz = 0; p.cur = null; p.mx.stopAllAction(); pAnim(p, 'walk', 1); p.g.scale.multiplyScalar(1.13); p.mis = true; scene.add(p.g); PEDS.push(p); M.p = p; }
+      if (!M.p) return null; M.nt = 0;
+      return [{ txt: 'Stell den Schläger (blaue Markierung) – er ist zäh', zeit: 170, tick: dt => { if (M.p.st === 'down') return true; if (!PEDS.includes(M.p)) return 'Er ist dir entwischt.'; M.nt -= dt; if (M.nt <= 0) { M.nt = 2.5; setTarget(M.p.x, M.p.z, 'Schläger'); } return false; } }]; },
+    aus: M => { if (M.p) { M.p.g.scale.multiplyScalar(1 / 1.13); M.p.mis = false; } } },
+  { id: 'huhn', titel: 'Hühner einfangen', geber: 'Bäuerin am Schlossberg', at: [-242, -454], lohn: 200, text: 'Meine Hühner sind ausgebüxt! Treib sie zurück in den Garten – geh einfach hinter ihnen her.',
+    bau: M => { let b = 500 * 500, h = null; for (const c of HUEHNER) { const d = (c.hx - player.x) ** 2 + (c.hz - player.z) ** 2; if (d < b) { b = d; h = [c.hx, c.hz]; } } if (!h) return null; M.h = h; M.F = HUEHNER.filter(c => c.hx === h[0] && c.hz === h[1]);
+      for (const c of M.F) { for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, d = 26 + Math.random() * 16, x = h[0] + Math.sin(a) * d, z = h[1] + Math.cos(a) * d; if (!inside(x, z) && tileAt(x, z) === c.tile) { c.x = x; c.z = z; break; } } c.hx = c.x; c.hz = c.z; c.st = 'pick'; c.t = 2; c.heim = false; }
+      return [{ txt: () => 'Treib die Hühner zurück · ' + M.F.filter(c => c.heim).length + ' von ' + M.F.length, ziel: [h[0], h[1], 'Hühnergarten'], zeit: 300, tick: () => { for (const c of M.F) { if (c.heim) continue; if (c.st === 'flucht') { c.hx = c.x; c.hz = c.z; } if (Math.hypot(c.x - h[0], c.z - h[1]) < 7) { c.heim = true; c.hx = h[0]; c.hz = h[1]; gack(0.05); } } return M.F.every(c => c.heim); } }]; },
+    aus: M => { if (M.F) for (const c of M.F) { c.hx = M.h[0]; c.hz = M.h[1]; } } },
+  { id: 'liefer', titel: 'Spießbraten-Lieferdienst', geber: 'Spießbratenhaus Kammerhof', at: [-1448.3, 28.2], lohn: 0, text: 'Drei Bestellungen, frisch vom Buchenholz. Kalt will das keiner – beeil dich.',
+    bau: M => { const H = adressen(M.sx, M.sz, 80, 650, 3); if (H.length < 3) return null; M.temp = 85; M.lohn = 0;
+      return H.map((b, k) => ({ txt: () => 'Lieferung ' + (k + 1) + ' von 3: ' + b.a + ' · ' + Math.round(M.temp) + ' °C', ziel: [b.x, b.z, b.a], r: 17, immer: dt => { M.temp -= dt * 0.17; if (M.temp < 30) return 'Der Braten ist kalt. Die Kunden haben abbestellt.'; }, ab: () => { const e = 30 + Math.round(Math.max(0, M.temp - 30) * 1.2); M.lohn += e; sag('„Riecht das gut!“ +' + e + ' €'); } })); } },
+  { id: 'foto', titel: 'Fotosafari', geber: 'Tourist-Information', at: [3.6, -206.1], lohn: 150, text: 'Fünf Sehenswürdigkeiten für den neuen Prospekt: geh hin und sieh sie dir an.',
+    bau: M => { M.S = [/Felsenkirche/, /Schloss Oberstein/, /Bosselstein/, /Mineralienmuseum/, /Stadttheater/].map(ort).filter(Boolean).map(p => ({ p, ok: false })); M.nt = 0;
+      return [{ txt: () => 'Motive: ' + M.S.filter(s => s.ok).length + ' von ' + M.S.length + ' · als Nächstes: ' + (((M.S.filter(s => !s.ok).sort((a, b) => weit(a.p.x, a.p.z) - weit(b.p.x, b.p.z))[0] || {}).p || {}).n || '–'), tick: dt => { const offen = M.S.filter(s => !s.ok).sort((a, b) => weit(a.p.x, a.p.z) - weit(b.p.x, b.p.z)); if (!offen.length) return true;
+        for (const s of offen) { const dx = s.p.x - player.x, dz = s.p.z - player.z, d = Math.hypot(dx, dz); if (d < 95 && !innen && !drive && (-Math.sin(cam.yaw) * dx - Math.cos(cam.yaw) * dz) / d > 0.93) { s.ok = true; M.nt = 0; jingle(true); const w = $('weh'); w.style.transition = 'none'; w.style.background = '#fff'; w.style.opacity = '.85'; requestAnimationFrame(() => { w.style.transition = 'opacity .5s'; w.style.opacity = '0'; setTimeout(() => { w.style.background = ''; }, 600); }); sag('Klick! ' + s.p.n + ' ist im Kasten.'); } }
+        M.nt -= dt; if (M.nt <= 0 && offen[0] && !offen[0].ok) { M.nt = 6; if (!route || route.name !== offen[0].p.n) setTarget(offen[0].p.x, offen[0].p.z, offen[0].p.n); } return false; } }]; } },
+];
+function misInit() {
+  if (misBereit || !gNodes.length) return; misBereit = true;
+  const g1 = new THREE.CylinderGeometry(1.5, 1.5, 0.22, 24), g2 = new THREE.CylinderGeometry(0.22, 0.22, 26, 8), m1 = new THREE.MeshBasicMaterial({ color: 0xffc928, transparent: true, opacity: 0.85 }), m2 = new THREE.MeshBasicMaterial({ color: 0xffd95a, transparent: true, opacity: 0.33, depthWrite: false });
+  for (const d of MDEF) { const p = snap(d.at[0], d.at[1], false); d.x = p[0]; d.z = p[1]; const g = new THREE.Group(), a = new THREE.Mesh(g1, m1), b = new THREE.Mesh(g2, m2); a.position.y = 0.14; b.position.y = 13; g.add(a, b); g.visible = false; scene.add(g); MARK.push({ d, g }); }
+  const el = document.createElement('div'); el.id = 'mis'; el.className = 'hud'; el.style.cssText = 'left:16px;bottom:118px;max-width:300px;font-size:13.5px;line-height:1.35;padding:7px 11px;border-radius:9px;background:rgba(12,20,30,.55);text-shadow:none;'; document.body.appendChild(el);
+  const st = document.createElement('style'); st.textContent = 'body.touch #mis{left:74px!important;top:78px;bottom:auto!important;max-width:calc(100vw - 250px);font-size:12px!important;padding:4px 8px!important} body.karteauf #mis{display:none} #mis b{color:#ffd95a} #mis i{font-style:normal;opacity:.8}'; document.head.appendChild(st); misHud();
+}
+function misHud() {
+  const el = $('mis'); if (!el) return; let h = '<i>' + geld.toLocaleString('de-DE') + ' €</i>';
+  if (MIS) { const s = MIS.steps[MIS.i], t = typeof s.txt === 'function' ? s.txt() : s.txt; h += ' · <b>' + MIS.def.titel + '</b>' + (MIS.t != null ? ' · ' + Math.floor(Math.max(0, MIS.t) / 60) + ':' + String(Math.floor(Math.max(0, MIS.t) % 60)).padStart(2, '0') : '') + '<br>' + t; }
+  el.innerHTML = h;
+}
+function misStart(d) {
+  if (MIS) return; const M = { def: d, i: 0, t: null, sx: d.x, sz: d.z, lohn: d.lohn }; let st = null; try { st = d.bau(M); } catch (e) { console.error(e); }
+  if (!st || !st.length) return sag('Gerade nicht möglich – komm später wieder.'); M.steps = st; MIS = M; misNah = null; audioInit(); jingle(true); misStep();
+}
+function misStep() {
+  const M = MIS, s = M.steps[M.i]; if (s.zeit) M.t = s.zeit; if (s.an) s.an(M); const z = s.ziel || (s.haus && [s.haus.x, s.haus.z, s.haus.n]); if (z) setTarget(z[0], z[1], z[2] || M.def.titel); M.ia = null; misHud();
+}
+function misEnde(ok, grund) {
+  const M = MIS; if (!M) return; MIS = null; clearRoute(); if (M.def.aus) try { M.def.aus(M, ok); } catch (e) {}
+  if (ok) { const l = Math.max(0, Math.round(M.lohn || 0)); misDone[M.def.id] = (misDone[M.def.id] || 0) + 1; zahl(l); jingle(true); sag('✔ ' + M.def.titel + ' erledigt · +' + l + ' €', 7000); }
+  else { jingle(false); sag('✘ ' + M.def.titel + ' gescheitert' + (grund ? ' – ' + grund : ''), 7000); misHud(); }
+  misListe();
+}
+function misTick(dt) {
+  if (!misBereit) { misInit(); return; }
+  let nah = null; for (const k of MARK) { const dd = Math.hypot(k.d.x - player.x, k.d.z - player.z), v = !MIS && !innen && dd < 420; k.g.visible = v; if (!v) continue; if (dd < 260) k.g.position.set(k.d.x, ground0(k.d.x, k.d.z), k.d.z); k.g.rotation.y += dt; if (dd < 2.6 && !drive && !fly) nah = k.d; }
+  if (nah !== misNah) { misNah = nah; if (nah) sag(nah.geber + ': „' + nah.text + '“', 9000); }
+  const M = MIS; if (!M) return; const s = M.steps[M.i];
+  if (M.t != null) { M.t -= dt; if (M.t <= 0) return misEnde(false, 'die Zeit ist um.'); }
+  if (s.immer) { const r = s.immer(dt); if (typeof r === 'string') return misEnde(false, r); }
+  let ok = false;
+  if (s.tick) { const r = s.tick(dt); if (typeof r === 'string') return misEnde(false, r); ok = r === true; }
+  else if (s.haus) { ok = !!s.fertig; if (!innen) M.ia = null; else if (innen !== M.ia) { M.ia = innen; if (hausPasst(s.haus)) { const fin = () => { s.fertig = true; if (s.haus.tun) s.haus.tun(); }; const D = s.haus.dingTyp ? innen.dinge.filter(d => d.typ === s.haus.dingTyp) : []; if (D.length) for (const d of D) { d.txt = s.haus.ding; d.tun = fin; } else dingRein(s.haus.ding, fin, s.haus.ecke); } } }
+  else if (s.ziel) ok = !innen && weit(s.ziel[0], s.ziel[1]) < (s.r || 6) && (!s.auto || !!drive) && (!s.halt || !drive || Math.abs(drive.v) < 3);
+  if (ok) { if (s.ab) s.ab(M); M.i++; if (M.i >= M.steps.length) return misEnde(true); jingle(true); misStep(); }
+  misHudT -= dt; if (misHudT <= 0) { misHudT = 0.25; misHud(); }
+}
+function misMini(x, z, S, R) {      // Auftraggeber auf der kleinen Karte
+  if (MIS || !misBereit) return; const s2 = S / (2 * R); for (const k of MARK) { const a = (k.d.x - x + R) * s2, b = (k.d.z - z + R) * s2; if (a < 0 || b < 0 || a > S || b > S) continue; mctx.beginPath(); mctx.arc(a, b, 5.5, 0, 7); mctx.fillStyle = '#ffc928'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#3a2c00'; mctx.stroke(); }
+}
+function misKarte(g, P) {
+  if (!misBereit) return; for (const k of MARK) { const [a, b] = P(k.d.x, k.d.z); g.beginPath(); g.arc(a, b, 11, 0, 7); g.fillStyle = MIS && MIS.def === k.d ? '#e8590c' : '#ffc928'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#3a2c00'; g.stroke(); g.font = '700 13px system-ui, sans-serif'; g.fillStyle = '#3a2c00'; g.fillText(misDone[k.d.id] ? '✓' : '€', a, b + 1); }
+}
+function misListe() {      // Auftraege in der Kartenliste
+  const L = $('liste'); if (!L) return; misInit(); let box = $('misliste'); if (!box) { box = document.createElement('div'); box.id = 'misliste'; box.style.cssText = 'display:contents'; L.insertBefore(box, L.firstChild); } box.innerHTML = '';
+  const kopf = document.createElement('button'); kopf.disabled = true; kopf.style.cssText = 'font-weight:700;opacity:1;background:rgba(255,201,40,.25)'; kopf.textContent = 'Aufträge · ' + geld.toLocaleString('de-DE') + ' €'; box.appendChild(kopf);
+  if (MIS) { const b = document.createElement('button'); b.className = 'aus'; b.textContent = 'Auftrag abbrechen: ' + MIS.def.titel; b.addEventListener('click', () => { misEnde(false, 'abgebrochen.'); drawMap(); }); box.appendChild(b); }
+  for (const d of MDEF) { const b = document.createElement('button'); b.textContent = (misDone[d.id] ? '✓ ' : '€ ') + d.titel + (d.lohn ? ' · ' + d.lohn + ' €' : ''); b.title = d.geber + ': ' + d.text; b.addEventListener('click', () => { if (MIS) return sag('Erst den laufenden Auftrag beenden.'); setTarget(d.x === undefined ? d.at[0] : d.x, d.x === undefined ? d.at[1] : d.z, d.geber); toggleMap(); }); box.appendChild(b); }
+  const rep = document.createElement('button'); rep.textContent = 'Auto reparieren · 80 €'; rep.addEventListener('click', () => { const q = drive || nearCar(); if (!q || q.wrack) return sag('Kein Auto in der Nähe.'); if (q.hp >= 100) return sag('Das Auto ist in Ordnung.'); if (geld < 80) return sag('Dafür fehlt dir das Geld.'); q.hp = 100; q.burn = 0; zahl(-80); misListe(); sag('Auto repariert.'); toggleMap(); }); box.appendChild(rep);
+}
+window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, MDEF, misStart, misEnde, misTick, get MIS() { return MIS; }, get geld() { return geld; }, get drive() { return drive; }, enterCar, cars, get decks() { return W.decks; }, deckAt, ground0, HUEHNER, get huhnMesh() { return huhnMesh; }, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, hausTyp, ringAt, rings, tileAt, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
 </script>
 </body>
 </html>
