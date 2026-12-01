@@ -65,6 +65,11 @@
   /* ---- Touch-Steuerung ---- */
   body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
   canvas#c { touch-action: none; }
+  html, body { touch-action: none; } #liste, #card { touch-action: pan-y; }
+  #hp { left: 16px; bottom: 92px; width: 168px; height: 12px; border-radius: 7px; background: rgba(0,0,0,.42); border: 1px solid rgba(255,255,255,.4); overflow: hidden; }
+  #hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #d63a3a, #f08a4b); transition: width .25s; }
+  body.touch #hp { left: 74px; top: 60px; bottom: auto; width: 120px; height: 9px; }
+  #weh { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(180,0,0,0) 45%, rgba(190,10,10,.75) 100%); transition: opacity .5s; z-index: 4; }
   #touch { display: none; }
   body.touch #touch { display: block; }
   .tb { position: fixed; width: 58px; height: 58px; border-radius: 50%; border: 1px solid rgba(255,255,255,.38); background: rgba(255,255,255,.13); -webkit-backdrop-filter: blur(10px) saturate(1.3); backdrop-filter: blur(10px) saturate(1.3); color: #fff; display: grid; place-items: center; padding: 0; box-shadow: 0 4px 18px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.28); touch-action: none; transition: transform .08s, background .12s, border-color .12s; }
@@ -125,6 +130,7 @@
 <div id="tacho" class="hud"></div>
 <div id="lade" class="hud"></div>
 <div id="fahndung" class="hud" role="status"></div>
+<div id="hp" class="hud" role="meter" aria-label="Lebensenergie"><i></i></div><div id="weh"></div>
 <div id="fest"><div><b>FESTGENOMMEN</b><span>Die Polizei hat dich erwischt.</span></div></div>
 <div id="karte"><div id="liste"><h2>Karte</h2><button id="zu" class="aus" style="margin:0 0 8px">Karte schließen</button><p>Ziel wählen: Sehenswürdigkeit anklicken oder direkt in die Karte tippen oder klicken.</p></div><div id="kwrap"><canvas id="kcv" width="1500" height="1000" aria-label="Karte von Idar-Oberstein mit Sehenswürdigkeiten"></canvas></div></div>
 <div id="touch" aria-label="Touch-Steuerung">
@@ -151,6 +157,7 @@
     <tr><td>M</td><td>Karte mit Sehenswürdigkeiten und Navigation</td></tr>
     <tr><td>F</td><td>Flugmodus (Q/E runter/hoch)</td></tr>
     <tr><td>Q / C</td><td>Faustschlag / Tritt (auch linke / rechte Maustaste)</td></tr>
+    <tr><td>Energie</td><td>Der rote Balken ist deine Lebensenergie. Bewohner und manche Passanten wehren sich; bei null geht es vor dem Krankenhaus in Göttschied weiter</td></tr>
     <tr><td>Auto</td><td>nimmt bei Unfällen Schaden: erst Rauch, dann Feuer, dann fliegt es in die Luft</td></tr>
     <tr><td>B</td><td>Blaulicht im Polizeiauto an/aus</td></tr>
     <tr><td>P</td><td>Bildqualität von Hand umschalten (sonst passt sie sich selbst an)</td></tr>
@@ -1091,7 +1098,7 @@ function loop(now) {
   if (beacon && beacon.visible) beacon.material.opacity = 0.28 + 0.1 * Math.sin(now / 300);
   if (drive) $('tacho').textContent = Math.round(Math.abs(drive.v) * 3.6) + ' km/h' + (drive.burn > 0 ? '  ·  BRENNT – RAUS!' : drive.hp < 99 ? '  ·  Schaden ' + Math.round(100 - drive.hp) + ' %' : '');
   if (post) composer.render(); else renderer.render(scene, camera);
-  stream(dt); innenTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
+  stream(dt); innenTick(dt); kraftTick(dt); leben(dt); autoFx(dt); blaulicht(now); labels(); hudT -= dt; if (hudT <= 0) { hudT = 0.25; hud(); }
   routeT -= dt; if (routeT <= 0) { routeT = 0.5; updateRoute(false); }
   if (frameN % 3 === 0) minimap();
   requestAnimationFrame(loop);
@@ -1147,7 +1154,7 @@ function minimap() {
   cv.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; tp.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
   cv.addEventListener('pointermove', e => {
     const p = tp.get(e.pointerId); if (!p || mapOpen) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
-    if (tp.size >= 2) { const [a, b] = [...tp.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) cam.dist = Math.min(40, Math.max(2.2, cam.dist * pinch / d)); pinch = d; return; }
+    if (tp.size >= 2) return;
     if (drive && cockpit) { look.yaw = Math.min(1.9, Math.max(-1.9, look.yaw - dx * 0.0055)); look.pitch = Math.min(0.6, Math.max(-0.5, look.pitch + dy * 0.0045)); }
     else { cam.yaw -= dx * 0.0055; cam.pitch = Math.min(1.45, Math.max(-0.7, cam.pitch + dy * 0.0045)); }
   });
@@ -1162,7 +1169,11 @@ function minimap() {
   $('bP').addEventListener('pointerdown', e => { e.preventDefault(); angriff('schlag'); }); $('bK').addEventListener('pointerdown', e => { e.preventDefault(); angriff('tritt'); });
   $('zu').addEventListener('click', () => toggleMap());
   addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
-  document.addEventListener('gesturestart', e => e.preventDefault());
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });      // Seite darf nicht gezoomt werden
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  let tapT = 0; document.addEventListener('touchend', e => { const n = performance.now(); if (n - tapT < 320 && !e.target.closest('#liste, #card')) e.preventDefault(); tapT = n; }, { passive: false });
+  document.addEventListener('dblclick', e => e.preventDefault());
+  addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 }
 // ---- Passanten, Faustschlag und Tritt, Fahndung ---------------------------------------
 let figSrc, figClips, atk = null, heat = 0, stern = 0, lostT = 0, bustT = 0, spawnT = 0, unitT = 0, festT = 0, sir = null, nGrid = null;
@@ -1219,7 +1230,11 @@ function pedStep(p, dt, list) {
   } else {
     let v = p.v, run = false, hx, hz;
     if (p.st === 'jagd') {      // Polizist zu Fuss
-      hx = player.x - p.x; hz = player.z - p.z; v = dP > 1.0 ? 7.3 : 0; run = true;
+      hx = player.x - p.x; hz = player.z - p.z; v = dP > 1.0 ? (p.drin ? 3.4 : 7.3) : 0; run = true;
+      if (innen && !p.drin) { v = 0; p.rein = (p.rein || 0) + dt; if (p.rein > 3) { p.rein = 0; p.drin = true; const dd = innen.dinge.find(d => d.typ === 'tuer'); p.x = dd.x; p.z = dd.z; sag('„Polizei! Keine Bewegung!“'); } else if (p.rein > 0.3 && !p.klopf) { p.klopf = true; sag('Es hämmert an der Tür: „Polizei! Aufmachen!“', 2600); } }
+      if (!innen && p.drin) { p.drin = false; p.klopf = false; p.rein = 0; p.x = player.x + 2.5; p.z = player.z + 2.5; }
+    } else if (p.st === 'kampf') {      // schlaegt zurueck
+      hx = player.x - p.x; hz = player.z - p.z; v = dP > 1.15 ? 5.4 : 0; run = true; p.t -= dt; p.hauT -= dt; if (dP < 1.4 && p.hauT <= 0 && !drive && !innen) { p.hauT = 1.0; p.hau = 0.45; weh(9); } if (p.t <= 0 || dP > 40 || drive) { p.st = 'walk'; if (!pedAnchor(p)) { p.st = 'flee'; p.t = 2; } }
     } else if (p.st === 'flee') {
       hx = p.x - player.x; hz = p.z - player.z; v = 5.0; run = true; p.t -= dt; if (p.t <= 0) { p.st = 'walk'; if (!pedAnchor(p)) p.st = 'flee', p.t = 2; }
     } else {
@@ -1229,8 +1244,9 @@ function pedStep(p, dt, list) {
     }
     const hl = Math.hypot(hx, hz);
     if (hl > 0.05 && v > 0) { const st = Math.min(hl, v * dt); p.x += hx / hl * st; p.z += hz / hl * st; let d = Math.atan2(-hx, -hz) - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); p.yaw += d * Math.min(1, dt * 9); }
-    if (run) { const [ox, oz] = pushOut(p.x, p.z, 0.35); p.x += ox; p.z += oz; }
-    pAnim(p, v < 0.1 ? 'idle' : run ? 'run' : 'walk', v < 0.1 ? 1 : run ? v / 6.2 : v / 1.9);
+    if (p.drin && innen) { const I = innen; p.x = Math.min(I.cx + I.w / 2 - 0.35, Math.max(I.cx - I.w / 2 + 0.35, p.x)); p.z = Math.min(I.cz + I.d / 2 - 0.35, Math.max(I.cz - I.d / 2 + 0.35, p.z)); }
+    else if (run) { const [ox, oz] = pushOut(p.x, p.z, 0.35); p.x += ox; p.z += oz; }
+    if (p.hau > 0) { p.hau -= dt; pAnim(p, 'punch', 1.6); } else pAnim(p, v < 0.1 ? 'idle' : run ? 'run' : 'walk', v < 0.1 ? 1 : run ? v / 6.2 : v / 1.9);
   }
   p.g.position.set(p.x, ground(p.x, p.z) + surf(p.x, p.z) + 0.015, p.z); p.g.rotation.y = p.yaw;
   if (dP < 90 || (frameN + list.indexOf(p)) % 3 === 0) p.mx.update(dP < 90 ? dt : dt * 3);
@@ -1254,7 +1270,7 @@ function atkStep(dt) {
     for (const p of [...PEDS, ...COPS, ...(innen && innen.wer ? [innen.wer] : [])]) { if (p.st === 'down') continue; const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / (d || 1) > 0.25) { bd = d; best = p; } }
     if (best) { best.hp -= tr ? 2 : 1; panik(best.x, best.z);
       if (best.hp <= 0) { umhauen(best, fx * (tr ? 6 : 2.5), fz * (tr ? 6 : 2.5)); tat(best.cop ? 2.5 : 1.3); }
-      else { klatsch(0.35); best.x += fx * 0.5; best.z += fz * 0.5; if (!best.cop) { best.st = 'flee'; best.t = 6; } tat(best.cop ? 1.5 : 0.6); } }
+      else { klatsch(0.35); best.x += fx * 0.5; best.z += fz * 0.5; if (best.st === 'haus') best.wut = true; else if (!best.cop) { if (rnd() < 0.38) { best.st = 'kampf'; best.t = 10; best.hauT = 0.6; } else { best.st = 'flee'; best.t = 6; } } tat(best.cop ? 1.5 : 0.6); } }
   }
   if (atk.t >= atk.len) atk = null; return true;
 }
@@ -1273,7 +1289,7 @@ function fx(x, y, z, kind) {      // 0 heller Rauch, 1 dunkler Rauch, 2 Flamme, 
   scene.add(sp); FX.push(sp);
 }
 function schaden(q, d) {
-  if (!q || q.wrack || d <= 0 || q.hp === undefined) return; q.hp = Math.max(0, q.hp - d); if (d > 3) klatsch(Math.min(1, 0.3 + d / 40));
+  if (!q || q.wrack || d <= 0 || q.hp === undefined) return; q.hp = Math.max(0, q.hp - d); if (q === drive && d > 6) weh((d - 6) * 0.45); if (d > 3) klatsch(Math.min(1, 0.3 + d / 40));
   if (q.hp <= 0 && !q.burn) q.burn = 6.5;      // brennt, kurz darauf Explosion
 }
 function explosion(q) {
@@ -1287,10 +1303,7 @@ function explosion(q) {
   for (const pd of [...PEDS, ...COPS]) if (pd.st !== 'down' && Math.hypot(pd.x - q.x, pd.z - q.z) < 9) umhauen(pd, (pd.x - q.x) * 1.2, (pd.z - q.z) * 1.2);
   for (const c of cars) if (c !== q && !c.wrack && Math.hypot(c.x - q.x, c.z - q.z) < 6.5) schaden(c, 70);
   if (q === drive || dP < 7.5) {      // den Spieler erwischt es mit
-    if (drive) { drive.v = 0; exitCar(); }
-    festT = 3.4; $('fest').firstElementChild.innerHTML = '<b>EXPLODIERT</b><span>Das war zu viel für das Auto – und für dich.</span>'; $('fest').style.display = 'grid'; heat = stern = 0; lostT = bustT = 0; atk = null;
-    for (const u of cars.filter(c => c.unit && c !== q)) carGone(u);
-    const w = W.pois.find(pp => /klinik|krankenhaus|hospital/i.test(pp.n)); if (w) teleport(w.x + 8, w.z + 8); else teleport(W.start[0], W.start[1]);
+    tot('EXPLODIERT', 'Das war zu viel für das Auto – und für dich. Weiter geht es vor dem Krankenhaus in Göttschied.');
   }
 }
 function autoFx(dt) {
@@ -1307,6 +1320,21 @@ function autoFx(dt) {
     if (k >= 1) { scene.remove(sp); FXP.push(sp); FX.splice(i, 1); continue; }
     sp.position.x += u.vx * dt; sp.position.y += u.vy * dt; sp.position.z += u.vz * dt; u.vx *= 1 - dt * 1.5; u.vz *= 1 - dt * 1.5; const sc = u.s0 + (u.s1 - u.s0) * k; sp.scale.set(sc, sc, 1); sp.material.opacity = u.a * (1 - k) * Math.min(1, k * 8); }
 }
+// ---- Lebensenergie ---------------------------------------------------------------------
+let kraft = 100, wehT = 99;
+function weh(d) {
+  if (festT > 0 || d <= 0) return; kraft = Math.max(0, kraft - d); wehT = 0; klatsch(0.45); const w = $('weh'); w.style.transition = 'none'; w.style.opacity = '1'; requestAnimationFrame(() => { w.style.transition = 'opacity .6s'; w.style.opacity = '0'; });
+  $('hp').firstElementChild.style.width = kraft + '%'; if (kraft <= 0) tot('DU BIST TOT', 'Weiter geht es vor dem Krankenhaus in Göttschied.');
+}
+function tot(titel, text) {
+  festT = 3.6; $('fest').firstElementChild.innerHTML = '<b>' + titel + '</b><span>' + text + '</span>'; $('fest').style.display = 'grid'; heat = stern = 0; lostT = bustT = 0; atk = null;
+  if (drive) { drive.v = 0; exitCar(); } if (innen) hausRaus(true);
+  for (const u of cars.filter(c => c.unit && c !== drive)) carGone(u); for (const c of [...COPS]) { scene.remove(c.g); COPS.splice(COPS.indexOf(c), 1); }
+  for (const pd of PEDS) if (pd.st === 'kampf') { pd.st = 'walk'; pedAnchor(pd); }
+  const w = W.pois.find(pp => /klinik|krankenhaus|hospital/i.test(pp.n)); if (w) teleport(w.x + 8, w.z + 8); else teleport(W.start[0], W.start[1]);
+  kraft = 100; $('hp').firstElementChild.style.width = '100%';
+}
+function kraftTick(dt) { wehT += dt; if (kraft < 100 && wehT > 8 && festT <= 0) { kraft = Math.min(100, kraft + dt * 2.5); $('hp').firstElementChild.style.width = kraft + '%'; } if (drive && drive.burn > 0) { drive.brandT = (drive.brandT || 0) + dt; if (drive.brandT > 0.5) { drive.brandT = 0; weh(5); } } }
 function unitSpawn() {
   if (!carModels.polizei) return; const px = player.x, pz = player.z;
   for (let k = 0; k < 14; k++) {
@@ -1318,7 +1346,7 @@ function unitSpawn() {
 function unitStep(q, dt) {
   const dP = Math.hypot(q.x - player.x, q.z - player.z);
   if (dP > 430 || !geladen(q.x, q.z)) { carGone(q); return; }
-  if (q.cop) { if (dP > 55 || drive) { scene.remove(q.cop.g); COPS.splice(COPS.indexOf(q.cop), 1); q.cop = null; } else { placeCar(q); return; } }
+  if (q.cop) { if (dP > (innen ? 90 : 55) || drive) { scene.remove(q.cop.g); COPS.splice(COPS.indexOf(q.cop), 1); q.cop = null; } else { placeCar(q); return; } }
   q.rt -= dt; if (q.rt <= 0) { q.rt = 1.0 + rnd() * 0.5; q.path = dP > 28 ? findRoute(q.x, q.z, player.x, player.z, true) : null; q.pi = 1; }
   let tx = player.x, tz = player.z;
   if (q.path && q.path.length > 2) { while (q.pi < q.path.length - 1 && Math.hypot(q.path[q.pi][0] - q.x, q.path[q.pi][1] - q.z) < 6) q.pi++; tx = q.path[q.pi][0]; tz = q.path[q.pi][1]; }
@@ -1331,7 +1359,7 @@ function unitStep(q, dt) {
   for (const c of cars) { if (c === q) continue; const dx = q.x - c.x, dz = q.z - c.z, d = Math.hypot(dx, dz); if (d < 2.7 && d > 0.01) { const k = (2.7 - d) / d; q.x += dx * k; q.z += dz * k; q.v *= 0.85; if (c === drive) c.v *= 0.93; } }
   placeCar(q);
   for (const w of q.wp || []) { w.spin += q.v / carModels[q.model].wr * dt; w.p.rotation.set(w.spin, w.front ? q.steer : 0, 0, 'YXZ'); }
-  if (!drive && dP < 15 && q.v < 3 && !q.cop && festT <= 0) {      // Beamter steigt aus
+  if (!drive && dP < (innen ? 60 : 15) && q.v < 3 && !q.cop && festT <= 0) {      // Beamter steigt aus
     const c = person(true), sx = q.x + Math.cos(q.a) * 1.7, sz = q.z - Math.sin(q.a) * 1.7; c.x = inside(sx, sz) ? q.x - Math.cos(q.a) * 1.7 : sx; c.z = inside(sx, sz) ? q.z + Math.sin(q.a) * 1.7 : sz; c.st = 'jagd'; c.yaw = q.a; scene.add(c.g); COPS.push(c); q.cop = c; q.v = 0;
   }
 }
@@ -1342,6 +1370,7 @@ function sirene(d) {
   sir.o.frequency.setValueAtTime(Math.floor(t / 0.72) % 2 ? 440 : 587, t); sir.g.gain.setTargetAtTime(blau && d < 320 ? 0.13 * Math.pow(1 - d / 320, 1.5) : 0, t, 0.12);
 }
 function festnahme() {
+  if (innen) hausRaus(true);
   festT = 3.2; $('fest').firstElementChild.innerHTML = '<b>FESTGENOMMEN</b><span>Die Polizei hat dich erwischt.</span>'; $('fest').style.display = 'grid'; heat = stern = 0; lostT = bustT = 0; atk = null;
   if (drive) { drive.v = 0; exitCar(); }
   for (const q of cars.filter(c => c.unit && c !== drive)) carGone(q);
@@ -1359,10 +1388,10 @@ function leben(dt) {
   for (const c of COPS) near = Math.min(near, Math.hypot(c.x - player.x, c.z - player.z));
   if (stern > 0) {
     unitT -= dt; if (unitT <= 0 && units.length < stern) { unitT = units.length ? 6 : 2.5; unitSpawn(); }
-    if (near > 130 || innen) lostT += dt; else lostT = 0;
+    if (near > 130) lostT += dt; else lostT = 0;
     if (lostT > 22) { heat = stern = 0; lostT = 0; for (const q of units) { q.ai = false; if (Math.hypot(q.x - player.x, q.z - player.z) > 90) carGone(q); } }
     // Festnahme: Beamter erreicht dich zu Fuss, oder du stehst im Auto neben einem Streifenwagen
-    if (innen) bustT = 0; else if (!drive) { if (COPS.some(c => c.st === 'jagd' && Math.hypot(c.x - player.x, c.z - player.z) < 1.15)) festnahme(); bustT = 0; }
+    if (!drive) { if (COPS.some(c => c.st === 'jagd' && (!innen || c.drin) && Math.hypot(c.x - player.x, c.z - player.z) < 1.15)) festnahme(); bustT = 0; }
     else if (Math.abs(drive.v) < 1.6 && near < 7) { bustT += dt; if (bustT > 2.5) festnahme(); } else bustT = 0;
   } else for (const q of cars) if (q.unit && !q.ai && q !== drive && Math.hypot(q.x - player.x, q.z - player.z) > 320) { carGone(q); break; }
   sirene(stern > 0 ? near : 1e9);
@@ -1442,7 +1471,7 @@ async function hausRein(ri) {
   put(pick(['pictureframe_large_A', 'pictureframe_medium']), X(-w / 2 + 0.07), -d / 2 + 2.0, X(1) > 0 ? Math.PI / 2 : -Math.PI / 2, 1.6, false);
   // andere Raumhaelfte: Bett, bei genug Platz auch Essplatz
   const rest = w - 3.6, rx = X(w / 2), dbl = rest >= 2.9 && R() < 0.5, bw = dbl ? 1.32 : 0.68, bz = -d / 2 + 1.3;
-  const bett = (x) => { put(dbl ? pick(['bed_double_A', 'bed_double_B']) : 'bed_single_A', x, bz, 0); ding('bett', x, bz + 0.2, 'schlafen legen', () => { festT = 2.8; $('fest').firstElementChild.innerHTML = '<b>Zzz …</b><span>Du schläfst eine Runde.</span>'; $('fest').style.display = 'grid'; if (stern) { heat = stern = 0; lostT = 0; for (const u of cars.filter(c => c.unit)) carGone(u); setTimeout(() => sag('Ausgeschlafen – die Polizei hat die Suche aufgegeben.'), 2900); } else setTimeout(() => sag('Ausgeschlafen.'), 2900); }, 0.7); };
+  const bett = (x) => { put(dbl ? pick(['bed_double_A', 'bed_double_B']) : 'bed_single_A', x, bz, 0); ding('bett', x, bz + 0.2, 'schlafen legen', () => { if (stern) return sag('Mit der Polizei im Nacken ist an Schlaf nicht zu denken.'); if (innen.wer && innen.wer.st !== 'down') return sag('„Raus aus meinem Bett!“'); festT = 2.8; $('fest').firstElementChild.innerHTML = '<b>Zzz …</b><span>Du schläfst eine Runde.</span>'; $('fest').style.display = 'grid'; kraft = 100; $('hp').firstElementChild.style.width = '100%'; setTimeout(() => sag('Ausgeschlafen – wieder bei vollen Kräften.'), 2900); }, 0.7); };
   if (rest >= 1.5) bett(X(w / 2 - bw - 0.08));
   if (rest >= 3.3 && d >= 5.2) { const ex = X(w / 2 - 2.2 - (dbl ? 0.5 : 0)), ez = d / 2 - 1.75, ch = pick(['chair_A', 'chair_B', 'chair_C']); put('table_small', ex, ez, 0); put(ch, ex, ez - 0.85, 0); sitzen(ex, ez - 0.85, 0, 'an den Tisch setzen'); put(ch, ex - X(0.85), ez, X(1) * Math.PI / 2); sitzen(ex - X(0.85), ez, X(1) * Math.PI / 2, 'an den Tisch setzen'); }
   else if (rest >= 1.5 && d >= 5.4) { put('chair_stool', X(w / 2 - 0.5), 0.4, 0); sitzen(X(w / 2 - 0.5), 0.4, -X(1) * Math.PI / 2, 'auf den Hocker setzen'); }
@@ -1497,10 +1526,15 @@ function innenTick(dt) {
   if (p.st === 'down') { p.t -= dt; if (p.t <= 0) { p.st = 'haus'; p.hp = 2; pAnim(p, 'idle'); } }
   else { if (p.st !== 'haus') p.st = 'haus'; const dx = player.x - p.x, dz = player.z - p.z, dd = Math.hypot(dx, dz); let a = Math.atan2(-dx, -dz) - p.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); p.yaw += a * Math.min(1, dt * 5);
     p.zorn += dt; p.spruch -= dt; if (dd < 2.6 && p.spruch <= 0) { p.spruch = 7; sag('„' + SPRUECHE[Math.floor(p.zorn * 7 + p.x) % SPRUECHE.length] + '“'); }
-    if (p.zorn > 25 && !p.ruf) { p.ruf = true; sag('„Jetzt reicht’s – ich rufe die Polizei!“'); tat(1); } }
+    if (p.zorn > 14 && !p.ruf) { p.ruf = true; sag('„Einbrecher! Ich rufe die Polizei!“'); tat(1); }
+    if (p.zorn > 7 || p.wut) {      // wehrt sich: kommt auf dich zu und schlaegt
+      const I2 = I; if (dd > 1.1) { const st = Math.min(dd - 1.0, 2.7 * dt); p.x += dx / dd * st; p.z += dz / dd * st; p.x = Math.min(I2.cx + I2.w / 2 - 0.35, Math.max(I2.cx - I2.w / 2 + 0.35, p.x)); p.z = Math.min(I2.cz + I2.d / 2 - 0.35, Math.max(I2.cz - I2.d / 2 + 0.35, p.z)); }
+      p.hauT = (p.hauT || 0.8) - dt; if (dd < 1.45 && p.hauT <= 0) { p.hauT = 1.15; p.hau = 0.45; weh(13); if (!p.gesagt) { p.gesagt = true; sag('„Raus aus meinem Haus!“'); } }
+      if (p.hau > 0) { p.hau -= dt; pAnim(p, 'punch', 1.6); } else pAnim(p, dd > 1.1 ? 'walk' : 'idle', 1.4);
+    } }
   p.g.position.set(p.x, I.y + 0.01, p.z); p.g.rotation.y = p.yaw; p.mx.update(dt);
 }
-window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, hausSuche, hausRein, hausRaus, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
+window.__dbg = { player, cam, teleport, cars, enterCar, exitCar, setTarget, toggleMap, get drive() { return drive; }, get route() { return route; }, set cockpit(v) { cockpit = v; }, keys, setFly: (x, y, z, yaw, pitch) => { fly = true; flyPos.set(x, y, z); cam.yaw = yaw; cam.pitch = pitch; }, ground, inside, surf, weh, get kraft() { return kraft; }, hausSuche, hausRein, hausRaus, get innen() { return innen; }, schaden, FX, PEDS, COPS, angriff, tat, get stern() { return stern; }, get heat() { return heat; }, get atk() { return atk; }, TA, get loading() { return loading; }, loadTile, tileAt, scene, renderer };
 </script>
 </body>
 </html>
