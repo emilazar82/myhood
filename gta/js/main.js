@@ -11,7 +11,7 @@ import { initGame, updateGame, updateHud, loadSave, resetSave, welcome, toggleMa
 const $ = id => document.getElementById(id);
 const mobile = matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 G.isTouch = mobile; G.snd = { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 }; G.stats = { hits: 0, jacked: 0 }; G.viewR = 80; G.godT = 0; G.shake = 0; G.hurtFlash = 0;
-const FOV = 30; let quality = 'auto', renderer, scene, camera, sun, hemi, zoom = 1, cx = 0, cz = 0, lax = 0, laz = 0, slowT = 0, fpsAcc = 0, fpsN = 0, lightT = 0, hudT = 0, camA = -Math.PI / 2;
+const FOV = 30, FOV3 = 44; let quality = 'auto', renderer, scene, camera, sun, hemi, zoom = 1, cx = 0, cz = 0, lax = 0, laz = 0, slowT = 0, fpsAcc = 0, fpsN = 0, lightT = 0, hudT = 0, camA = -Math.PI / 2;
 
 function applyQuality() {
   const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low';
@@ -26,7 +26,7 @@ function init() {
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'WebGL wird von diesem Gerät/Browser nicht unterstützt.'; return; }
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   scene = G.scene = new THREE.Scene(); scene.background = new THREE.Color(0x66755a);
-  camera = G.camera = new THREE.PerspectiveCamera(FOV, 1, 8, 1800); camera.up.set(0, 0, -1);
+  camera = G.camera = new THREE.PerspectiveCamera(FOV, 1, 3, 1800); camera.up.set(0, 0, -1);
   hemi = new THREE.HemisphereLight(0xbfd6ff, 0x8a7a5c, 1); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xffffff, 3); const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 20; sc.far = 520; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
   applyQuality(); G.renderer = renderer;
@@ -78,7 +78,8 @@ function updateCamera(dt) {
     cx += (p.x + lax - cx) * Math.min(1, dt * 9); cz += (p.z + laz - cz) * Math.min(1, dt * 9);
   }
   let sx = 0, sz = 0; if (G.shake > 0.01) { sx = (Math.random() - 0.5) * G.shake * 2.2; sz = (Math.random() - 0.5) * G.shake * 2.2; G.shake *= Math.exp(-5 * dt); }
-  camera.up.set(Math.cos(camA), 0, Math.sin(camA)); camera.position.set(cx + sx - Math.cos(camA) * 0.01, H, cz + sz - Math.sin(camA) * 0.01); camera.lookAt(cx + sx, 0, cz + sz);
+  camera.up.set(Math.cos(camA), 0, Math.sin(camA)); { const fov = Innen.b ? FOV : FOV3; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }      // draußen weiter Blickwinkel aus geringerer Höhe: Häuser kippen zum Bildrand wie im alten GTA
+  const yK = Innen.b ? H : Math.max(H * Math.tan(FOV / 2 * Math.PI / 180) / Math.tan(FOV3 / 2 * Math.PI / 180), 70); camera.position.set(cx + sx - Math.cos(camA) * 0.01, yK, cz + sz - Math.sin(camA) * 0.01); camera.lookAt(cx + sx, 0, cz + sz);
   const vh = H * Math.tan(FOV / 2 * Math.PI / 180); G.viewR = vh * Math.hypot(1, asp) * 1.03;
 }
 

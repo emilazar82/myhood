@@ -244,7 +244,7 @@ export function buildWorld(scene) {
     const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [], teile: [] };
     // Firstrichtung: bei länglichen Häusern entlang der langen Seite, sonst wie in den Daten (g = quer zur w-Achse)
     if (style === 3 && Math.max(b.w, b.d) / Math.min(b.w, b.d) < 1.6 && (b.g ? b.w >= b.d : b.d > b.w)) { o.vw = b.d; o.vd = b.w; o.vr = b.r + Math.PI / 2; }
-    if (/Felsenkirche/i.test(o.n)) o.col = 0xf3efe4; if (/b(ö|oe)rse/i.test(o.n)) { o.h = 78; o.style = 0; o.col = 0x8fa6b8; o.lit = 0.85; } if (/theater/i.test(o.n)) { o.style = 1; }
+    if (/Felsenkirche/i.test(o.n)) o.col = 0xf3efe4; if (/b(ö|oe)rse/i.test(o.n)) { o.h = 62; o.style = 0; o.col = 0x8fa6b8; o.lit = 0.85; } if (/theater/i.test(o.n)) { o.style = 1; }
     W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r);
     // Anbauten und Flügel: der echte Grundriss besteht aus mehreren Rechtecken
     if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td] of b.p) { const q = { x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
