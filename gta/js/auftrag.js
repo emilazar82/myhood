@@ -1,7 +1,7 @@
 // myhood – die 13 Aufträge. Jeder Auftraggeber steht an seinem echten Ort (türkiser Kreis, auf der Karte „A“); hineinlaufen startet den Auftrag.
 import { THREE, G, In, clamp, angDiff } from './core.js';
 import { W, curbNear, randomCurb, blockedPoint, collideCircle, nodePos, edgesNear } from './world.js';
-import { Innen, hausName, typVon } from './innen.js';
+import { Innen, hausName, typVon, istDoener } from './innen.js';
 import { spawnVehicle, clearAround, setWanted, spawnPed, knock, hurt } from './actors.js';
 import { addMarker, delMarker, objective, say, big, addMoney, S, auftragFertig } from './game.js';
 import { FX, Sfx } from './fx.js';
@@ -51,6 +51,11 @@ const DEF = [
       ...[['den Streuselkuchen', '„Frisch aus dem Ofen – nicht schütteln!“'], ['die Kiste Sprudel', '„Leergut bringst du mir wieder, hörst du?“'], ['die Spießbraten-Schwenker', '„Die sind fürs Fest, nicht für unterwegs!“']].map(([ware, spruch], k) => ({ text: d => `Abholen ${k + 1} von 3: ${ware} bei ${d.h[k].a}.`, haus: d => d.h[k], nimm: () => say(spruch, 4) })),
       { text: 'Bring alles zum Vereinsfest auf den Sportplatz.', ziel: d => ({ x: d.platz[0], z: d.platz[1], r: 9, farbe: 0x35e06a }) }],
     lohn: d => 400 - Math.min(120, d.schaden * 4), ende: () => '„Auf Hammerstein!“ Das Fest kann losgehen.' },
+  { id: 'kasse', titel: 'Kassenrunde', geber: 'Getränkehändler in Oberstein', at: [-420, 60], brief: '„Drei Dönerläden schulden mir noch die Getränkerechnung. Hol die Umschläge an der Theke ab und zahl alles bei der Kreissparkasse ein.“',
+    vor: d => { d.h = W.buildings.filter(o => istDoener(o) && typVon(o) === 'lokal').sort((a, b) => dist(a, d.geber) - dist(b, d.geber)).slice(0, 3); d.bank = haus(/^Kreissparkasse$/) || haus(/Sparkasse/); return d.h.length >= 2 && !!d.bank; },
+    schritte: [...[0, 1, 2].map(k => ({ text: d => d.h[k] ? `Umschlag ${k + 1} von ${d.h.length}: ${d.h[k].n} – geh an die Theke.` : '', haus: d => d.h[k], punkt: 'theke', tick: d => d.h[k] ? 0 : 'ok', nimm: () => say(['„Moment, Chef … hier, stimmt so. Willst du einen Döner mit allem?“', '„Sag deinem Boss, die Cola war warm. Aber hier ist das Geld.“', '„Abgezählt. Und nimm dir einen Ayran mit.“'][k], 5) })),
+      { text: 'Zahl das Geld bei der Kreissparkasse am Schalter ein.', haus: d => d.bank, punkt: 'theke', nimm: () => say('Bankangestellte: „Eingezahlt. Die Quittung, bitte sehr.“', 4) }],
+    lohn: () => 350, ende: () => 'Alles eingezahlt – der Händler ist zufrieden.' },
   { id: 'kurier', titel: 'Edelstein-Kurier', geber: 'Schleifer bei Jakob Bengel', at: [283.3, -74.1], brief: '„Bring die Rohsteine heil zum Edelsteinladen in Idar. Jeder Rempler kostet Wert.“',
     schritte: [AUTO, { text: 'Fahr die Rohsteine zum Edelsteinladen in Idar – vorsichtig!', auto: 1, halt: 1, start: d => { d.schaden = 0; }, ziel: () => beiHaus(haus(/Der Edelsteinladen/)) }],
     lohn: d => Math.max(100, 500 - d.schaden * 5), ende: d => d.schaden > 4 ? 'Ein paar Steine haben Macken abbekommen.' : 'Alle Steine heil!' },
@@ -122,7 +127,7 @@ function weiter() {
   delMarker(A.m); delMarker(A.im); A.m = A.im = null; A.haus = null; A.i++; const def = A.akt, d = A.d;
   if (A.i >= def.schritte.length) { const lohn = Math.max(0, Math.round(def.lohn(d))), txt = def.ende ? def.ende(d) : ''; auftragFertig(def.id); A.g.m.g.traverse(o => { if (o.material) o.material.color.set(0x6fae9e); }); A.g.m.color = 0x6fae9e; aufraeumen(); addMoney(EUR(lohn), true); Sfx.play('pass'); big('AUFTRAG ERLEDIGT', '+' + lohn + ' €', 'gold'); if (txt) say(txt + (def.id === 'hammerstein' && S.done.hammerstein === 1 ? ' Jetzt warten überall in der Stadt weitere Aufträge (Karte: „A“).' : ''), 7); return; }
   const s = A.s = def.schritte[A.i]; if (s.start) s.start(d);
-  if (s.haus) { A.haus = s.haus(d); const t = tuer(A.haus); A.m = addMarker(t.x, t.z, 0xffd21e, 2.2, { big: true }); }
+  if (s.haus) { A.haus = s.haus(d); if (!A.haus) { if (s.tick && s.tick(d) === 'ok') return weiter(); return A.abbruch('Das Ziel gibt es hier nicht.'); } const t = tuer(A.haus); A.m = addMarker(t.x, t.z, 0xffd21e, 2.2, { big: true }); }
   else if (s.ziel) { const z = s.ziel(d); A.m = addMarker(z.x, z.z, z.farbe || (s.cp ? 0xff9a1e : 0xffd21e), z.r || 5, { big: true, follow: z.follow }); }
   const zt = typeof s.zeit === 'function' ? s.zeit(d) : s.zeit, pz = typeof s.plusZeit === 'function' ? s.plusZeit(d) : s.plusZeit;
   if (zt) A.timer = zt; else if (pz) A.timer = (A.timer || 0) + pz; else if (!s.behalteZeit) A.timer = null;
@@ -148,7 +153,7 @@ A.update = function (dt) {
   if (A.haus) {
     const drin = Innen.b === A.haus;
     if (drin && s.nurTuer) { if (s.nimm) s.nimm(d); return weiter(); }
-    if (drin && !A.im) { const q = Innen.punkt(A.haus); A.im = addMarker(q.x, q.z, 0xffd21e, 1.3, { big: true }); } else if (!drin && A.im) { delMarker(A.im); A.im = null; }
+    if (drin && !A.im) { const q = Innen.punkt(A.haus, s.punkt); A.im = addMarker(q.x, q.z, 0xffd21e, 1.3, { big: true }); } else if (!drin && A.im) { delMarker(A.im); A.im = null; }
     if (drin && A.im && Math.hypot(p.x - A.im.x, p.z - A.im.z) < 1.5) { FX.glint(p.x, p.z); Sfx.play('coin'); if (s.nimm) s.nimm(d); return weiter(); }
     if (drin && !(typeof s.text === 'function')) text = 'Geh zum leuchtenden Punkt im Haus.';
   } else if (s.ziel && (!s.tick || s.auto || s.halt || s.cp)) {

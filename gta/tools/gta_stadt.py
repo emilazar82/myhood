@@ -132,10 +132,20 @@ GU = unary_union([rechteck((g['x'], g['z']), g['w'] + 1, g['d'] + 1, g['r']) for
 
 # ---- Orte, Baeume, Zebrastreifen, Bahn ------------------------------------------------------------------------------
 P = [{'n': p['n'], 'k': p['k'], 'x': round(gx(p['x']), 1), 'z': round(gz(p['z']), 1), 'big': p.get('big', 0), 'r': p.get('r', '')} for p in R['pois'] if drin(p['x'], p['z'], -3)]
+GR0 = [rechteck((g['x'], g['z']), g['w'], g['d'], g['r']) for g in G]; gbaum0 = STRtree(GR0)
 for g in G:      # Namen von Orten auf das Gebaeude uebertragen, in dem sie liegen
     rc = rechteck((g['x'], g['z']), g['w'] + 4, g['d'] + 4, g['r'])
     for p in P:
         if rc.contains(sg.Point(p['x'], p['z'])) and ('n' not in g or p['big']): g['n'] = p['n']; g['pk'] = p['k']
+vergeben = set(g['n'] for g in G if 'n' in g)
+for p in P:      # Orte, die knapp neben einem Haus liegen (Eingang, Gehweg), bekommen das naechste noch unbenannte Haus
+    if p['n'] in vergeben or p['k'] in ('viewpoint', 'picnic_site', 'bbq', 'shelter', 'attraction', 'ruins'): continue
+    q = sg.Point(p['x'], p['z']); best = None
+    for j in gbaum0.query(q.buffer(28)):
+        if 'n' in G[j]: continue
+        dd = GR0[j].distance(q)
+        if dd < 28 and (best is None or dd < best[0]): best = (dd, j)
+    if best: G[best[1]]['n'] = p['n']; G[best[1]]['pk'] = p['k']; vergeben.add(p['n'])
 T = []
 def baum_ok(x, z): return 6 < x < SX - 6 and 6 < z < SZ - 6 and not KP.contains(sg.Point(x, z)) and not GP.contains(sg.Point(x, z))
 for t in R['trees']:

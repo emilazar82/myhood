@@ -20,6 +20,7 @@ export function typVon(b) {
   if (t === 'garage' && A > 60) t = 'halle';
   return b.typ = t;
 }
+export const istDoener = b => /d[öo]ner|kebab|kebap|grill|sultan/i.test(b.n || '') && !/spie(ß|ss)braten/i.test(b.n || '');
 export const hausName = b => b.n || (b.a ? b.a + ' · ' : '') + TYP_NAME[typVon(b)];
 
 const HOLZ = 0x8f6d49, HOLZD = 0x5b4430, WEISS = 0xf1efe8, GRAU = 0x8b9097, STAHL = 0x6e747b, WANDKRONE = 0x26282d;
@@ -46,7 +47,7 @@ const kiste = (s, h, c = 0xb08a55) => [[-s / 2, -s / 2, s / 2, s / 2, h, dk(c), 
 
 function plan(o) {
   const typ = typVon(o), hw = o.Wc / 2, hd = o.Dc / 2, T = 0.4, R = rng(o.i * 7919 + 13), pick = a => a[Math.floor(R() * a.length)];
-  const K = [], npc = [], x0 = -hw + T, x1 = hw - T, z0 = -hd + T, z1 = hd - T, IW = x1 - x0, ID = z1 - z0, wandF = dk(o.col, 0.9);
+  const K = [], npc = [], anim = [], merk = {}, x0 = -hw + T, x1 = hw - T, z0 = -hd + T, z1 = hd - T, IW = x1 - x0, ID = z1 - z0, wandF = dk(o.col, 0.9);
   const roh = (a, b, c, d, h, col, top = col, y0 = 0, solid = true) => K.push({ x0: Math.min(a, c), z0: Math.min(b, d), x1: Math.max(a, c), z1: Math.max(b, d), h, col, top, y0, solid });
   const flach = (a, b, c, d, col, y = 0.03) => { if (c - a > 0.2 && d - b > 0.2) roh(a, b, c, d, 0.02, col, col, y, false); };
   const wand = (a, b, c, d) => { if (c - a > 0.05 && d - b > 0.05) roh(a, b, c, d, 3.0, wandF, WANDKRONE); };
@@ -83,7 +84,7 @@ function plan(o) {
     const [a, b, c, d] = cell.f, w = c - a, t = d - b, mx = (a + c) / 2; lim = [cell.x0, cell.z0, cell.x1, cell.z1];
     if (w < 1.6 || t < 1.6) return;
     if (rolle === 'wohn') {
-      flach(a, b + 1.0, c, Math.min(d, b + 5.4), pick(TEPP)); it(mx, b + 0.5, 0, TV);
+      flach(a, b + 1.0, c, Math.min(d, b + 5.4), pick(TEPP)); if (it(mx, b + 0.5, 0, TV)) anim.push({ t: 'tv', x: mx, z: b + 0.5 });
       if (it(mx, clamp(b + 4.0, b + 2.9, d - 0.85), 2, sofa(pick(SOFA))) && R() < 0.6) mensch(mx - 0.6, clamp(b + 4.0, b + 2.9, d - 0.85) - 0.2, -Math.PI / 2);
       it(c - 0.65, b + 0.65, 0, PFLANZE); if (w > 7.4) it(a + 0.85, b + 2.9, 1, sessel(pick(SOFA))); if (t > 8.6) essgruppe(mx, b + 7.0);
       if (w > 6) it(a + 0.5, b + 0.9, 1, waren(1.6, BUCH, 2.6, HOLZD));
@@ -127,7 +128,7 @@ function plan(o) {
       it(0, z0 + 0.25, 0, [[-0.16, -0.14, 0.16, 0.14, 4.6, 0xc9a23a], [-1.0, -0.14, 1.0, 0.14, 0.34, 0xc9a23a, 0xe6c75a, 3.2, false]]);
       it(-Math.min(hw - 1.6, 4.2), chor - 0.4, 0, [[-0.7, -0.7, 0.7, 0.7, 2.0, HOLZD, HOLZ]]); it(Math.min(hw - 1.4, 3.6), z1 - 3.4, 0, [[-0.55, -0.55, 0.55, 0.55, 1.3, 0xb7b0a2, 0x9fd3e6]]);
       for (let z = chor + 1.8, r = 0; z < z1 - 3.2; z += 1.9, r++) for (const s of [-1, 1]) { const L = hw - T - 2.4; if (L < 1.6) continue; const x = s * (1.25 + L / 2); if (it(x, z, 2, bank(L, 0x7a5a3c)) && R() < 0.22) mensch(x + (R() - 0.5) * (L - 1), z, -Math.PI / 2); }
-      mensch(0.9, z0 + Math.min(3.0, ID * 0.16) + 1.5, Math.PI / 2, 0x1c1c1f);
+      mensch(0.9, z0 + Math.min(3.0, ID * 0.16) + 1.5, Math.PI / 2, 0x1c1c1f); anim.push({ t: 'kerzen', x: 0, z: z0 + Math.min(3.0, ID * 0.16) - 0.1 });
     } else {
       for (let z = z0 + 2.2, r = 0; z < z1 - 1; z += 2.2, r++) flach(x0, z, x1, Math.min(z1, z + 2.2), r % 2 ? 0x8a3030 : 0x6f2424); for (let z = z0 + 2.2; z < z1 - 1; z += 2.2) flach(x0, z - 0.08, x1, z + 0.08, 0xd9b84a, 0.035);
       it(0, z0 + 0.3, 0, [[-1.3, -0.3, 1.3, 0.3, 3.2, 0x1f8a8a, 0x2fb5a5]]); it(2.6, z0 + 1.1, 0, [[-0.6, -1.1, 0.6, -0.3, 2.2, HOLZD], [-0.6, -0.3, 0.6, 0.4, 1.5, HOLZD], [-0.6, 0.4, 0.6, 1.1, 0.8, HOLZD]]);
@@ -137,7 +138,7 @@ function plan(o) {
   } else if (typ === 'klinik' || typ === 'amt' || typ === 'polizei' || typ === 'hotel') {
     const foyer = Math.min(7, ID * 0.45), L = Math.min(6, IW - 3.4), tx = clamp(2.4 + L / 2, x0 + L / 2 + 0.3, x1 - L / 2 - 0.3), stoff = typ === 'klinik' ? 0xe9edf0 : typ === 'hotel' ? 0x5a2a2a : HOLZD;
     if (typ === 'hotel') flach(-1.2, z1 - foyer, 1.2, z1, 0xb08a3a, 0.035);
-    if (L > 2 && it(tx, z1 - foyer + 1.7, 0, theke(L, stoff))) mensch(tx, z1 - foyer + 0.75, Math.PI / 2, typ === 'klinik' ? 0xf4f6f7 : typ === 'polizei' ? 0x1f3f7a : 0x2f3b55);
+    if (L > 2 && it(tx, z1 - foyer + 1.7, 0, theke(L, stoff))) merk.theke = [tx, z1 - foyer + 2.9]; if (merk.theke) mensch(tx, z1 - foyer + 0.75, Math.PI / 2, typ === 'klinik' ? 0xf4f6f7 : typ === 'polizei' ? 0x1f3f7a : 0x2f3b55);
     for (let x = x0 + 0.6, k = 0; x < -2.2 && k < 5; x += 1.0, k++) { it(x, z1 - 0.6, 2, stuhl(typ === 'klinik' ? 0x4a8fb5 : 0x5a6a7a)); if (R() < 0.3) mensch(x, z1 - 0.6, -Math.PI / 2); }
     it(x0 + 0.65, z1 - foyer + 0.9, 0, PFLANZE);
     if (typ === 'polizei' && IW > 12) { const cx = x1 - 3.4, cz = z1 - foyer + 0.4; for (let x = cx; x <= x1 + 0.01; x += 0.5) roh(x - 0.06, cz, x + 0.06, cz + 0.12, 3, STAHL); roh(cx - 0.06, cz, cx + 0.06, z1 - 3.2, 3, STAHL); lim = [cx, cz, x1, z1]; it(x1 - 1.05, cz + 2.2, 0, bett(0x8b9097, false)); lim = [x0, z0, x1, z1]; }
@@ -154,6 +155,21 @@ function plan(o) {
     const Z = raster(x0, z0, x1, z1, 12, 11, 4, 3);
     for (const c of Z) { const [a, b, cc, d] = c.f, mx = (a + cc) / 2; lim = [c.x0, c.z0, c.x1, c.z1]; roh(Math.max(c.x0 + 0.3, mx - 3), c.z0, Math.min(c.x1 - 0.3, mx + 3), c.z0 + 0.14, 2.6, 0x21402f, 0x2f5a42); if (it(mx + 1.8, b + 1.5, 0, TISCHPLATZ) && R() < 0.6) mensch(mx + 1.8, b + 0.75, Math.PI / 2, 0x6a4a3a);
       for (let z = b + 4.4; z < d - 0.6; z += 2.3) for (let x = a + 0.9; x < cc - 0.8; x += 2.5) { if (it(x, z, 0, tisch(1.5, 0.8, 0xc9b38a)) && it(x, z + 0.95, 2, stuhl(0x3a6a8a)) && R() < 0.3) mensch(x, z + 0.95, -Math.PI / 2, pick(BUNT)); } }
+  } else if (typ === 'lokal' && istDoener(o) && IW > 7.5 && ID > 9) {
+    // Dönerladen: hinten der Grill mit dem Drehspieß, davor die Theke mit Auslage, vorn ein paar Tische
+    boden = 0xd9d4c8; for (let x = x0, k = 0; x < x1; x += 1.6, k++) for (let z = z0 + (k % 2) * 1.6; z < z1; z += 3.2) flach(x, z, Math.min(x1, x + 1.6), Math.min(z1, z + 1.6), 0xc4beb0, 0.012);
+    const L = Math.min(IW - 3.0, 9), cx = x0 + 0.5 + L / 2, cz = z0 + 4.3, gx = clamp(cx + 0.6, x0 + 3.4, x1 - 3.2), FARB = [0x6fbf3a, 0xd9342b, 0xe9e2f0, 0x7a2f8a, 0x9fd36a, 0xf2d21e, 0xf4f1e6, 0xc8442b, 0x9acd32, 0xe6a23a];
+    const theke_ = [[-L / 2, -0.6, L / 2, 0.6, 1.5, 0x8a1f1f, 0xd8dde0], [-L / 2, 0.5, L / 2 - 1.5, 0.6, 0.75, 0x9fd3e6, 0xcfeaf2, 1.5, false], [L / 2 - 1.2, -0.3, L / 2 - 0.4, 0.3, 0.45, 0x22262c, 0x2f4a6b, 1.5, false]];
+    for (let u = -L / 2 + 0.2, k = 0; u < L / 2 - 2.2; u += 0.66, k++) theke_.push([u, -0.42, u + 0.56, 0.38, 0.12, 0xb9c0c8, FARB[k % FARB.length], 1.5, false]);
+    it(cx, cz, 0, theke_); merk.theke = [cx + L / 2 - 0.8, cz + 1.3];
+    it(gx, z0 + 0.4, 0, [[-1.0, -0.4, 1.0, 0.4, 3.0, 0x8b9097, 0xa9b0b6]]); it(gx, z0 + 1.3, 0, [[-0.7, -0.5, 0.7, 0.5, 0.9, 0x9aa0a6, 0xc9ced2]]); anim.push({ t: 'doener', x: gx, z: z0 + 1.3 });
+    mensch(gx - 1.35, z0 + 1.35, 0, 0xf4f1e6); mensch(cx + L / 2 - 0.8, cz - 1.2, Math.PI / 2, 0xf4f1e6); mensch(cx - L * 0.2, cz + 1.35, -Math.PI / 2);
+    it(gx + 2.1, z0 + 0.55, 0, [[-0.65, -0.55, 0.65, 0.55, 1.5, 0x9aa0a6, 0x8b9097], [-0.5, -0.4, -0.05, 0.4, 0.06, 0xe0b23a, 0xf2c94c, 1.5, false], [0.05, -0.4, 0.5, 0.4, 0.06, 0xe0b23a, 0xd9a21e, 1.5, false]]);
+    it(gx - 2.9, z0 + 0.55, 0, [[-0.7, -0.55, 0.7, 0.55, 1.4, 0xd8dde0], [-0.42, -0.42, 0.42, 0.42, 0.3, 0xe6cfa0, 0xf3e2b8, 1.4, false], [-0.38, -0.38, 0.38, 0.38, 0.08, 0xd9b98a, 0xe9cf9c, 1.7, false]]);
+    if (it(x1 - 0.55, cz + 3.2, 3, [[-1.1, -0.55, 1.1, 0.55, 3.0, 0xe9edf0, 0xf4f6f7], ...[0, 1, 2, 3, 4, 5].map(k => [-0.95 + k * 0.33, 0.15, -0.68 + k * 0.33, 0.5, 0.3, [0xd9342b, 0x2e8b57, 0xf2b01e, 0x2f6fd0, 0xe07b2a, 0x3d2a1e][k], undefined, 3.0, false])])) anim.push({ t: 'kuehl', x: x1 - 1.7, z: cz + 3.2 });
+    anim.push({ t: 'karte', x: gx - 0.2, z: z0 + 0.45, w: Math.min(6.4, IW - 2), name: o.n || 'Döner' });
+    for (let z = cz + 4.0; z < z1 - 2.3; z += 4.4) for (const x of IW > 13 ? [x0 + 2.6, (x0 + x1) / 2 - 1.5] : [x0 + 2.6]) rundtisch(x, z, true);
+    it(x0 + 0.65, z1 - 0.65, 0, PFLANZE);
   } else if (typ === 'lokal') {
     const bl = Math.min(8, ID - 4.6);
     if (bl > 2.4 && IW > 8) { it(x1 - 1.75, z0 + 0.9 + bl / 2, 3, theke(bl, HOLZD, 0x3a2a1e)); it(x1 - 0.42, z0 + 0.9 + bl / 2, 3, waren(bl, [0x2e8b57, 0xb5651d, 0xd9d2c4, 0x8a1f1f, 0xd9b84a], 2.3, HOLZD)); mensch(x1 - 1.0, z0 + 0.9 + bl / 2, Math.PI, 0xf1efe8); for (let z = z0 + 1.6; z < z0 + bl; z += 1.3) it(x1 - 2.9, z, 1, [[-0.32, -0.32, 0.32, 0.32, 1.05, 0x2d3138, 0x7d2f2f]]); }
@@ -163,14 +179,15 @@ function plan(o) {
     it(x0 + 0.65, z1 - 0.65, 0, PFLANZE);
   } else if (typ === 'laden' || typ === 'friseur') {
     const art = typ === 'friseur' ? 'friseur' : LADEN_ART[o.pk] || (IW * ID > 700 ? 'markt' : ['markt', 'kleider', 'vitrine', 'buch'][Math.floor(R() * 4)]);
-    const kl = Math.min(3.6, IW / 2 - 2.2); if (kl > 1.6 && it(2.0 + kl / 2, z1 - 3.4, 0, theke(kl, art === 'apotheke' ? 0xf1efe8 : 0x3d4654, art === 'apotheke' ? 0x2e8b57 : 0xb9c0c8))) { mensch(2.0 + kl / 2, z1 - 4.4, Math.PI / 2, art === 'apotheke' ? 0xf4f6f7 : 0xb23a2e); it(2.0 + kl / 2 + 0.6, z1 - 3.4, 0, [[-0.3, -0.25, 0.3, 0.25, 0.4, 0x22262c, 0x2f4a6b, 1.6, false]]); }
+    const kl = Math.min(3.6, IW / 2 - 2.2); if (kl > 1.6 && it(2.0 + kl / 2, z1 - 3.4, 0, theke(kl, art === 'apotheke' ? 0xf1efe8 : 0x3d4654, art === 'apotheke' ? 0x2e8b57 : 0xb9c0c8))) { merk.theke = [2.0 + kl / 2, z1 - 2.2]; if (art === 'markt') anim.push({ t: 'band', x: 2.0 + kl / 2 - 0.5, z: z1 - 3.4, len: kl - 1.2 }); mensch(2.0 + kl / 2, z1 - 4.4, Math.PI / 2, art === 'apotheke' ? 0xf4f6f7 : 0xb23a2e); it(2.0 + kl / 2 + 0.6, z1 - 3.4, 0, [[-0.3, -0.25, 0.3, 0.25, 0.4, 0x22262c, 0x2f4a6b, 1.6, false]]); }
     if (art === 'friseur') { for (let z = z0 + 1.6; z < z1 - 5; z += 2.6) { roh(x0, z - 0.9, x0 + 0.12, z + 0.9, 2.6, 0x9fd3e6, 0xcfeaf2); it(x0 + 0.55, z, 1, [[-0.9, -0.35, 0.9, 0.2, 1.3, WEISS, 0xd9d2c4]]); if (it(x0 + 1.9, z, 3, sessel(0x22262c)) && R() < 0.5) { mensch(x0 + 1.9, z, Math.PI); mensch(x0 + 3.0, z, Math.PI, 0x22262c); } } it(x1 - 0.5, z0 + ID * 0.35, 3, bank(Math.min(4, ID * 0.4), 0x5a6a7a)); it(x1 - 0.65, z1 - 0.65, 0, PFLANZE); }
     else if (art === 'vitrine') { for (let z = z0 + 1.6; z < z1 - 5.2; z += 3.6) for (let x = x0 + 1.5; x < x1 - 1.2; x += 3.6) it(x, z, 0, vitrine(pick(STEIN))); it(x0 + 0.5, z1 - 3.2, 1, waren(Math.min(3, ID / 3), STEIN.map(s => s[0]), 2.2, HOLZD)); }
     else {
       const farben = art === 'buch' ? BUCH : art === 'kleider' ? [0x2f3b55, 0x8a3b3b, 0xd9d2c4, 0x3d4047, 0x4a7a4a, 0xb5892e, 0xd96a9a] : art === 'apotheke' ? [0xf4f6f7, 0x2e8b57, 0xd9342b, 0xcfe0ea] : WARE, korpus = art === 'buch' ? HOLZD : art === 'apotheke' ? 0xe9edf0 : 0x6b6f76, zEnd = z1 - 5.4;
       it(0, z0 + 0.48, 0, waren(Math.max(1.5, IW - 0.4), farben, 2.6, korpus));
       for (let x = x0 + 0.48, k = 0; x < x1 - 0.3; x += 3.5, k++) { const rand = k === 0, za = z0 + (rand ? 1.1 : 2.9), L = zEnd - za; if (L < 1.6) break; if (L > 15) { it(x, za + L * 0.25 - 0.6, 1, waren(L / 2 - 1.2, farben, rand ? 2.6 : 2.0, korpus)); it(x, za + L * 0.75 + 0.6, 1, waren(L / 2 - 1.2, farben, rand ? 2.6 : 2.0, korpus)); } else it(x, za + L / 2, 1, waren(L, farben, rand ? 2.6 : 2.0, korpus)); }
-      if (art === 'markt') for (let k = 0; k < 2; k++) mensch(x0 + 2.2 + Math.floor(R() * Math.max(1, (IW - 4) / 3.5)) * 3.5, z0 + 3 + R() * Math.max(1, ID - 10), R() < 0.5 ? 0 : Math.PI);
+      if (art === 'markt') { const gaenge = []; for (let x = x0 + 0.48 + 1.75; x < x1 - 2.2; x += 3.5) gaenge.push(x); const zN = z0 + 1.9, zS = zEnd + 0.55;
+        for (let k = 0; k < Math.min(4, gaenge.length - 1) && zS - zN > 5; k++) { const a = Math.floor(R() * (gaenge.length - 1)), xa = gaenge[a], xb = gaenge[a + 1], t0 = R(); mensch(xa, zS, 0); anim.push({ t: 'gang', n: npc.length - 1, pfad: R() < 0.5 ? [[xa, zS], [xa, zN], [xb, zN], [xb, zS]] : [[xb, zS], [xb, zN], [xa, zN], [xa, zS]], v: 1.1 + R() * 0.9, start: t0, wagen: R() < 0.75 }); } }
     }
   } else if (typ === 'museum') {
     flach(-1.2, z0 + 1, 1.2, z1, 0x7a2a2a, 0.035); const L = Math.min(3.4, IW / 2 - 2.4); if (L > 1.6 && it(2.2 + L / 2, z1 - 3.2, 0, theke(L, 0x2a2f3a, 0xc9b38a))) mensch(2.2 + L / 2, z1 - 4.2, Math.PI / 2, 0x2f3b55);
@@ -197,35 +214,90 @@ function plan(o) {
   // Außenwände mit Türöffnung
   roh(-hw, -hd, hw, -hd + T, 3.0, wandF, WANDKRONE); roh(-hw, -hd, -hw + T, hd, 3.0, wandF, WANDKRONE); roh(hw - T, -hd, hw, hd, 3.0, wandF, WANDKRONE);
   roh(-hw, hd - T, -1.1, hd, 3.0, wandF, WANDKRONE); roh(1.1, hd - T, hw, hd, 3.0, wandF, WANDKRONE);
-  return { K, npc, boden, typ };
+  return { K, npc, boden, typ, anim, merk };
+}
+
+/* ---------------- Bewegte Dinge im Haus ---------------- */
+const BM = c => new THREE.MeshBasicMaterial({ color: c }), Y0 = 0.1;
+const kiste_ = (g, w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), BM(c)); m.position.set(x, y, z); g.add(m); return m; };
+function baueAnim(a, grp, o, leute) {
+  if (a.t === 'tv') {      // Fernseher: flackernder Schein auf dem Boden davor
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(a.x, Y0 + 0.06, a.z + 1.8); grp.add(m);
+    const sch = kiste_(grp, 2.4, 0.06, 0.2, 0x9fc4ff, a.x, Y0 + 1.93, a.z - 0.01); let n = 0, c = new THREE.Color();
+    return t => { const k = Math.floor(t * 2.6); if (k !== n) { n = k; c.setHSL(hash(k, 3), 0.55, 0.45 + hash(k, 7) * 0.25); m.material.color.copy(c); sch.material.color.copy(c).multiplyScalar(1.4); } m.material.opacity = 0.2 + 0.1 * Math.sin(t * 23); };
+  }
+  if (a.t === 'kerzen') { const fl = [-0.8, 0.8].map(x => kiste_(grp, 0.14, 0.22, 0.14, 0xffd27a, a.x + x, Y0 + 2.15, a.z)); return t => fl.forEach((m, i) => { m.scale.y = 0.8 + 0.5 * Math.abs(Math.sin(t * 9 + i * 2)); m.material.color.setHex(Math.sin(t * 13 + i) > 0 ? 0xffe08a : 0xffb347); }); }
+  if (a.t === 'kuehl') { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(a.x, Y0 + 0.05, a.z); grp.add(m); return t => { m.material.opacity = 0.2 + 0.03 * Math.sin(t * 2); }; }
+  if (a.t === 'karte') {      // Speisekarte, schräg an der Rückwand
+    const cv = document.createElement('canvas'); cv.width = 768; cv.height = 192; const c = cv.getContext('2d'); c.fillStyle = '#14110f'; c.fillRect(0, 0, 768, 192); c.strokeStyle = '#d9a21e'; c.lineWidth = 6; c.strokeRect(5, 5, 758, 182);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd98a'; c.font = '800 46px Rubik, sans-serif'; c.fillText(a.name.toUpperCase().slice(0, 26), 384, 44, 730);
+    c.font = '700 30px Rubik, sans-serif'; [['DÖNER', '6,50'], ['DÜRÜM', '7,50'], ['LAHMACUN', '5,00'], ['POMMES', '3,50'], ['DÖNERTELLER', '11,00'], ['AYRAN', '2,00']].forEach(([n, p_], i) => { const x = 130 + (i % 3) * 255, y = 108 + Math.floor(i / 3) * 48; c.fillStyle = '#f4ead2'; c.fillText(n, x, y, 170); c.fillStyle = '#ff7b54'; c.fillText(p_, x + 108, y, 70); });
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(a.w, a.w / 4), new THREE.MeshBasicMaterial({ map: tx })); m.rotation.order = 'YXZ'; m.rotation.x = -1.05; if (Math.cos(o.R) < 0) { m.rotation.x = -Math.PI + 1.05; m.rotation.z = Math.PI; } m.position.set(a.x, Y0 + 3.5, a.z + 0.15); grp.add(m); return null;
+  }
+  if (a.t === 'doener') {      // Drehspieß vor glühendem Grill, daneben schneidet jemand mit dem langen Messer
+    const sp = new THREE.Group(); sp.position.set(a.x, Y0 + 0.9, a.z); grp.add(sp);
+    const N = 14, geo = new THREE.CylinderGeometry(0.56, 0.36, 1.7, N, 6, false), col = [], pa = geo.attributes.position, braun = [0x8a4a22, 0x9c5a2c, 0x7a3d1c, 0xa9683a, 0x6f3418, 0xb5743f].map(h => new THREE.Color(h));
+    for (let i = 0; i < pa.count; i++) { const ang = Math.atan2(pa.getZ(i), pa.getX(i)), k = Math.floor((ang + Math.PI) / (Math.PI * 2) * N + pa.getY(i) * 2.3) , c = braun[((k % 6) + 6) % 6], r = 1 + (hash(i, 11) - 0.5) * 0.12; pa.setX(i, pa.getX(i) * r); pa.setZ(i, pa.getZ(i) * r); col.push(c.r, c.g, c.b); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); const fleisch = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true })); fleisch.position.y = 1.0; sp.add(fleisch);
+    kiste_(sp, 0.09, 2.5, 0.09, 0xd8dde0, 0, 1.25, 0); kiste_(sp, 1.3, 0.06, 0.95, 0xb9c0c8, 0, 0.03, 0); const tom = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.2, 8), BM(0xd9342b)); tom.position.y = 1.97; fleisch.add(tom); tom.position.y = 0.95; const zw = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.12, 8), BM(0xf1e9f5)); zw.position.y = 1.1; fleisch.add(zw);
+    const glut = [0, 1, 2, 3].map(k => kiste_(grp, 1.5, 0.16, 0.06, 0xff5a1e, a.x, Y0 + 1.25 + k * 0.42, a.z - 0.48)), schein = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })); schein.position.set(a.x, Y0 + 0.96, a.z + 0.1); grp.add(schein);
+    const arm = new THREE.Group(); arm.position.set(a.x - 1.15, Y0 + 2.0, a.z + 0.1); grp.add(arm); kiste_(arm, 0.5, 0.2, 0.2, 0xf4f1e6, 0.2, 0, 0); kiste_(arm, 0.16, 0.16, 0.18, 0xd9a47a, 0.5, 0, 0); kiste_(arm, 0.95, 0.04, 0.13, 0xe6ebee, 1.02, 0, 0); kiste_(arm, 0.16, 0.08, 0.1, 0x2a2320, 0.52, 0, 0.0);
+    const span = [0, 1, 2, 3, 4, 5].map(k => { const m = kiste_(grp, 0.2, 0.03, 0.09, [0xa9683a, 0x8a4a22, 0xc08a52][k % 3], a.x, Y0 + 1, a.z + 0.3); m.userData = { t0: k * 0.21, dx: -0.65 + hash(k, 2) * 0.2, dz: 0.25 + hash(k, 5) * 0.3 }; return m; });
+    const berg = kiste_(grp, 0.5, 0.1, 0.4, 0x9c5a2c, a.x - 0.5, Y0 + 0.98, a.z + 0.25);
+    return t => {
+      fleisch.rotation.y = t * 0.7; glut.forEach((m, i) => m.material.color.setHSL(0.04 + 0.02 * Math.sin(t * 3 + i), 1, 0.5 + 0.08 * Math.sin(t * 7 + i * 1.7))); schein.material.opacity = 0.2 + 0.06 * Math.sin(t * 5);
+      const ph = (t % 2.2) / 2.2, schnitt = ph < 0.72, u = schnitt ? ph / 0.72 : 1 - (ph - 0.72) / 0.28; arm.position.y = Y0 + 2.75 - u * 1.3; arm.position.x = a.x - 1.2 + (schnitt ? 0.1 + Math.sin(ph * 40) * 0.035 : -0.08); arm.rotation.z = schnitt ? -0.12 : 0.25; arm.rotation.y = schnitt ? Math.sin(ph * 40) * 0.05 : 0;
+      for (const m of span) { const q = ((t + m.userData.t0 * 2.2) % 2.2) / 2.2, f = clamp((q - 0.1) / 0.6, 0, 1); m.visible = schnitt && q > 0.1 && q < 0.7; m.position.set(a.x + m.userData.dx * f * 0.8 - 0.25, Y0 + 2.6 - q * 1.2 - f * f * 1.0, a.z + m.userData.dz * f); m.rotation.y = t * 5 + m.userData.t0 * 9; }
+      berg.scale.y = 1 + 0.6 * Math.abs(Math.sin(t * 0.13));
+    };
+  }
+  if (a.t === 'band') {      // Kassenband mit Waren
+    kiste_(grp, a.len, 0.05, 0.5, 0x1c1e22, a.x, Y0 + 1.63, a.z); const w = [0xd9342b, 0xf2b01e, 0x2e8b57, 0x2f6fd0, 0xf4f1e6].map((c, k) => kiste_(grp, 0.26, 0.2 + (k % 3) * 0.08, 0.24, c, a.x, Y0 + 1.76, a.z + (k % 2 ? 0.1 : -0.1)));
+    return t => w.forEach((m, k) => { const q = (t * 0.22 + k / w.length) % 1; m.position.x = a.x - a.len / 2 + 0.15 + q * (a.len - 0.3); });
+  }
+  if (a.t === 'gang') {      // Kundschaft läuft mit dem Einkaufswagen durch die Gänge
+    const q = leute[a.n], P = a.pfad, len = P.map((p, i) => Math.hypot(P[(i + 1) % P.length][0] - p[0], P[(i + 1) % P.length][1] - p[1])), ges = len.reduce((x, y) => x + y, 0); let wagen = null;
+    if (a.wagen) { wagen = new THREE.Group(); kiste_(wagen, 0.9, 0.5, 0.6, 0xb9c0c8, 0, 0.75, 0); kiste_(wagen, 0.8, 0.12, 0.5, [0xd9342b, 0xf2b01e, 0x2e8b57, 0x8e44ad][a.n % 4], 0, 1.02, 0); kiste_(wagen, 0.06, 0.06, 0.6, 0xd9342b, -0.5, 1.05, 0); grp.add(wagen); }
+    return (t, dt) => { let s = (t * a.v + a.start * ges) % ges, i = 0; const halt = Math.sin(t * 0.37 + a.n * 2.1) > 0.86; while (s > len[i]) { s -= len[i]; i++; } const A = P[i], B = P[(i + 1) % P.length], f = s / len[i], x = A[0] + (B[0] - A[0]) * f, z = A[1] + (B[1] - A[1]) * f, hc = Math.atan2(B[1] - A[1], B[0] - A[0]);
+      const w = zuWelt(o, x, z); q.x = w[0]; q.z = w[1]; q.h = hc - o.R; q.sp = a.v; q.ph += a.v * dt * 5.2; if (wagen) { wagen.position.set(x + Math.cos(hc) * 0.95, Y0, z + Math.sin(hc) * 0.95); wagen.rotation.y = -hc; } };
+  }
+  return null;
 }
 
 /* ---------------- Betreten, Verlassen, Bewegen ---------------- */
 const MAT = new THREE.MeshBasicMaterial({ vertexColors: true });
-export const Innen = { b: null, camH: 60, grp: null, K: null, leute: [], sperre: 0 };
+export const Innen = { b: null, camH: 60, grp: null, K: null, leute: [], sperre: 0, A: [], merk: {}, t: 0 };
 const zuHaus = (o, X, Z) => { const dx = X - o.x, dz = Z - o.z; return [dx * o.cR - dz * o.sR, dx * o.sR + dz * o.cR]; };
 const zuWelt = (o, x, z) => [o.x + x * o.cR + z * o.sR, o.z - x * o.sR + z * o.cR];
 
+/** schneiden sich die Grundrisse zweier Häuser? (Häuser stehen in engen Zeilen oft ineinander und würden sonst den Blick ins Haus verdecken) */
+function ueberlappt(a, b, m = 0.3) {
+  const ecken = o => { const c = Math.cos(o.r), s_ = Math.sin(o.r), hw = o.w / 2 + m, hd = o.d / 2 + m; return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, z]) => [o.x + x * c + z * s_, o.z - x * s_ + z * c]); }, A = ecken(a), B = ecken(b);
+  for (const o of [a, b]) for (const [ax, az] of [[Math.cos(o.r), -Math.sin(o.r)], [Math.sin(o.r), Math.cos(o.r)]]) { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const p of A) { const v = p[0] * ax + p[1] * az; a0 = Math.min(a0, v); a1 = Math.max(a1, v); } for (const p of B) { const v = p[0] * ax + p[1] * az; b0 = Math.min(b0, v); b1 = Math.max(b1, v); } if (a1 < b0 || b1 < a0) return false; }
+  return true;
+}
 Innen._plan = plan;
 Innen.betreten = function (o) {
   const P = plan(o), gb = new GeoB(), Y = 0.1, hw = o.Wc / 2, hd = o.Dc / 2;
   gb.flat(-hw, -hd, hw, hd, Y, C(P.boden));
   for (const k of P.K) { const c = C(k.col), s = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6]; if (k.h <= 0.021) gb.flat(k.x0, k.z0, k.x1, k.z1, Y + k.y0, C(k.top)); else gb.box(k.x0, Y + k.y0, k.z0, k.x1, Y + k.y0 + k.h, k.z1, s, 1, C(k.top)); }
   const grp = new THREE.Group(), m = new THREE.Mesh(gb.build(), MAT); grp.add(m); grp.position.set(o.x, 0, o.z); grp.rotation.y = o.R; G.scene.add(grp);
-  Innen.b = o; Innen.grp = grp; Innen.K = P.K.filter(k => k.solid && k.y0 < 1.2); Innen.camH = clamp((Math.hypot(o.Wc, o.Dc) * 0.92 + 7) / 0.536, 38, 96);
+  Innen.b = o; Innen.grp = grp; Innen.K = P.K.filter(k => k.solid && k.y0 < 1.2); Innen.camH = clamp(30 + Math.hypot(o.Wc, o.Dc) * 0.42, 34, 74);
   Innen.leute = P.npc.map(n => { const [x, z] = zuWelt(o, n.x, n.z); const q = { x, z, h: n.h - o.R, vx: 0, vz: 0, sp: 0, ph: 0, state: 'walk', t: 0, dir: 1, ws: 0, c0: n.c0, c1: [0x15110e, 0x5a3a22, 0xc9a26a, 0x8b8b8b][Math.floor(hash(x * 9, z * 9) * 4)], c2: 0x2b3a4a, wait: 0, innen: true }; G.peds.push(q); return q; });
-  gebZeigen(o, false); tafelZeigen(o, false);
+  Innen.A = P.anim.map(a => baueAnim(a, grp, o, Innen.leute)).filter(Boolean); Innen.merk = P.merk; Innen.t = 0;
+  const rad = Math.hypot(o.w, o.d) / 2; Innen.nachbarn = W.buildings.filter(q => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < rad + Math.hypot(q.w, q.d) / 2 && ueberlappt(o, q));
+  for (const q of [o, ...Innen.nachbarn]) { gebZeigen(q, false); tafelZeigen(q, false); }
   const p = G.player, [wx, wz] = zuWelt(o, 0, hd - 1.15); p.x = wx; p.z = wz; G.ev.say(hausName(o), 2.6);
 };
 Innen.verlassen = function (hinaus = true) {
-  const o = Innen.b; if (!o) return; G.scene.remove(Innen.grp); Innen.grp.children[0].geometry.dispose();
+  const o = Innen.b; if (!o) return; G.scene.remove(Innen.grp); Innen.grp.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material && m.material !== MAT) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); Innen.A = [];
   for (const q of Innen.leute) { const i = G.peds.indexOf(q); if (i >= 0) G.peds.splice(i, 1); }
-  gebZeigen(o, true); tafelZeigen(o, true); Innen.b = null; Innen.grp = null; Innen.K = null; Innen.leute = []; Innen.sperre = 0.5;
+  for (const q of [o, ...(Innen.nachbarn || [])]) { gebZeigen(q, true); tafelZeigen(q, true); } Innen.nachbarn = []; Innen.b = null; Innen.grp = null; Innen.K = null; Innen.leute = []; Innen.sperre = 0.5;
   if (hinaus) { const p = G.player, [wx, wz] = zuWelt(o, 0, o.Dc / 2 + 0.95); p.x = wx; p.z = wz; }
 };
 /** Spieler im Haus: Wände und Möbel halten ihn auf, durch die Türöffnung geht es hinaus */
 Innen.schritt = function (p) {
-  const o = Innen.b; let [x, z] = zuHaus(o, p.x, p.z); const hw = o.Wc / 2, hd = o.Dc / 2, r = 0.42;
+  const o = Innen.b; let [x, z] = zuHaus(o, p.x, p.z); const hw = o.Wc / 2, hd = o.Dc / 2, r = 0.42; Innen.t += G.dt || 0.016; for (const f of Innen.A) f(Innen.t, G.dt || 0.016);
   if (Math.abs(x) > hw + 4 || Math.abs(z) > hd + 4) { Innen.verlassen(false); return; }      // Spieler wurde versetzt (Krankenhaus, Wache)
   for (let n = 0; n < 2; n++) for (const k of Innen.K) {
     const px = clamp(x, k.x0, k.x1), pz = clamp(z, k.z0, k.z1), dx = x - px, dz = z - pz, d2 = dx * dx + dz * dz;
@@ -237,8 +309,9 @@ Innen.schritt = function (p) {
   x = clamp(x, -hw + 0.3, hw - 0.3); z = clamp(z, -hd + 0.3, hd + 0.2); const w = zuWelt(o, x, z); p.x = w[0]; p.z = w[1];
 };
 /** ein sicher erreichbarer Punkt tief im Haus (für Aufträge: dort liegt der Gegenstand) */
-Innen.punkt = function (o) {
-  const P = plan(o), S = P.K.filter(k => k.solid && k.y0 < 1.2), hw = o.Wc / 2, hd = o.Dc / 2, g = 0.5, nx = Math.ceil(o.Wc / g), nz = Math.ceil(o.Dc / g), frei = new Uint8Array(nx * nz), tief = new Int32Array(nx * nz).fill(-1);
+Innen.punkt = function (o, was) {
+  const P = plan(o); if (was && P.merk[was]) { const w = zuWelt(o, P.merk[was][0], P.merk[was][1]); return { x: w[0], z: w[1] }; }
+  const S = P.K.filter(k => k.solid && k.y0 < 1.2), hw = o.Wc / 2, hd = o.Dc / 2, g = 0.5, nx = Math.ceil(o.Wc / g), nz = Math.ceil(o.Dc / g), frei = new Uint8Array(nx * nz), tief = new Int32Array(nx * nz).fill(-1);
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = -hw + (i + 0.5) * g, z = -hd + (j + 0.5) * g; let ok = 1; for (const k of S) if (x > k.x0 - 0.55 && x < k.x1 + 0.55 && z > k.z0 - 0.55 && z < k.z1 + 0.55) { ok = 0; break; } frei[i * nz + j] = ok; }
   let si = Math.floor(hw / g), sj = Math.max(0, Math.floor((o.Dc - 1.4) / g)), best = [si, sj], qu = [[si, sj]]; tief[si * nz + sj] = 0;
   for (let h = 0; h < qu.length; h++) { const [i, j] = qu[h]; if (tief[i * nz + j] > tief[best[0] * nz + best[1]]) best = [i, j]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= nx || v >= nz || tief[u * nz + v] >= 0 || !frei[u * nz + v]) continue; tief[u * nz + v] = tief[i * nz + j] + 1; qu.push([u, v]); } }
