@@ -33,7 +33,7 @@ export function delMarker(m) { if (!m) return; const i = markers.indexOf(m); if 
 const inM = (m, extra = 0) => m && Math.hypot(G.player.x - m.x, G.player.z - m.z) < m.r + extra;
 
 /* ---------------- HUD-Texte ---------------- */
-export function say(t, secs = 3) { const e = $('sub'); e.textContent = t; e.classList.add('on'); subT = secs; }
+export function say(t, secs = 3) { const e = $('sub'); if (!t || !String(t).trim()) { e.classList.remove('on'); subT = 0; return; } e.textContent = t; e.classList.add('on'); subT = secs; }
 export function big(t, s = '', cls = '') { $('bigt').textContent = t; $('bigs').textContent = s; const e = $('big'); e.className = 'on ' + cls; bigT = 3.6; }
 export function objective(t) { const e = $('objt'); document.body.classList.toggle('hatziel', !!t); if (e.textContent !== t) { e.textContent = t; $('obj').classList.toggle('on', !!t); if (t) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } } }
 export function addMoney(n, quiet) { G.money = Math.max(0, G.money + n); if (!quiet) { const e = $('gain'); e.textContent = (n >= 0 ? '+' : '−') + fmtT(Math.abs(n)) + ' T'; e.className = n >= 0 ? 'on' : 'on neg'; gainT = 2.4; if (n > 0) Sfx.play('cash'); } save(); }
