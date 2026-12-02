@@ -25,7 +25,7 @@ function init() {
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'WebGL wird von diesem Gerät/Browser nicht unterstützt.'; return; }
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   scene = G.scene = new THREE.Scene(); scene.background = new THREE.Color(0x66755a);
-  camera = G.camera = new THREE.PerspectiveCamera(FOV, 1, 8, 1200); camera.up.set(0, 0, -1);
+  camera = G.camera = new THREE.PerspectiveCamera(FOV, 1, 8, 1800); camera.up.set(0, 0, -1);
   hemi = new THREE.HemisphereLight(0xbfd6ff, 0x8a7a5c, 1); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xffffff, 3); const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 20; sc.far = 520; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
   applyQuality(); G.renderer = renderer;
@@ -71,7 +71,7 @@ function updateCamera(dt) {
   if (!G.started) { const t = performance.now() / 1000; cx = p.x + Math.sin(t * 0.11) * 46 + 30; cz = p.z + Math.cos(t * 0.09) * 34 + 30; H = 150; G.camH = H; }
   else {
     H = (Innen.b ? Innen.camH : p.onFoot ? 92 : (G.isTouch ? 122 : 104) + Math.min(sp, 46) * 1.3) * zoom; if (asp < 1) H *= 1 + (1 / asp - 1) * 0.5;
-    G.camH += (H - G.camH) * Math.min(1, dt * (H > G.camH ? 1.6 : 0.9)); H = G.camH;
+    G.camH += (H - G.camH) * Math.min(1, dt * (H > G.camH ? 2.4 : 1.4)); H = G.camH;
     const k = p.onFoot ? 0.25 : G.isTouch ? 1.0 : 0.55; lax += (p.vx * k - lax) * Math.min(1, dt * 2.2); laz += (p.vz * k - laz) * Math.min(1, dt * 2.2);
     cx += (p.x + lax - cx) * Math.min(1, dt * 9); cz += (p.z + laz - cz) * Math.min(1, dt * 9);
   }
@@ -90,7 +90,7 @@ function frame(now) {
     if (In.press.pause) { if (isMapOpen()) toggleMap(false); else if (G.paused) { G.paused = false; $('menu').classList.add('hide'); } else pause(); }
     if (In.press.map && !G.paused) toggleMap();
     if (In.press.radio) { const n = Sfx.radioOn ? (Sfx.sender || 0) + 1 : 0; if (n > 2) Sfx.radioOn = false; else { Sfx.radioOn = true; Sfx.sender = n; } say(Sfx.radioOn ? 'Radio: ' + ['Radio Nahe', 'Hunsrück Welle (gemütlich)', 'Edelstein FM (schnell)'][Sfx.sender] : 'Radio: aus', 1.8); }
-    if (In.press.cam) zoom = zoom === 1 ? 1.3 : zoom > 1 ? 0.82 : 1;
+    if (In.press.cam) { zoom = zoom < 1.2 ? 1.5 : zoom < 1.8 ? 2.1 : 1; say(zoom === 1 ? 'Kamera: nah' : zoom < 1.8 ? 'Kamera: weiter weg' : 'Kamera: ganz weit weg', 1.3); }
   }
   const run = !G.started || (!G.paused && !isMapOpen());
   if (run) {

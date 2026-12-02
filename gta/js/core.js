@@ -105,7 +105,7 @@ export function initInput() {
     stick.style.left = sx + 'px'; stick.style.top = sy + 'px'; stick.classList.add('on'); setKnob(0, 0); In.jOn = true; In.jx = In.jy = 0; e.preventDefault();
   });
   zone.addEventListener('pointermove', e => {
-    if (e.pointerId !== sid) return; let dx = e.clientX - sx, dy = e.clientY - sy; const l = Math.hypot(dx, dy), m = 56;
+    if (e.pointerId !== sid) return; let dx = e.clientX - sx, dy = e.clientY - sy; const l = Math.hypot(dx, dy), m = document.body.classList.contains('lenk') ? 53 : 56;
     if (document.body.classList.contains('lenk')) { dy = 0; dx = Math.max(-m, Math.min(m, dx)); } else if (l > m) { dx *= m / l; dy *= m / l; } setKnob(dx, dy); In.jx = dx / m; In.jy = -dy / m;
   });
   const end = e => { if (e.pointerId !== sid) return; sid = null; In.jOn = false; In.jx = In.jy = 0; stick.classList.remove('on'); };
