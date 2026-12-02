@@ -88,6 +88,7 @@ body.lenk #stick{width:160px;height:76px;margin:-38px 0 0 -80px;border-radius:38
 #bHorn{right:calc(var(--pad-r) + 6px);bottom:calc(var(--pad-b) + 110px);width:60px;height:60px}
 #bTaxi{right:calc(var(--pad-r) + 76px);bottom:calc(var(--pad-b) + 90px);width:60px;height:60px;border-color:#ffd21e!important;color:#ffd21e!important}
 #bWaffe{right:calc(var(--pad-r) + 22px);bottom:calc(var(--pad-b) + 128px);width:60px;height:60px;font-size:10px!important;border-color:#ff5a4a!important}
+#bTempo{left:var(--pad-l);bottom:calc(var(--pad-b) + 112px);width:184px;height:42px;border-radius:21px!important;font-size:12px!important;border-color:#4fc3ff!important;color:#cfeaff}#bTempo.an{background:rgba(47,155,255,.55)!important}
 #bRadio{right:calc(var(--pad-r) + 140px);bottom:calc(var(--pad-b) + 88px);width:46px;height:46px;font-size:18px!important}
 #bPause{left:calc(var(--pad-l) + 142px);top:var(--pad-t);width:40px;height:40px;border-radius:10px!important}
 #bNavi{left:calc(var(--pad-l) + 188px);top:var(--pad-t);width:46px;height:40px;border-radius:10px!important;font-size:10px!important;border-color:#4fc3ff!important}body.touch #bNavi{left:calc(var(--pad-l) + 168px)}
@@ -158,6 +159,7 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <button data-btn="gas" id="bGas">GAS</button>
     <button data-btn="brems" id="bBrems">BREMSE</button>
     <button data-btn="horn" id="bHorn">HUPE</button>
+    <button data-btn="tempo" id="bTempo" class="hide" aria-label="Schnellfahrt entlang der Navi-Route">SCHNELLFAHRT</button>
     <button data-btn="taxi" id="bTaxi" class="hide">TAXI</button>
     <button data-btn="radio" id="bRadio" aria-label="Radio">♪</button>
     <button data-btn="waffe" id="bWaffe" class="hide" aria-label="Waffe wechseln">WAFFE</button>
@@ -180,7 +182,7 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <div><button id="fresh" class="btn2 hide">Neues Spiel</button><button id="qual" class="btn2">Grafik: Auto</button><button id="snd" class="btn2">Ton: An</button><button id="strg" class="btn2">Handy-Steuerung</button></div>
     <div id="load">Die Stadt wird gebaut …</div>
     <div class="help">
-      <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: zuschlagen oder schießen<br><kbd>Q</kbd> Waffe wechseln · <kbd>N</kbd> Navigation (Adresse eingeben, nach Hause)<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
+      <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: zuschlagen oder schießen<br><kbd>Q</kbd> Waffe wechseln · <kbd>N</kbd> Navigation (Adresse eingeben, nach Hause) · <kbd>X</kbd> Schnellfahrt entlang der blauen Linie<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
       <div><h3>Handy / Tablet</h3>Zu Fuß: linker Daumen = Stick. Im Auto: links <b>◀ ▶</b> lenken (aus Sicht des Fahrers), Gas gibt es von selbst, rechts <b>BREMSE</b> (im Stand rückwärts) und <b>GAS</b> für volle Fahrt. Andere Arten zu fahren: oben „Handy-Steuerung“.<br>Minikarte antippen = Stadtplan.</div>
       <div><h3>So läuft's</h3>Folge dem gelben Pfeil zum türkisen Kreis: Das ist der nächste Auftraggeber. Jedes Fahrzeug lässt sich nehmen, jedes Haus betreten. Grüne Marker: umlackieren löscht die Fahndung. Über die Nahe geht es nur auf Brücken.</div>
       <div><h3>Geld verdienen</h3>Aufträge und Nebenjobs (Karte: „A“), Taxi-Schichten, Autos verkaufen, Rohachate an den Felsen sammeln, schleifen lassen und an der Börse verkaufen. Geld auf der Bank ist sicher. Der Spielstand liegt in diesem Browser.</div>

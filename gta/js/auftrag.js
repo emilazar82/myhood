@@ -201,7 +201,7 @@ function weiter() {
 A.abbruch = function (warum) { if (!A.akt) return; aufraeumen(); if (warum) { Sfx.play('fail'); big('AUFTRAG GESCHEITERT', warum, 'red'); } };
 A.zielMarke = () => { if (A.akt) return A.im || A.m; const n = A.geber.length ? naechstes() : null; return n && (n.d.id === 'hammerstein' || A.weise) ? n.m : null; };      // Neulinge führt der Pfeil zum ersten Auftrag
 A.update = function (dt) {
-  G.dt = dt; G.auftragAn = !!A.akt; const p = P(); if (!p || p.dead) return; const jetzt = !!(In.press.act || In.act || In.kAct); A.druck = jetzt && !A.aktAlt; A.aktAlt = jetzt;
+  G.dt = dt; G.auftragAn = !!A.akt; G.zeitLaeuft = !!A.akt && A.timer != null; G.keinSchnell = !!A.akt && /^(fahrschule|rennen|rallye|bus|muell|abschlepp)$/.test(A.akt.id); const p = P(); if (!p || p.dead) return; const jetzt = !!(In.press.act || In.act || In.kAct); A.druck = jetzt && !A.aktAlt; A.aktAlt = jetzt;
   if (!A.akt) {
     let nah = null; for (const g of A.geber) if (!gesperrt(g) && Math.hypot(p.x - g.x, p.z - g.z) < 3.2) nah = g;
     if (!nah) A.frei = true; else if (A.frei && !Innen.b && Math.hypot(p.vx, p.vz) < 9) start(nah);

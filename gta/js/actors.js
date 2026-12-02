@@ -162,6 +162,7 @@ function stepVehicle(v, dt) {
     const leicht = G.isTouch && v.driver === 'player';      // am Handy: an Wänden entlanggleiten, dünne Bäume zählen nicht
     if (collideCircle(wx, wz, v.cr, out, leicht)) {
       const px = out.x - wx, pz = out.z - wz, pl = Math.hypot(px, pz) || 1, nx = px / pl, nz = pz / pl; v.x += px; v.z += pz; const vn = v.vx * nx + v.vz * nz;
+      if (v.geist) { if (vn < 0) { v.vx -= vn * nx; v.vz -= vn * nz; } continue; }
       if (leicht && vn < 0) { const sg = Math.sign((v.vf || 0)) || 1, d = (-nz * ch + nx * sh) * sg, k = Math.abs(d) > 0.2 ? Math.sign(d) : (v.lk > 0.2 ? 1 : v.lk < -0.2 ? -1 : v.ausw || 1); v.ausw = k; if (k) { v.h += angDiff(v.h, Math.atan2(nx * k * sg, -nz * k * sg)) * Math.min(1, dt * 7); v.vx -= vn * nx - -nz * k * sg * -vn * 0.4 * sg; v.vz -= vn * nz - nx * k * sg * -vn * 0.4 * sg; if (-vn > 9) impact(v, -vn * 0.5, wx - nx * v.cr, wz - nz * v.cr, true); continue; } }
       if (vn < 0) { v.vx -= 1.22 * vn * nx; v.vz -= 1.22 * vn * nz; v.vx *= 0.99; v.vz *= 0.99; v.av += clamp((ch * off * nz - sh * off * nx) * -vn * 0.035, -2.5, 2.5); impact(v, -vn, wx - nx * v.cr, wz - nz * v.cr, v.driver === 'player'); }
     }
@@ -184,7 +185,7 @@ function impact(v, sp, x, z, pl, noHurt) {
 function collideVehicles() {
   const V = G.vehicles;
   for (let i = 0; i < V.length; i++) for (let j = i + 1; j < V.length; j++) {
-    const a = V[i], b = V[j], dx = a.x - b.x, dz = a.z - b.z, R = (a.spec.L + b.spec.L) / 2 + 0.5; if (dx * dx + dz * dz > R * R) continue;
+    const a = V[i], b = V[j], dx = a.x - b.x, dz = a.z - b.z, R = (a.spec.L + b.spec.L) / 2 + 0.5; if (a.geist || b.geist || dx * dx + dz * dz > R * R) continue;
     let best = 0, bnx = 0, bnz = 0, bax = 0, baz = 0, bbx = 0, bbz = 0; const ca = Math.cos(a.h), sa = Math.sin(a.h), cb = Math.cos(b.h), sb = Math.sin(b.h), rr = a.cr + b.cr;
     for (const oa of a.offs) for (const ob of b.offs) { const ax = a.x + ca * oa, az = a.z + sa * oa, bx = b.x + cb * ob, bz = b.z + sb * ob, ex = ax - bx, ez = az - bz, d = Math.hypot(ex, ez); if (d < rr && rr - d > best) { best = rr - d; bnx = ex / (d || 1); bnz = ez / (d || 1); bax = ax - a.x; baz = az - a.z; bbx = bx - b.x; bbz = bz - b.z; } }
     if (best <= 0) continue;
@@ -309,7 +310,7 @@ function updatePeds(dt) {
   // Fahrzeuge gegen Passanten/Spieler
   for (const v of G.vehicles) {
     const sp = Math.hypot(v.vx, v.vz), ch = Math.cos(v.h), sh = Math.sin(v.h), hl = v.spec.L / 2 + 0.35, hw = v.spec.Wd / 2 + 0.35;
-    for (const q of G.peds) {
+    for (const q of v.geist ? [] : G.peds) {
       if (q.inVeh || (q.state === 'down' && !q.isPlayer)) continue; const dx = q.x - v.x, dz = q.z - v.z; if (Math.abs(dx) > hl + 1 || Math.abs(dz) > hl + 1) continue; const lx = dx * ch + dz * sh, lz = -dx * sh + dz * ch; if (Math.abs(lx) > hl || Math.abs(lz) > hw) continue;
       const toward = (v.vx * dx + v.vz * dz) > 0;
       if (sp > 3.5 && toward) {
@@ -325,7 +326,7 @@ function updatePeds(dt) {
 export function hurtPlayer(d) { const p = G.player; if (p.dead || G.godT > 0) return; p.health -= d; G.hurtFlash = 1; if (p.health <= 0) { p.health = 0; p.dead = true; G.ev.wasted(); } }
 export function initPlayer(x, z) { const p = G.player = { x, z, h: -Math.PI / 2, vx: 0, vz: 0, sp: 0, ph: 0, health: 100, onFoot: true, inVeh: null, isPlayer: true, state: 'walk', c0: 0xf2b01e, c1: 0x15110e, c2: 0x2b4a7a, ammo: 0, stun: 0, kx: 0, kz: 0, shootT: 0, dead: false }; G.peds.push(p); return p; }
 export function placePlayer(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.driver = null; p.inVeh = null; } p.onFoot = true; p.x = x; p.z = z; p.vx = p.vz = 0; p.health = 100; p.dead = false; p.stun = 0; }
-export function enterVehicle(v) { const p = G.player; p.autoGas = false; p.inVeh = v; p.onFoot = false; v.driver = 'player'; v.ai = null; v.pristine = false; v.hb = false; Sfx.play('door'); G.ev.enter(v); }
+export function enterVehicle(v) { const p = G.player; p.autoGas = false; p.schnell = false; p.inVeh = v; p.onFoot = false; v.driver = 'player'; v.ai = null; v.pristine = false; v.hb = false; Sfx.play('door'); G.ev.enter(v); }
 function tryEnterExit() {
   const p = G.player;
   if (p.inVeh) {
@@ -374,11 +375,26 @@ function shoot() {
   if (k === 'schrot') for (let i = 0; i < 6; i++) strahl(h + (i - 2.5) * 0.07 + (Math.random() - 0.5) * 0.04, reich, k); else strahl(h + (k === 'mp' ? (Math.random() - 0.5) * 0.09 : 0), reich, k);
   Sfx.play(k === 'schrot' ? 'boom' : 'shot'); addCrime(k === 'mp' ? 1.2 : 3); scare(p.x, p.z, 32); if (k === 'schrot') G.shake = Math.max(G.shake || 0, 0.5); G.ev.hud();
 }
+/** Schnellfahrt: auf Knopfdruck folgt der Wagen der blauen Navi-Linie von selbst mit hohem Tempo, bis kurz vor das Ziel.
+ *  Verkehr und Passanten sind dabei kein Hindernis. Bremsen oder Lenken beendet sie. */
+function schnellfahrt(p, v, dt) {
+  const f = G.fuP, will = In.press.tempo; if (will) In.press.tempo = false;
+  const grund = () => !f || !f.pfad || f.pfad.length < 2 ? 'Schnellfahrt braucht ein Ziel: Auftrag annehmen oder im NAVI eines eingeben.' : f.ges < 150 ? 'Das Ziel ist gleich da.' : G.wanted > 0 ? 'Solange die Polizei dich sucht, geht keine Schnellfahrt.' : G.zeitLaeuft || G.keinSchnell ? 'Bei diesem Auftrag musst du selbst fahren.' : v.wreck || v.spec.still ? 'Mit diesem Fahrzeug geht das nicht.' : f.ab > 25 ? 'Fahr erst auf die Straße mit der blauen Linie.' : '';
+  if (will) { if (p.schnell) p.schnell = false; else { const g = grund(); if (g) G.ev.say(g, 3); else { p.schnell = true; G.ev.say('Schnellfahrt – Bremsen oder Lenken beendet sie.', 2.5); } } }
+  if (p.schnell && (grund() || In.held.brems || In.held.links || In.held.rechts || (In.ky || 0) < -0.5 || In.jOn || Math.abs(In.kx || 0) > 0.5)) { p.schnell = false; if (f && f.ges < 150) G.ev.say('Gleich da – das letzte Stück fährst du selbst.', 2.5); }
+  if (!p.schnell) { if (v.geist) { v.geist = false; const sp = Math.hypot(v.vx, v.vz); if (sp > 16) { v.vx *= 16 / sp; v.vz *= 16 / sp; } p.autoGas = true; } return false; }
+  // nächstgelegene Stelle auf der Route suchen und 16 Einheiten voraus zielen
+  const P = f.pfad; let bi = 0, bt = 0, bd = 1e18; for (let i = 0; i < Math.min(P.length - 1, 8); i++) { const ax = P[i][0], az = P[i][1], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, l2 = dx * dx + dz * dz || 1, t = clamp(((v.x - ax) * dx + (v.z - az) * dz) / l2, 0, 1), d = (v.x - ax - dx * t) ** 2 + (v.z - az - dz * t) ** 2; if (d < bd) { bd = d; bi = i; bt = t; } }
+  let rest = 16, i = bi, t = bt, zx = P[P.length - 1][0], zz = P[P.length - 1][1]; for (; i < P.length - 1; i++, t = 0) { const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], l = Math.hypot(dx, dz), frei = l * (1 - t); if (rest <= frei) { const u = t + rest / (l || 1); zx = P[i][0] + dx * u; zz = P[i][1] + dz * u; break; } rest -= frei; }
+  const soll = Math.atan2(zz - v.z, zx - v.x), da = angDiff(v.h, soll); v.h += da * Math.min(1, dt * 9); const S = Math.abs(da) > 0.45 ? 55 : 130;
+  v.vx = Math.cos(v.h) * S; v.vz = Math.sin(v.h) * S; v.av = 0; v.steerIn = 0; v.throttle = 0; v.brake = 0; v.hb = false; v.geist = true; v.festT = 0; return true;
+}
 function updatePlayer(dt) {
   const p = G.player; if (!G.started) return; if (p.dead) { if (p.inVeh) { const w = p.inVeh; w.throttle = 0; w.brake = 1; w.steerIn = 0; w.horn = false; p.x = w.x; p.z = w.z; p.vx = w.vx; p.vz = w.vz; } else p.vx = p.vz = p.sp = 0; return; }
   if (In.press.enter) { In.press.enter = false; tryEnterExit(); }
   const v = p.inVeh;
   if (v) {
+    if (schnellfahrt(p, v, dt)) { /* Schnellfahrt: der Wagen folgt der Navi-Route von selbst */ } else
     if (G.isTouch && G.strg !== 'einfach') {      // Lenkschieber links, Gas und Bremse rechts
       const vf = v.vf || 0, sp = Math.abs(vf), emp = 1 / (1 + sp / 26);
       if (G.strg === 'dreh' || G.strg === 'tasten') {      // Links/Rechts-Tasten: Links/Rechts, Gas von selbst
