@@ -92,7 +92,7 @@ def dreiecke(geom):
     return out
 
 # ---- Flaechen -------------------------------------------------------------------------------------------------------
-FL = {'forest': [], 'green': [], 'water': [], 'plaza': [], 'bach': []}
+FL = {'forest': [], 'green': [], 'water': [], 'plaza': [], 'bach': [], 'acker': [], 'gewerbe': [], 'bruch': [], 'garten': [], 'hof': [], 'siedlung': []}; ACKER = [[], []]
 for art, pts in R['areas']:
     p = [(gx(x), gz(z)) for x, z in pts]
     if art == 'river': g = sg.LineString(p).buffer(7 * SC, cap_style='flat'); art = 'water'
@@ -101,13 +101,55 @@ for art, pts in R['areas']:
         if len(p) < 3: continue
         g = sg.Polygon(p).buffer(0)
     g = g.intersection(BOX)
-    if not g.is_empty: FL[art].append(g)
+    if not g.is_empty:
+        FL[art].append(g)
+        if art == 'acker': ACKER[len(FL[art]) % 2].append(g)
 FL = {k: unary_union(v) if v else sg.Polygon() for k, v in FL.items()}
 FL['forest'] = FL['forest'].difference(FL['water']); FL['green'] = FL['green'].difference(FL['water']).difference(FL['forest'])
 
 # ---- Gebaeude: echte Masse als gedrehtes Rechteck, skaliert; wo die breiteren Strassen im Weg sind, ruecken und schrumpfen sie ----------
 def rechteck(c, w, d, rot): return sa.translate(sa.rotate(sg.box(-w / 2, -d / 2, w / 2, d / 2), -math.degrees(rot), origin=(0, 0)), c[0], c[1])
-G = []; weg = 0; kleiner = 0
+from PIL import Image as _Im, ImageDraw as _ID
+def _gr_rechteck(m):
+    """groesstes achsparalleles Rechteck aus True-Zellen: (Flaeche, i0, j0, i1, j1) oder None"""
+    ny, nx = m.shape; h = np.zeros(nx, int); best = None
+    for j in range(ny):
+        h = np.where(m[j], h + 1, 0); st = []; hl = h.tolist() + [0]
+        for i, v in enumerate(hl):
+            start = i
+            while st and st[-1][1] >= v:
+                si, sh = st.pop(); a = sh * (i - si)
+                if a and (best is None or a > best[0]): best = (a, si, j - sh + 1, i, j + 1)
+                start = si
+            st.append((start, v))
+    return best
+def zerlege(u, rot, zelle=0.9, maxn=5):
+    """echten Grundriss in bis zu maxn Rechtecke im Hauptachsenrahmen zerlegen (L-, U-, T-Formen, Anbauten)"""
+    c = u.centroid; v = sa.rotate(u, math.degrees(rot), origin=(c.x, c.y)); x0, y0, x1, y1 = v.bounds
+    nx, ny = max(2, int(round((x1 - x0) / zelle))), max(2, int(round((y1 - y0) / zelle)))
+    if nx * ny > 250000: return None
+    zx, zy = (x1 - x0) / nx, (y1 - y0) / ny; K = 4; img = _Im.new('L', (nx * K, ny * K), 0); dr = _ID.Draw(img)
+    for p in (v.geoms if v.geom_type == 'MultiPolygon' else [v]):
+        dr.polygon([((x - x0) / zx * K, (y - y0) / zy * K) for x, y in p.exterior.coords], fill=255)
+        for r in p.interiors: dr.polygon([((x - x0) / zx * K, (y - y0) / zy * K) for x, y in r.coords], fill=0)
+    m = np.asarray(img.resize((nx, ny), _Im.BOX)) > 140; tot = int(m.sum())
+    if tot < 4: return None
+    out = []; rest = m.copy()
+    for _ in range(maxn):
+        r = _gr_rechteck(rest)
+        if r is None: break
+        a, i0, j0, i1, j1 = r
+        if out and (a < max(6, 0.045 * tot) or min((i1 - i0) * zx, (j1 - j0) * zy) < 2.6): break
+        out.append((x0 + (i0 + i1) / 2 * zx - c.x, y0 + (j0 + j1) / 2 * zy - c.y, (i1 - i0) * zx, (j1 - j0) * zy)); rest[j0:j1, i0:i1] = False
+        if rest.sum() < 0.06 * tot: break
+    if not out or out[0][2] * out[0][3] < 0.3 * tot * zx * zy: return None
+    return (c.x, c.y), out      # Rechtecke (lx, lz, w, d) im gedrehten Rahmen um den Schwerpunkt
+def zone_von(p):
+    for k, n in (('hof', 'h'), ('gewerbe', 'g'), ('siedlung', 's')):
+        if ZONEN[k].contains(p): return n
+    return ''
+ZONEN = {k: prep(FL[k].buffer(12 if k == 'hof' else 0)) for k in ('hof', 'gewerbe', 'siedlung')}
+G = []; weg = 0; kleiner = 0; mehrteilig = 0
 for polys, b in R['geb']:
     if not drin(b['x'], b['z'], -2): continue
     ps = [sg.Polygon([(gx(x), gz(z)) for x, z in q]).buffer(0) for q in polys if len(q) >= 3 and abs(q[0][0] - b['x']) < 80 and abs(q[0][1] - b['z']) < 80]
@@ -116,18 +158,36 @@ for polys, b in R['geb']:
     u = unary_union(ps); mr = u.minimum_rotated_rectangle
     if mr.geom_type != 'Polygon' or u.area < 12: continue
     c = list(mr.exterior.coords); e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1]); e2 = (c[2][0] - c[1][0], c[2][1] - c[1][1]); w = math.hypot(*e1); d = math.hypot(*e2)
-    k = math.sqrt(u.area / (w * d)) if w * d > 0 else 1; k = max(k, 0.72); w *= k; d *= k      # L- und U-Formen: Flaeche erhalten statt Huellrechteck
-    rot = math.atan2(-e1[1], e1[0]); ctr = [mr.centroid.x, mr.centroid.y]; s = 1.0
-    rc = rechteck(ctr, w, d, rot)
+    rot = math.atan2(-e1[1], e1[0]); fuell = u.area / (w * d) if w * d > 0 else 1; teile = []
+    z = zerlege(u, rot) if fuell < 0.9 else None
+    if z:
+        (ux, uz), rs = z; cr, sr = math.cos(rot), math.sin(rot); l0 = rs[0]
+        ctr = [ux + l0[0] * cr + l0[1] * sr, uz - l0[0] * sr + l0[1] * cr]; w, d = l0[2], l0[3]
+        teile = [[r[0] - l0[0], r[1] - l0[1], r[2], r[3]] for r in rs[1:]]
+    else:
+        k = math.sqrt(fuell); k = max(k, 0.72); w *= k; d *= k; ctr = [mr.centroid.x, mr.centroid.y]
+    def form(ctr, s):
+        cr, sr = math.cos(rot), math.sin(rot); L_ = [rechteck(ctr, w * s, d * s, rot)]
+        for lx, lz, tw, td in teile: L_.append(rechteck((ctr[0] + (lx * cr + lz * sr) * s, ctr[1] + (-lx * sr + lz * cr) * s), tw * s, td * s, rot))
+        return unary_union(L_) if len(L_) > 1 else L_[0]
+    s = 1.0; rc = form(ctr, s)
     for _ in range(7):      # erst von der Strasse wegruecken
         if not KP.intersects(rc): break
         l = autolinien[int(baum.nearest(sg.Point(ctr)))]; q = l.interpolate(l.project(sg.Point(ctr))); dx, dz = ctr[0] - q.x, ctr[1] - q.y; dl = math.hypot(dx, dz) or 1
-        ctr = [ctr[0] + dx / dl * 1.2, ctr[1] + dz / dl * 1.2]; rc = rechteck(ctr, w, d, rot)
-    while KP.intersects(rc) and s > 0.5: s -= 0.07; rc = rechteck(ctr, w * s, d * s, rot)
+        ctr = [ctr[0] + dx / dl * 1.2, ctr[1] + dz / dl * 1.2]; rc = form(ctr, s)
+    while KP.intersects(rc) and s > 0.5: s -= 0.07; rc = form(ctr, s)
     if AP.intersects(rc): weg += 1; continue
     if s < 1: kleiner += 1
     if min(w, d) * s < 3.2: continue
-    G.append({'x': round(ctr[0], 1), 'z': round(ctr[1], 1), 'w': round(w * s, 1), 'd': round(d * s, 1), 'r': round(rot, 3), 'h': round(max(4.2, b['h'] * 1.25), 1), 'f': b.get('f', ''), 'a': b.get('a', '')})
+    flach = 1 if (b.get('df', 0) >= 0.6 or b.get('dh', 9) < 1.2) else 0
+    g = {'x': round(ctr[0], 1), 'z': round(ctr[1], 1), 'w': round(w * s, 1), 'd': round(d * s, 1), 'r': round(rot, 3), 'h': round(max(4.2, b['h'] * 1.25), 1), 'f': b.get('f', ''), 'a': b.get('a', '')}
+    if teile: g['p'] = [[round(v * s, 1) for v in t_] for t_ in teile]; mehrteilig += 1
+    if flach: g['df'] = 1
+    elif abs(math.cos(b.get('dr', 0) + rot)) < 0.7071: g['g'] = 1      # First laeuft quer zur w-Achse
+    zo = zone_von(sg.Point(ctr))
+    if zo: g['u'] = zo
+    g['_rc'] = rc; G.append(g)
+print('mehrteilige Gebaeude', mehrteilig, 'Teile', sum(len(g.get('p', [])) for g in G), 'flach', sum(g.get('df', 0) for g in G))
 print('Gebaeude', len(G), 'verkleinert', kleiner, 'weggelassen (auf der Fahrbahn)', weg)
 GU = unary_union([rechteck((g['x'], g['z']), g['w'] + 1, g['d'] + 1, g['r']) for g in G]); GP = prep(GU)
 
@@ -170,7 +230,7 @@ for pts in R['rails']:
         if l.geom_type == 'LineString' and l.length > 8: B.append([[round(x, 1), round(z, 1)] for x, z in l.simplify(0.6).coords])
 
 # ---- Tueren: die Hausseite, die der naechsten Strasse/Gasse zugewandt und frei ist -------------------------------------
-GR = [rechteck((g['x'], g['z']), g['w'], g['d'], g['r']) for g in G]; gbaum = STRtree(GR); lbaum = STRtree(L)
+GR = [g.pop('_rc') for g in G]; gbaum = STRtree(GR); lbaum = STRtree(L)
 def tuerpunkt(g, t, aus):
     c, s_ = math.cos(g['r']), math.sin(g['r']); lx, lz = [(0, g['d'] / 2 + aus), (g['w'] / 2 + aus, 0), (0, -g['d'] / 2 - aus), (-g['w'] / 2 - aus, 0)][t]
     return g['x'] + lx * c + lz * s_, g['z'] - lx * s_ + lz * c
@@ -179,7 +239,7 @@ for i, g in enumerate(G):
     for t in range(4):
         breit = g['w'] if t % 2 == 0 else g['d']
         if breit < 3.0: continue
-        p = sg.Point(tuerpunkt(g, t, 1.5)); zu = any(j != i and GR[j].distance(p) < 0.7 for j in gbaum.query(p.buffer(1.0)))
+        p = sg.Point(tuerpunkt(g, t, 1.5)); zu = any(j != i and GR[j].distance(p) < 0.7 for j in gbaum.query(p.buffer(1.0))) or GR[i].distance(p) < 0.6
         j = int(lbaum.nearest(p)); d = L[j].distance(p) + (0 if E[j][2] in AUTO or E[j][2] == 'pedestrian' else 5) + (60 if zu else 0) + (500 if not BOX.contains(p) else 0)
         if best is None or d < best[0]: best = (d, t)
     g['t'] = best[1] if best else 0
@@ -251,10 +311,11 @@ for e_ in json.load(open(DD + '/osm.json'))['elements']:
         x_, z_ = _utm(e_['lon'], e_['lat'])
         if drin(x_, z_, -60): VIERTEL.append([t_['name'], round(gx(x_), 1), round(gz(z_), 1)])
 print('Sportplaetze', len(PLATZ), 'Haltestellen', len(HALT), 'Ortsteile', [v[0] for v in VIERTEL])
+_frei = lambda g: g.difference(FL['water']).difference(FL['forest']).difference(ASPH).simplify(0.6)
 namen = sorted(set(e[4] for e in E if e[4])); arten = sorted(set(e[2] for e in E))
 json.dump({'sx': SX, 'sz': SZ, 'sc': SC, 'x0': X0, 'z0': Z0, 'knoten': N, 'namen': namen, 'arten': arten,
            'kanten': [[e[0], e[1], arten.index(e[2]), e[3], namen.index(e[4]) if e[4] else -1, e[5], 1 if e[6] == 'B' else 2 if e[6] == 'T' else 0, e[7]] for e in E],
            'asph': dreiecke(ASPH), 'geh': dreiecke(GEH), 'zone': dreiecke(ZONE.union(FL['plaza'].difference(ASPH))), 'weg': dreiecke(WEG),
-           'wald': dreiecke(FL['forest'].difference(ASPH)), 'gruen': dreiecke(FL['green'].difference(ASPH)), 'wasser': dreiecke(FL['water']), 'bach': dreiecke(FL['bach'].difference(FL['water']).difference(ASPH).difference(GEH)),
+           'wald': dreiecke(FL['forest'].difference(ASPH)), 'gruen': dreiecke(FL['green'].difference(ASPH)), 'wasser': dreiecke(FL['water']), 'acker1': dreiecke(_frei(unary_union(ACKER[0]) if ACKER[0] else sg.Polygon())), 'acker2': dreiecke(_frei((unary_union(ACKER[1]) if ACKER[1] else sg.Polygon()).difference(unary_union(ACKER[0]) if ACKER[0] else sg.Polygon()))), 'gewerbe': dreiecke(_frei(FL['gewerbe'])), 'bruch': dreiecke(_frei(FL['bruch'])), 'garten': dreiecke(_frei(FL['garten'])), 'hof': dreiecke(_frei(FL['hof'])), 'bach': dreiecke(FL['bach'].difference(FL['water']).difference(ASPH).difference(GEH)),
            'viertel': VIERTEL, 'geb': G, 'platz': PLATZ, 'halt': HALT, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
 import os; print('fertig', OUT, round(os.path.getsize(OUT) / 1e6, 2), 'MB', 'Baeume', len(T), 'Orte', len(P), 'Groesse', SX, SZ)

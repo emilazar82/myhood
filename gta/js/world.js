@@ -4,7 +4,7 @@ import { typVon } from './innen.js';
 import { ortBauen, ortFertig } from './ort.js';
 
 export const N = 0;
-export const W = { xs: [], zs: [], blocks: [], bg: [], buildings: [], trees: [], glows: [], lights: [], signs: [], labels: [], poi: {}, sx: 0, sz: 0, map: null, mapS: 0.5, mapO: 40, data: null, noMissions: true };
+export const W = { xs: [], zs: [], blocks: [], bg: [], buildings: [], teile: [], trees: [], glows: [], lights: [], signs: [], labels: [], poi: {}, sx: 0, sz: 0, map: null, mapS: 0.5, mapO: 40, data: null, noMissions: true };
 export const AVX = [], AVZ = [], STREET_X = {}, STREET_Z = {}, LANES_AV = [3.3], LANES_ST = [1.9];
 const R = rng(14051405), WH = [1, 1, 1], decals = [];
 /** wie GeoB, aber in Kacheln aufgeteilt: bei der ganzen Stadt zeichnet die Grafikkarte nur, was im Bild ist */
@@ -190,8 +190,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vect
 /** Haus samt Dachaufbauten aus- und wieder einblenden (beim Betreten hebt das Dach ab) */
 export function gebZeigen(o, an) {
   if (!!o.aus === !an) return; o.aus = !an;
-  if (an) _m.compose(_p.set(o.x, 0.06, o.z), _q.setFromAxisAngle(_y, o.r || 0), _s.set(o.w, o.h, o.d)); else _m.makeScale(0, 0, 0).setPosition(o.x, -50, o.z);
-  o.mesh.setMatrixAt(o.mi, _m); o.mesh.instanceMatrix.needsUpdate = true;
+  for (const q of [o, ...(o.teile || [])]) { if (an) _m.compose(_p.set(q.x, 0.06, q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
   for (const [gb, v0, v1] of o.rr) { const pa = gb.mesh.geometry.attributes.position; for (let v = v0; v < v1; v++) pa.array[v * 3 + 1] += an ? 900 : -900; pa.needsUpdate = true; }
 }
 const VORDACH = { wohnung: 0x6b5b4f, laden: 0xb23a2e, friseur: 0x8e44ad, lokal: 0x2e7d4f, hotel: 0x8a1f2a, amt: 0x2f4f8f, polizei: 0x1f3f7a, klinik: 0xe9edf0, kirche: 0x8a7d68, moschee: 0x1f8a8a, schule: 0xd99a12, museum: 0x7a5a2e, theater: 0x7a1f2a, halle: 0x6e747b, garage: 0x6e747b, schuppen: 0x6e5a44, sport: 0xd9772b };
@@ -203,6 +202,8 @@ export function buildWorld(scene) {
   /* ---- Boden: Wiese als Grund, darauf Wald, Wasser, Plätze, Gehwege, Fahrbahn ---- */
   g.grass.flat(-600, -600, W.sx + 600, W.sz + 600, -0.04, [0.6, 0.62, 0.46], 8);
   tris(g.grass, D.wald, -0.02, [0.36, 0.5, 0.36], 8); tris(g.grass, D.gruen, -0.01, [0.8, 0.9, 0.62], 8);
+  // Stadt und Land: Äcker als Flickenteppich in zwei Tönen, Gewerbeflächen grau, Steinbruch felsig, Kleingärten hell, Bauernhöfe erdig
+  if (D.acker1) { tris(g.dirt, D.acker1, -0.016, [1.1, 0.98, 0.6], 26); tris(g.dirt, D.acker2, -0.015, [0.84, 0.74, 0.5], 26); tris(g.side, D.gewerbe, -0.014, [0.6, 0.6, 0.6], 5); tris(g.dirt, D.bruch, -0.013, [0.82, 0.8, 0.8], 30); tris(g.grass, D.garten, -0.012, [1.25, 1.3, 0.85], 5); tris(g.dirt, D.hof, -0.011, [0.78, 0.7, 0.58], 30); }
   tris(g.water, D.wasser, 0.0, C(0x2f7f96)); if (D.bach) tris(g.water, D.bach, 0.03, C(0x3d93aa));      // Bäche: sichtbar, aber kein Hindernis tris(g.dirt, D.weg, 0.02, [1.05, 1.02, 0.95], 40);
   tris(g.plaza, D.zone, 0.04, WH, 4); tris(g.side, D.geh, 0.06, WH, 3); tris(g.asph, D.asph, 0.09, WH, 12);
   // Kartenrand
@@ -234,11 +235,20 @@ export function buildWorld(scene) {
     else if (wohn) { style = R() < 0.88 ? 3 : 1; col = pick(PAL.haus, R()); lit = 0.45; }
     else if (f[0] === '3') { style = a > 500 && R() < 0.5 ? 1 : 3; col = pick(PAL.amt, R()); lit = 0.3; }
     else { style = a > 420 ? (R() < 0.6 ? 0 : 1) : 3; col = pick(a > 420 ? PAL.gewerbe : PAL.haus, R()); lit = 0.5; }
-    if (!kirche && !klein && ((b.pk && SHOP.test(b.pk)) || (f === '2000' && a < 600 && R() < 0.4))) { shop = 1; lit = 0.7; }
+    // Dachform aus den amtlichen Daten: flach oder geneigt; Scheunen auf Höfen, Hallen im Gewerbegebiet
+    const hof = b.u === 'h' && !wohn && !kirche, gew = b.u === 'g' && !wohn && !kirche;
+    if (hof) { col = pick([0x6b4a32, 0x7a5a3c, 0x5a4030, 0x8a6a4a, 0x94785a], R()); lit = 0.03; } else if (gew && !klein) { col = pick(PAL.gewerbe, R()); lit = 0.3; }
+    if (!kirche && !/schloss|burg/i.test(b.n || '')) { if (b.df) { if (style === 3) style = a > 420 || gew ? 0 : 1; } else style = 3; }
+    if (!kirche && !klein && !hof && ((b.pk && SHOP.test(b.pk)) || (f === '2000' && a < 600 && R() < 0.4))) { shop = 1; lit = 0.7; }
     const t = b.t || 0, RR = b.r + t * Math.PI / 2;
-    const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [] };
+    const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [], teile: [] };
+    // Firstrichtung: bei länglichen Häusern entlang der langen Seite, sonst wie in den Daten (g = quer zur w-Achse)
+    if (style === 3 && Math.max(b.w, b.d) / Math.min(b.w, b.d) < 1.6 && (b.g ? b.w >= b.d : b.d > b.w)) { o.vw = b.d; o.vd = b.w; o.vr = b.r + Math.PI / 2; }
     if (/Felsenkirche/i.test(o.n)) o.col = 0xf3efe4; if (/b(ö|oe)rse/i.test(o.n)) { o.h = 78; o.style = 0; o.col = 0x8fa6b8; o.lit = 0.85; } if (/theater/i.test(o.n)) { o.style = 1; }
     W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r);
+    // Anbauten und Flügel: der echte Grundriss besteht aus mehreren Rechtecken
+    if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td] of b.p) { const q = { x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
+      const hw = tw / 2 + 2.2, hd = td / 2 + 2.2, P = (ax, az) => [q.x + ax * c + az * s, q.z - ax * s + az * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); g.side.q(p0[0], 0.034, p0[1], p1[0], 0.034, p1[1], p2[0], 0.034, p2[1], p3[0], 0.034, p3[1], [0.9, 0.9, 0.88], 3); } }
     { const c = Math.cos(b.r), s = Math.sin(b.r), hw = b.w / 2 + 3.0, hd = b.d / 2 + 3.0, P = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); g.side.q(p0[0], 0.035, p0[1], p1[0], 0.035, p1[1], p2[0], 0.035, p2[1], p3[0], 0.035, p3[1], [0.9, 0.9, 0.88], 3); }
     const rgb = g.roof.at(o.x, o.z), rv = rgb.v; if (kirche && a > 150) steeple(o, rgb); else if (style === 3) { if (!klein && R() < 0.7) chimney(o, rgb); } else if (!klein) flatRoof(o, rgb);
     if (/theater/i.test(o.n)) obox(rgb, o, -o.Wc * 0.22, -o.Dc * 0.42, o.Wc * 0.22, -o.Dc * 0.05, o.h, o.h + 6, C(0x9aa3ad), C(0x6e747b));
@@ -351,9 +361,9 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   };
   const mt = new THREE.Matrix4(), col = new THREE.Color(), bq = new THREE.Quaternion(), bp = new THREE.Vector3(), bs = new THREE.Vector3(), bY = new THREE.Vector3(0, 1, 0);
   const kacheln = list => { const by = new Map(); for (const t of list) { const k = ck(t.x, t.z); let L = by.get(k); if (!L) by.set(k, L = []); L.push(t); } return [...by.values()]; };
-  for (const L of kacheln(W.buildings)) {
+  for (const L of kacheln(W.buildings.concat(W.teile))) {
     const n = L.length, bgeo = bgeo0.clone(), aS = new Float32Array(n * 3), aI = new Float32Array(n * 4), bm = new THREE.InstancedMesh(bgeo, bmat, n);
-    L.forEach((b, i) => { mt.compose(bp.set(b.x, 0.06, b.z), bq.setFromAxisAngle(bY, b.r || 0), bs.set(b.w, b.h, b.d)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([b.w, b.h, b.d], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
+    L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; mt.compose(bp.set(b.x, 0.06, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw, b.h, vd)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([vw, b.h, vd], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
     bgeo.setAttribute('aSize', new THREE.InstancedBufferAttribute(aS, 3)); bgeo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(aI, 4));
     bm.castShadow = bm.receiveShadow = true; bm.computeBoundingSphere(); bm.boundingSphere.radius += 40; scene.add(bm);
   }
@@ -400,8 +410,9 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   const S = W.mapS, O = W.mapO, mc = document.createElement('canvas'); mc.width = Math.ceil((W.sx + O * 2) * S); mc.height = Math.ceil((W.sz + O * 2) * S); const c = mc.getContext('2d');
   c.fillStyle = '#1a1d24'; c.fillRect(0, 0, mc.width, mc.height); c.fillStyle = '#2b3a2c'; c.fillRect(O * S, O * S, W.sx * S, W.sz * S);
   const poly = (a, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < a.length; i += 6) { c.moveTo((a[i] + O) * S, (a[i + 1] + O) * S); c.lineTo((a[i + 2] + O) * S, (a[i + 3] + O) * S); c.lineTo((a[i + 4] + O) * S, (a[i + 5] + O) * S); c.closePath(); } c.fill(); };
+  if (D.acker1) { poly(D.acker1, '#6b6a3a'); poly(D.acker2, '#57552f'); poly(D.gewerbe, '#3c3f45'); poly(D.bruch, '#5a5856'); poly(D.garten, '#4f7a42'); poly(D.hof, '#5e5340'); }
   poly(D.wald, '#24512d'); poly(D.gruen, '#3b6b3c'); poly(D.wasser, '#2a6d8f'); if (D.bach) poly(D.bach, '#3a86a8'); poly(D.zone, '#8a7f6a');
   c.lineCap = 'round'; for (const pass of [0, 1]) for (const e of ED) { const A = NO[e.a], B = NO[e.b]; if (pass === 0 ? e.auto : !e.auto) continue; c.strokeStyle = e.auto ? (e.w >= 14 ? '#a9b0bd' : '#737a88') : '#5b5f55'; c.lineWidth = Math.max(1, (e.auto ? e.w : 2.2) * S); c.beginPath(); c.moveTo((A.x + O) * S, (A.z + O) * S); c.lineTo((B.x + O) * S, (B.z + O) * S); c.stroke(); }
-  for (const b of W.buildings) { c.save(); c.translate((b.x + O) * S, (b.z + O) * S); c.rotate(-b.r); c.fillStyle = b.style === 3 ? '#8a6a55' : b.style === 1 ? '#7d8087' : '#5c606b'; c.fillRect(-b.w / 2 * S, -b.d / 2 * S, b.w * S, b.d * S); c.restore(); }
+  for (const b of W.buildings.concat(W.teile)) { c.save(); c.translate((b.x + O) * S, (b.z + O) * S); c.rotate(-b.r); c.fillStyle = b.style === 3 ? '#8a6a55' : b.style === 1 ? '#7d8087' : '#5c606b'; c.fillRect(-b.w / 2 * S, -b.d / 2 * S, b.w * S, b.d * S); c.restore(); }
   W.map = mc; ortFertig(scene);
 }

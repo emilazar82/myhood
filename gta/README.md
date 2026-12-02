@@ -7,6 +7,8 @@ Die Stadt wird mit `tools/gta_roh.py` und `tools/gta_stadt.py` aus den Geodaten 
 Stand 2: Orientierung (Straßennamen auf der Fahrbahn, Ortstafeln, Hausnummern, Namen der Geschäfte und Wahrzeichen, Hangschattierung und Fels aus dem Geländemodell)
 und Innenräume (`js/innen.js`): jedes Haus hat eine Tür zur Straße; wer hineinläuft, sieht den Grundriss in echter Größe, eingerichtet nach Zweck.
 
+Stand 6: echte Grundrisse (jedes Gebäude als Hauptrechteck plus Anbauten `p`), Dachform `df` und Firstrichtung `g` aus LoD2, Lagezone `u` (Hof, Gewerbe, Siedlung), Bodenarten `acker1/acker2/gewerbe/bruch/garten/hof` aus OpenStreetMap.
+
 Stand 5: 14 × 8 km von Tiefenstein bis Weierbach, Mittel- und Kirchenbollenbach (`python3 tools/gta_roh.py`, dann `python3 tools/gta_stadt.py stadt.json -6500 7500 -5050 2950`, danach zweimal `python3 tools/gta_entzerren.py stadt.json`; relief.jpg auf 4096 px Breite verkleinern). Welt in Kacheln gezeichnet, 21 Aufträge in `js/auftrag.js`.
 
 Stand 3: ganze Kernstadt (6 × 4 km, `python3 tools/gta_stadt.py stadt.json -4500 1500 -2050 1950`).
