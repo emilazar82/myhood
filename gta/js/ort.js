@@ -7,7 +7,6 @@ const AS = 2048, ATL = [], CACHE = new Map();
 const STIL = {
   strasse: { f: '800 34px Rubik, sans-serif', h: 46, fg: '#f1eee2', pad: 4 },
   zone: { f: '800 34px Rubik, sans-serif', h: 46, fg: '#4a4234', pad: 4 },
-  schild: { f: '700 30px Rubik, sans-serif', h: 48, fg: '#ffffff', bg: '#1b4c9c', rim: '#ffffff', pad: 18 },
   name: { f: '700 30px Rubik, sans-serif', h: 48, fg: '#ffe2a0', bg: '#151a25', rim: '#c9962b', pad: 18 },
   gross: { f: '36px Bungee, Rubik, sans-serif', h: 60, fg: '#ffffff', out: '#0e1118', pad: 10 },
   nr: { f: '800 30px Rubik, sans-serif', h: 44, fg: '#16306b', bg: '#f6f3e8', rim: '#16306b', pad: 12 },
@@ -60,22 +59,6 @@ export function ortBauen(X) {
     let dx = e.dx, dz = e.dz; if (dx < -0.25 || (Math.abs(dx) <= 0.25 && dz > 0)) { dx = -dx; dz = -dz; }
     const o = e.auto && !e.ow && e.w >= 11 ? e.w / 4 : 0; flach(en, mx - dz * o, 0.13, mz + dx * o, dx, dz, h); L.push([mx, mz]); gesetzt.set(e.name, L); nNamen++;
   }
-  /* ---- Straßenschilder an Ecken, an denen zwei benannte Straßen zusammentreffen ---- */
-  const pfosten = []; let nSchild = 0;
-  for (const n of NO) {
-    if (n.all.length < 3) continue;
-    const arme = n.all.map(m => { const e = n.em.get(m), s = e.a === n.i ? 1 : -1; return { e, dx: e.dx * s, dz: e.dz * s, w: Math.atan2(e.dz * s, e.dx * s) }; }).sort((a, b) => a.w - b.w);
-    if (new Set(arme.filter(a => strasse(a.e)).map(a => a.e.name)).size < 2 || pfosten.some(p => Math.hypot(p[0] - n.x, p[1] - n.z) < 42)) continue;
-    for (let i = 0; i < arme.length; i++) {
-      const a1 = arme[i], a2 = arme[(i + 1) % arme.length]; if (!strasse(a1.e) || !strasse(a2.e) || a1.e.name === a2.e.name) continue;
-      const lue = (a2.w - a1.w + Math.PI * 2) % (Math.PI * 2); if (lue < 0.6 || lue > 2.7) continue;
-      const bis = a1.w + lue / 2, ab = clamp((Math.max(a1.e.w, a2.e.w) / 2 + 1.5) / Math.sin(lue / 2), 0, 15), x = n.x + Math.cos(bis) * ab, z = n.z + Math.sin(bis) * ab;
-      if (blockedPoint(x, z) || x < 4 || z < 4 || x > W.sx - 4 || z > W.sz - 4) continue;
-      g.misc.box(x - 0.13, 0, z - 0.13, x + 0.13, 3.9, z + 0.13, grau); pfosten.push([n.x, n.z]); nSchild++;
-      [a1, a2].forEach((a, k) => { const en = eintrag(a.e.name, 'schild'), h = 1.75, len = Math.min(en.asp * h, 13); flach(en, x + a.dx * (len / 2 + 0.25), 3.6 + k * 0.32, z + a.dz * (len / 2 + 0.25), a.dx, a.dz, h, 13); });
-      break;
-    }
-  }
   /* ---- Häuser: Hausnummer auf dem Vordach, Name des Ortes auf dem Dach ---- */
   const gross = new Set(D.orte.filter(p => p.big).map(p => p.n)), hatGross = new Set(); let nNr = 0;
   for (const o of W.buildings) {
@@ -118,7 +101,7 @@ export function ortBauen(X) {
     nahe.push([x, z]); flach(eintrag('Nahe', 'wasser'), x, 0.05, z, dx, dz, 3.0);
   }
   W.marken = D.orte.filter(p => p.big).map(p => ({ n: p.n, x: p.x, z: p.z }));
-  console.log('Orientierung: Fahrbahnnamen', nNamen, 'von', new Set(ED.filter(strasse).map(e => e.name)).size, 'Straßen · Schilder', nSchild, '· Hausnummern', nNr, '· Ortstafeln', nOrt, '· Nahe', nahe.length);
+  console.log('Orientierung: Fahrbahnnamen', nNamen, 'von', new Set(ED.filter(strasse).map(e => e.name)).size, 'Straßen · Hausnummern', nNr, '· Ortstafeln', nOrt, '· Nahe', nahe.length);
 }
 
 export function ortFertig(scene) {
