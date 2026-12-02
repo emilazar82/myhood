@@ -193,11 +193,11 @@ function tex(size, draw, rep) { const cv = document.createElement('canvas'); cv.
 const speck = (c, s, n, cols, a = 1, sz = 1.6) => { for (let i = 0; i < n; i++) { c.fillStyle = cols[i % cols.length]; c.globalAlpha = a * Math.random(); c.fillRect(Math.random() * s, Math.random() * s, Math.random() * sz + 0.6, Math.random() * sz + 0.6); } c.globalAlpha = 1; };
 
 export function buildWorld(scene) {
-  const D = W.data; W.sx = D.sx; W.sz = D.sz; W.mapS = D.sx > 4000 ? 0.25 : 0.5; graph(); CARE = ED.filter(e => e.auto);
+  const D = W.data; W.sx = D.sx; W.sz = D.sz; W.mapS = D.sx > 12000 ? 0.2 : D.sx > 4000 ? 0.25 : 0.5; graph(); CARE = ED.filter(e => e.auto);
   /* ---- Boden: Wiese als Grund, darauf Wald, Wasser, Plätze, Gehwege, Fahrbahn ---- */
   g.grass.flat(-600, -600, W.sx + 600, W.sz + 600, -0.04, [0.6, 0.62, 0.46], 8);
   tris(g.grass, D.wald, -0.02, [0.36, 0.5, 0.36], 8); tris(g.grass, D.gruen, -0.01, [0.8, 0.9, 0.62], 8);
-  tris(g.water, D.wasser, 0.0, C(0x2f7f96)); tris(g.dirt, D.weg, 0.02, [1.05, 1.02, 0.95], 40);
+  tris(g.water, D.wasser, 0.0, C(0x2f7f96)); if (D.bach) tris(g.water, D.bach, 0.03, C(0x3d93aa));      // Bäche: sichtbar, aber kein Hindernis tris(g.dirt, D.weg, 0.02, [1.05, 1.02, 0.95], 40);
   tris(g.plaza, D.zone, 0.04, WH, 4); tris(g.side, D.geh, 0.06, WH, 3); tris(g.asph, D.asph, 0.09, WH, 12);
   // Kartenrand
   const rail = C(0x9da3a8); for (const [a, b, c, d] of [[-0.3, -0.3, W.sx + 0.3, 0], [-0.3, W.sz, W.sx + 0.3, W.sz + 0.3], [-0.3, 0, 0, W.sz], [W.sx, 0, W.sx + 0.3, W.sz]]) { g.misc.box(a, 0, b, c, 0.9, d, rail); addAABB(a - 2, b - 2, c + 2, d + 2); }
@@ -286,7 +286,7 @@ export function buildWorld(scene) {
   const tG = tex(128, (c, s) => { c.fillStyle = '#56793a'; c.fillRect(0, 0, s, s); speck(c, s, 2600, ['#4a6c32', '#67893f', '#5d8238', '#476a30'], 0.9, 3); speck(c, s, 120, ['#c59a2e', '#b8742a'], 0.9, 2); });
   const tP = tex(128, (c, s) => { c.fillStyle = '#cdc2ab'; c.fillRect(0, 0, s, s); for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) { c.fillStyle = (x + y) % 2 ? 'rgba(160,145,120,.25)' : 'rgba(235,225,205,.25)'; c.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speck(c, s, 500, ['#b5a88e', '#ddd3bd'], 0.5); });
   const tD = tex(256, (c, s) => { c.fillStyle = '#b29a74'; c.fillRect(0, 0, s, s); speck(c, s, 5000, ['#a48b66', '#c2aa83', '#98805c', '#7f8a55'], 0.6, 4); });
-  const mk = (gc, map, o = {}, schatten = false) => { const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.94, metalness: 0, ...o }); for (const gb of gc.m.values()) { if (!gb.v) continue; const m = new THREE.Mesh(gb.build(), mat); m.receiveShadow = true; m.castShadow = schatten; m.matrixAutoUpdate = false; gb.mesh = m; scene.add(m); } };
+  const mk = (gc, map, o = {}, schatten = false) => { const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.94, metalness: 0, ...o }); for (const gb of gc.m.values()) { if (!gb.v) continue; const m = new THREE.Mesh(gb.build(), mat); m.receiveShadow = true; m.castShadow = schatten; m.matrixAutoUpdate = false; gb.mesh = m; scene.add(m); gb.p = gb.n = gb.u = gb.c = gb.ix = null; } };      // Zwischenspeicher freigeben – bei der großen Karte sonst mehrere hundert MB
   mk(g.asph, tA, { roughness: 0.88 }); mk(g.dirt, tD); mk(g.side, tS); mk(g.grass, tG); mk(g.plaza, tP);
   mk(g.mark, null, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.7 });
   mk(g.water, null, { roughness: 0.1, metalness: 0.3, emissive: 0x0a3540, emissiveIntensity: 0.5 });
@@ -394,7 +394,7 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   const S = W.mapS, O = W.mapO, mc = document.createElement('canvas'); mc.width = Math.ceil((W.sx + O * 2) * S); mc.height = Math.ceil((W.sz + O * 2) * S); const c = mc.getContext('2d');
   c.fillStyle = '#1a1d24'; c.fillRect(0, 0, mc.width, mc.height); c.fillStyle = '#2b3a2c'; c.fillRect(O * S, O * S, W.sx * S, W.sz * S);
   const poly = (a, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < a.length; i += 6) { c.moveTo((a[i] + O) * S, (a[i + 1] + O) * S); c.lineTo((a[i + 2] + O) * S, (a[i + 3] + O) * S); c.lineTo((a[i + 4] + O) * S, (a[i + 5] + O) * S); c.closePath(); } c.fill(); };
-  poly(D.wald, '#24512d'); poly(D.gruen, '#3b6b3c'); poly(D.wasser, '#2a6d8f'); poly(D.zone, '#8a7f6a');
+  poly(D.wald, '#24512d'); poly(D.gruen, '#3b6b3c'); poly(D.wasser, '#2a6d8f'); if (D.bach) poly(D.bach, '#3a86a8'); poly(D.zone, '#8a7f6a');
   c.lineCap = 'round'; for (const pass of [0, 1]) for (const e of ED) { const A = NO[e.a], B = NO[e.b]; if (pass === 0 ? e.auto : !e.auto) continue; c.strokeStyle = e.auto ? (e.w >= 14 ? '#a9b0bd' : '#737a88') : '#5b5f55'; c.lineWidth = Math.max(1, (e.auto ? e.w : 2.2) * S); c.beginPath(); c.moveTo((A.x + O) * S, (A.z + O) * S); c.lineTo((B.x + O) * S, (B.z + O) * S); c.stroke(); }
   for (const b of W.buildings) { c.save(); c.translate((b.x + O) * S, (b.z + O) * S); c.rotate(-b.r); c.fillStyle = b.style === 3 ? '#8a6a55' : b.style === 1 ? '#7d8087' : '#5c606b'; c.fillRect(-b.w / 2 * S, -b.d / 2 * S, b.w * S, b.d * S); c.restore(); }
   W.map = mc; ortFertig(scene);

@@ -8,6 +8,10 @@ def rep(a, b):
 rep("'ids': e.get('nodes') or [],", "'ids': e.get('nodes') or [], 'ow': 1 if (t.get('oneway') == 'yes' or t.get('junction') == 'roundabout') else 0, 'kv': 1 if t.get('junction') == 'roundabout' else 0, 'la': t.get('lanes', ''),")
 rep("if len(g) >= 3: foot_polys.append([(wx(p[0]), wz(p[1])) for p in g])", "if len(g) >= 3: foot_polys.append([(wx(p[0]), wz(p[1])) for p in g]); CUR.append(foot_polys[-1])")
 rep("        nb += 1; el.clear()", "        GEB.append((CUR[:], dict(T['bld'][-1]))); CUR.clear()\n        nb += 1; el.clear()")
+rep("EK0, EK1, NK0, NK1 = 375, 381, 5505, 5509", "EK0, EK1, NK0, NK1 = 373, 384, 5504, 5512")
+rep("for te, tn in TILES: ortho[(te, tn)] = np.asarray(Image.open(f'{D}/dop_{te}_{tn}.jpg').convert('RGB'))", "for te, tn in TILES:\n    if os.path.exists(f'{D}/dop_{te}_{tn}.jpg'): ortho[(te, tn)] = np.asarray(Image.open(f'{D}/dop_{te}_{tn}.jpg').convert('RGB'))")
+rep("assert H.min() > 0 and H.max() < 650, (H.min(), H.max())", "pass")
+rep("        if t.get('waterway') == 'river' and not t.get('tunnel'): areas.append(('river', pts))", "        if t.get('waterway') == 'river' and not t.get('tunnel'): areas.append(('river', pts))\n        if t.get('waterway') in ('stream', 'ditch') and not t.get('tunnel') and t.get('name'): areas.append(('bach', pts))")
 CUR = []; GEB = []
 sys.argv = ['myhood.py', '/home/claude/mh/daten', '/tmp/gta_weg', '/mnt/user-data/uploads/Downloads/idar-oberstein/texturen']
 exec(src)

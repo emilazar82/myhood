@@ -38,7 +38,7 @@ function suche(q) {
 
 function liste() {
   const q = $('navin').value, L = $('navlist'); L.textContent = ''; const r = suche(q);
-  if (!r.length) { const d = document.createElement('div'); d.className = 'navleer'; d.textContent = q.trim() ? 'Keine bekannte Straße oder Adresse gefunden. Die Karte reicht bisher von Idar und Oberstein bis Enzweiler und Hammerstein.' : 'Tipp eine Straße ein, zum Beispiel „Haupt…“ – Vorschläge erscheinen beim Schreiben.'; L.appendChild(d); return; }
+  if (!r.length) { const d = document.createElement('div'); d.className = 'navleer'; d.textContent = q.trim() ? 'Keine bekannte Straße oder Adresse gefunden. Die Karte reicht von Tiefenstein, Algenrodt, Göttschied und Regulshausen über Idar und Oberstein bis Hammerstein, Enzweiler und Nahbollenbach.' : 'Tipp eine Straße ein, zum Beispiel „Haupt…“ – Vorschläge erscheinen beim Schreiben.'; L.appendChild(d); return; }
   for (const e of r) { const b = document.createElement('button'); b.type = 'button'; b.className = 'naveintrag'; const s = document.createElement('b'); s.textContent = e.t; const u = document.createElement('span'); u.textContent = e.nr && e.nr.length && e.rang === 1 ? `Straße · ${e.nr.length} Hausnummern` : e.u; b.append(s, u);
     b.addEventListener('click', () => { if (e.rang === 1 && e.nr.length && norm($('navin').value) !== e.k) { $('navin').value = e.t + ' '; liste(); $('navin').focus(); } else Navi.los(e); }); L.appendChild(b); }
 }
