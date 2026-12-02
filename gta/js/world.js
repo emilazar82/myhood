@@ -103,16 +103,22 @@ let ZK = { x: NaN, z: NaN, f: -1, i: -1 };
 export function fuehrung(x, z, tx, tz, voraus, nass, fuss) {
   fuss = fuss ? 1 : 0; if (ZK.x !== tx || ZK.z !== tz || ZK.f !== fuss) ZK = { x: tx, z: tz, f: fuss, i: zielKnoten(tx, tz, fuss) };
   const zi = ZK.i, B = FB[fuss]; if (zi < 0) return null; if (zi !== B.z) fuehrBaum(zi, fuss); const FD = B.D, FN = B.N;
-  let st = null, sb = 1e18; for (const n of (fuss ? NO : CARN)) { const dx = n.x - x, dz = n.z - z; if (dx > 130 || dx < -130 || dz > 130 || dz < -130 || FD[n.i] > 1e17) continue; const d = Math.hypot(dx, dz); if (d > 130) continue; const w = d * 1.6 + FD[n.i]; if (w >= sb) continue; let ok = true; if (nass) for (let t = 6; t < d; t += 6) if (nass(x + dx * t / d, z + dz * t / d)) { ok = false; break; } if (!ok) continue; sb = w; st = n; }
-  if (!st) return null; let c = st.i;
-  // schon am ersten Knoten vorbei? Dann nicht zurückschicken
-  if (FN[c] >= 0) { const n = NO[FN[c]], ex = n.x - st.x, ez = n.z - st.z, el = Math.hypot(ex, ez) || 1, t = ((x - st.x) * ex + (z - st.z) * ez) / el; if (t > 0 && t < el && Math.abs((x - st.x) * ez - (z - st.z) * ex) / el < 9) c = n.i; }
-  const pfad = [[x, z], [NO[c].x, NO[c].z]]; let weg = Math.hypot(NO[c].x - x, NO[c].z - z); const ges = weg + FD[c];
+  // Einstieg: nächstgelegene Stelle AUF einer Straße (Lot auf die Kante), von dort der Fahrbahn entlang – nie quer durchs Gelände
+  let bk = 1e18, bc = -1, bx = 0, bz = 0, bd = 0;
+  for (const e of ED) { if (!fuss && !e.auto) continue; const A = NO[e.a], ax = x - A.x, az = z - A.z; if (ax > 90 + e.len || ax < -90 - e.len || az > 90 + e.len || az < -90 - e.len) continue; const t = Math.max(0, Math.min(e.len, ax * e.dx + az * e.dz)), qx = A.x + e.dx * t, qz = A.z + e.dz * t, d = Math.hypot(x - qx, z - qz); if (d > 90) continue;
+    const kb = (fuss || e.ow >= 0) && FD[e.b] < 1e17 ? d * 3 + (e.len - t) + FD[e.b] : 1e18, ka = (fuss || e.ow <= 0) && FD[e.a] < 1e17 ? d * 3 + t + FD[e.a] : 1e18, k = Math.min(ka, kb); if (k >= bk) continue;
+    if (nass && d > 6) { let ok = true; for (let u = 6; u < d; u += 6) if (nass(x + (qx - x) * u / d, z + (qz - z) * u / d)) { ok = false; break; } if (!ok) continue; }
+    bk = k; bc = kb <= ka ? e.b : e.a; bx = qx; bz = qz; bd = d; }
+  let c, pfad, weg, ab;
+  if (bc >= 0) { c = bc; ab = bd; pfad = [[bx, bz], [NO[c].x, NO[c].z]]; weg = Math.hypot(NO[c].x - bx, NO[c].z - bz); }
+  else { let st = null, sb = 1e18; for (const n of (fuss ? NO : CARN)) { const dx = n.x - x, dz = n.z - z; if (dx > 260 || dx < -260 || dz > 260 || dz < -260 || FD[n.i] > 1e17) continue; const w = Math.hypot(dx, dz) * 1.6 + FD[n.i]; if (w < sb) { sb = w; st = n; } } if (!st) return null; c = st.i; ab = Math.hypot(st.x - x, st.z - z); pfad = [[st.x, st.z]]; weg = 0; }
+  const ges = ab + weg + FD[c];
   while (weg < 520 && FN[c] >= 0) { const n = FN[c]; weg += Math.hypot(NO[n].x - NO[c].x, NO[n].z - NO[c].z); c = n; pfad.push([NO[c].x, NO[c].z]); }
   const amEnde = c === zi; if (amEnde) pfad.push([tx, tz]);
   // Punkt genau „voraus“ Einheiten weiter auf dem Weg
   let px = pfad[pfad.length - 1][0], pz = pfad[pfad.length - 1][1], r = voraus, amZiel = amEnde; for (let i = 1; i < pfad.length; i++) { const a = pfad[i - 1], b = pfad[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (r <= l) { px = a[0] + (b[0] - a[0]) * r / (l || 1); pz = a[1] + (b[1] - a[1]) * r / (l || 1); amZiel = false; break; } r -= l; }
-  return { x: px, z: pz, ges, amZiel, pfad };
+  if (ab > 14) { px = pfad[0][0]; pz = pfad[0][1]; amZiel = false; }      // abseits der Straße: erst zur Straße
+  return { x: px, z: pz, ges, amZiel, pfad, ab };
 }
 export function nearestNode(x, z) {
   let best = null, bd = 1e18; const cx = Math.floor(x / NG), cz = Math.floor(z / NG);
