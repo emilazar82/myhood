@@ -23,6 +23,7 @@ function haeuser(mitte, n, min, max, ok, abstand = 110) {
 }
 const fern = (von, min, max) => { for (let i = 0; i < 80; i++) { const c = randomCurb(Math.random, 1.7), d = dist(c, von); if (d > min && d < max) return c; } return randomCurb(Math.random, 1.7); };
 const m_ = u => Math.round(u / W.data.sc);
+const ort = n => { const v = (W.data.viertel || []).find(v => v[0] === n); return v ? { x: v[1], z: v[2] } : null; };
 
 /* ---------------- Hühner (Auftrag 11) ---------------- */
 function huhnNeu(x, z) {
@@ -139,6 +140,35 @@ const DEF = [
     schritte: [{ text: 'Steig auf den Lieferroller.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.6, 8); clearAround(c.x, c.z, 6); d.v = spawnVehicle('roller', c.x, c.z, c.h || 0, { col: 0xc21d2b }); d.v.mission = true; }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 3, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
       ...[0, 1, 2, 3].map(k => ({ text: d => `Pizza ${k + 1} von 4: ${d.h[k].a} – lauf in die Haustür.`, haus: d => d.h[k], nurTuer: 1, zeit: k ? 0 : d => dist(d.geber, d.h[0]) / 10 + 40, plusZeit: k ? d => dist(d.h[k - 1], d.h[k]) / 10 + 22 : 0, nimm: d => { const g = 12 + Math.min(18, Math.round((A.timer || 0) * 0.5)); d.geld += g; say(['„Endlich! Riecht gut.“', '„Mit extra Käse? Perfekt.“', '„Stimmt so, Junge.“', '„Noch heiß – danke!“'][k] + ` +${g} €`, 3.2); } }))],
     lohn: d => d.geld + 20, ende: () => 'Alle Pizzen ausgeliefert.' },
+  /* ---------------- Aufträge in den äußeren Stadtteilen ---------------- */
+  { id: 'kirmes', titel: 'Kirmes in Tiefenstein', geber: 'Kirmesvorstand in Tiefenstein', at: () => ort('Tiefenstein'), brief: '„Morgen ist Kirmes und nix ist da! Hol bei drei Nachbarn im Ort die Sachen ab und bring sie rüber zur Weiherschleife, da wird aufgebaut.“',
+    vor: d => { d.o = ort('Tiefenstein'); d.w = haus(/^Weiherschleife$/) || haus(/Weiherschleife/); if (!d.o || !d.w) return false; d.h = haeuser(d.o, 3, 30, 700, o => o.a && typVon(o) === 'wohnung' && o.Wc * o.Dc > 90, 90); return d.h.length === 3; },
+    schritte: [...[['die Lichterketten', '„Do, awwer pass uff, die sinn noch vum Oba.“'], ['zwei Kisten Bier', '„Nit unnerwegs schon uffmache, gell!“'], ['den Schwenkgrill', '„Der hot schon dreißig Kirmes iwwerlebt.“']].map(([ware, spruch], k) => ({ text: d => `Abholen ${k + 1} von 3: ${ware} bei ${d.h[k].a}.`, haus: d => d.h[k], nimm: () => say(spruch, 4) })),
+      { text: 'Bring alles zur Weiherschleife.', ziel: d => Object.assign(tuer(d.w), { r: 5, farbe: 0x35e06a }) }],
+    lohn: () => 350, ende: () => '„Jetzt kann die Kirmes kumme!“' },
+  { id: 'mine', titel: 'Steine vom Steinkaulenberg', geber: 'Führer an der Edelsteinmine', at: () => haus(/Edelsteinmine Steinkaulenberg/), brief: '„Frisch aus dem Stollen: eine Kiste Achatmandeln für die Börse in Idar. Die Straße runter ist steil und eng – jeder Rempler kostet dich Geld.“',
+    vor: d => { d.b = haus(/b(ö|oe)rse/i); return !!d.b && !!haus(/Edelsteinmine Steinkaulenberg/); },
+    schritte: [AUTO, { text: 'Fahr die Kiste zur Diamant- und Edelsteinbörse in Idar – vorsichtig!', auto: 1, halt: 1, start: d => { d.schaden = 0; }, ziel: d => beiHaus(d.b) }],
+    lohn: d => Math.max(150, 650 - d.schaden * 6), ende: d => d.schaden > 4 ? 'Ein paar Mandeln sind gesprungen.' : 'Alles heil an der Börse!' },
+  { id: 'rallye', titel: 'Stadtteil-Rallye', geber: 'Rallye-Leiter in Algenrodt', at: () => ort('Algenrodt'), brief: '„Einmal quer durch alle Ortsteile: Tiefenstein, Idar, Göttschied, Regulshausen, Nahbollenbach und Ziel in Weierbach. Wer bummelt, verliert.“',
+    vor: d => { d.cp = ['Tiefenstein', 'Idar', 'Göttschied', 'Regulshausen', 'Nahbollenbach', 'Weierbach'].map(n => { const o = ort(n); return o ? Object.assign(curbNear(o.x, o.z, 1.7, 9), { n }) : null; }); if (d.cp.some(c => !c)) return false; d.len = 0; let q = d.geber; for (const c of d.cp) { d.len += dist(q, c); q = c; } return true; },
+    schritte: [AUTO, ...[0, 1, 2, 3, 4, 5].map(k => ({ text: d => `Kontrollpunkt ${k + 1} von 6: ${d.cp[k].n}.`, auto: 1, cp: 1, ziel: d => ({ x: d.cp[k].x, z: d.cp[k].z, r: 12 }), zeit: k ? 0 : d => d.len * 1.45 / 17 + 40, behalteZeit: 1 }))],
+    lohn: () => 600 + Math.min(600, Math.round((A.timer || 0) * 8)), ende: () => `${Math.round(A.timer || 0)} Sekunden unter der Zeit.` },
+  { id: 'zug', titel: 'Der Zug wartet nicht', geber: 'Eine Frau mit zwei Koffern in Weierbach', at: () => ort('Weierbach'), brief: '„Mein Zug geht gleich vom Bahnhof Oberstein, und der Bus ist weg! Fahren Sie mich hin – aber bitte heil.“',
+    vor: d => { d.bf = (W.marken || []).find(m => m.n === 'Bahnhof') || haus(/^Oberstein Bahnhof$/); return !!d.bf; },
+    schritte: [AUTO, { text: 'Hol die Frau ab – halt neben ihr an.', auto: 1, halt: 1, ziel: d => curbNear(d.geber.x, d.geber.z, 1.7, 9), nimm: d => { d.schaden = 0; say('„Schnell, schnell – immer die Nahe rauf!“', 4); } },
+      { text: 'Bring sie zum Bahnhof Oberstein, bevor der Zug fährt.', auto: 1, halt: 1, ziel: d => curbNear(d.bf.x, d.bf.z, 1.7, 9), zeit: d => dist(d.geber, d.bf) * 1.4 / 15 + 45 }],
+    lohn: d => Math.max(200, 420 + Math.round((A.timer || 0) * 4) - d.schaden * 5), ende: d => d.schaden > 6 ? '„Geschafft – aber mir ist ganz schlecht.“' : '„Sie sind ein Schatz! Gerade noch erwischt.“' },
+  { id: 'milch', titel: 'Hofladen-Runde', geber: 'Bäuerin in Mittelbollenbach', at: () => ort('Mittelbollenbach'), brief: '„Fünf Kisten mit Eiern, Milch und Wurst müssen raus: nach Kirchenbollenbach, Nahbollenbach und hier im Ort. Der Transporter steht bereit.“',
+    vor: d => { const z = ['Mittelbollenbach', 'Kirchenbollenbach', 'Nahbollenbach'].map(ort); if (z.some(o => !o)) return false; const ok = o => o.a && typVon(o) === 'wohnung'; d.h = [...haeuser(z[0], 2, 40, 500, ok, 120), ...haeuser(z[1], 2, 0, 500, ok, 120), ...haeuser(z[2], 1, 0, 500, ok, 120)]; d.geld = 0; return d.h.length === 5; },
+    schritte: [{ text: 'Steig in den Transporter.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.7, 8); clearAround(c.x, c.z, 8); d.v = spawnVehicle('van', c.x, c.z, c.h || 0); d.v.mission = true; }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 4, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
+      ...[0, 1, 2, 3, 4].map(k => ({ text: d => `Kiste ${k + 1} von 5: ${d.h[k].a} – bring sie an die Haustür.`, haus: d => d.h[k], nurTuer: 1, zeit: k ? 0 : d => dist(d.geber, d.h[0]) / 9 + 50, plusZeit: k ? d => dist(d.h[k - 1], d.h[k]) * 1.4 / 11 + 30 : 0, nimm: d => { d.geld += 45; say(['„Die Eier sind ja noch warm!“', '„Stell’s in den Flur, danke.“', '„Endlich wieder richtige Milch.“', '„Sag der Chefin einen schönen Gruß.“', '„Die Wurst ist die beste weit und breit.“'][k] + ' +45 €', 3.2); } }))],
+    lohn: d => d.geld + 60, ende: () => 'Alle Kisten ausgeliefert.' },
+  { id: 'paket', titel: 'Paketdienst am Berg', geber: 'Paketzusteller in Göttschied', at: () => ort('Göttschied'), brief: '„Mein Rücken macht nicht mehr mit. Sechs Pakete: drei hier in Göttschied, drei in Regulshausen. Nimm den Wagen.“',
+    vor: d => { const a = ort('Göttschied'), b = ort('Regulshausen'); if (!a || !b) return false; const ok = o => o.a && typVon(o) === 'wohnung'; d.h = [...haeuser(a, 3, 40, 600, ok, 110), ...haeuser(b, 3, 0, 600, ok, 110)]; d.geld = 0; return d.h.length === 6; },
+    schritte: [{ text: 'Steig in den Paketwagen.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.7, 8); clearAround(c.x, c.z, 8); d.v = spawnVehicle('van', c.x, c.z, c.h || 0); d.v.mission = true; }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 4, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
+      ...[0, 1, 2, 3, 4, 5].map(k => ({ text: d => `Paket ${k + 1} von 6: ${d.h[k].a} – lauf zur Haustür.`, haus: d => d.h[k], nurTuer: 1, zeit: k ? 0 : d => dist(d.geber, d.h[0]) / 9 + 50, plusZeit: k ? d => dist(d.h[k - 1], d.h[k]) * 1.4 / 11 + 28 : 0, nimm: d => { d.geld += 35; say('Zugestellt. +35 €', 2.5); } }))],
+    lohn: d => d.geld + 50, ende: () => 'Alle Pakete zugestellt.' },
 ];
 function rauch(v) { if (Math.random() < G.dt * 14) FX.fire(v.x + (Math.random() - 0.5) * 2, 1.4, v.z + (Math.random() - 0.5) * 2); }
 function blitz() { Sfx.play('coin'); const e = document.getElementById('hurt'); if (e) { e.style.transition = 'none'; e.style.background = '#fff'; e.style.opacity = '0.85'; setTimeout(() => { e.style.transition = 'opacity .5s'; e.style.opacity = '0'; setTimeout(() => { e.style.background = ''; e.style.transition = ''; e.style.opacity = ''; }, 600); }, 60); } }
@@ -152,6 +182,7 @@ A.init = function () {
   for (const d of DEF) { const q = typeof d.at === 'function' ? d.at() : null, c = q ? curbNear(q.x, q.z, -1.3, 6) : gehweg(d.at[0], d.at[1]), fertig = S.done && S.done[d.id]; const m = addMarker(c.x, c.z, fertig ? 0x6fae9e : 0x19f5d5, 2.6, { blip: 'A' }); A.geber.push({ d, m, x: c.x, z: c.z }); }
   geberZeigen(true);
 };
+A._start = id => start(A.geber.find(g => g.d.id === id));      // nur für Tests
 function start(g) {
   const d = { geber: { x: g.x, z: g.z, r: 3 } }; if (g.d.vor && !g.d.vor(d)) { say('Dieser Auftrag ist gerade nicht möglich.', 3); A.frei = false; return; }
   A.akt = g.d; A.g = g; A.d = d; A.i = -1; A.timer = null; A.altV = null; geberZeigen(false); big(g.d.titel, g.d.geber, 'gold'); say(g.d.geber + ': ' + g.d.brief, 7); sprich(g.d.brief); Sfx.play('coin'); weiter();
