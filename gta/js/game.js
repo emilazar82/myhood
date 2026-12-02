@@ -218,9 +218,9 @@ export function updateHud(dt) {
   const hh = Math.floor(G.tod), mm = Math.floor((G.tod % 1) * 60); $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   // Zielpfeil
   const tgt = Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');
-  if (tgt) { const dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); if (dd > G.viewR * 0.5) { const a = Math.atan2(dz, dx), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd) + ' m'; } else ar.classList.remove('on'); } else ar.classList.remove('on');
+  if (tgt) { const dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); if (dd > G.viewR * 0.5) { const a = Math.atan2(dz, dx) - ((G.camA ?? -Math.PI / 2) + Math.PI / 2), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd) + ' m'; } else ar.classList.remove('on'); } else ar.classList.remove('on');
   // Touch-Tasten
-  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (p.ammo > 0 ? 'FEUER' : '·'); $('bEnter').textContent = v ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('imauto', !!v); }
+  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (p.ammo > 0 ? 'FEUER' : '·'); $('bEnter').textContent = v ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('dreh', !!v && G.strg === 'dreh'); document.body.classList.toggle('imauto', !!v); }
   if (G.hurtFlash > 0) { G.hurtFlash -= dt * 2; $('hurt').style.opacity = clamp(G.hurtFlash, 0, 1) * 0.5; }
   drawMini();
 }

@@ -158,8 +158,10 @@ function stepVehicle(v, dt) {
   // statische Hindernisse
   for (const off of v.offs) {
     const wx = v.x + ch * off, wz = v.z + sh * off;
-    if (collideCircle(wx, wz, v.cr, out)) {
+    const leicht = G.isTouch && v.driver === 'player';      // am Handy: an Wänden entlanggleiten, dünne Bäume zählen nicht
+    if (collideCircle(wx, wz, v.cr, out, leicht)) {
       const px = out.x - wx, pz = out.z - wz, pl = Math.hypot(px, pz) || 1, nx = px / pl, nz = pz / pl; v.x += px; v.z += pz; const vn = v.vx * nx + v.vz * nz;
+      if (leicht && vn < 0) { const sg = Math.sign((v.vf || 0)) || 1, d = (-nz * ch + nx * sh) * sg, k = Math.abs(d) > 0.2 ? Math.sign(d) : (v.lk > 0.2 ? 1 : v.lk < -0.2 ? -1 : v.ausw || 1); v.ausw = k; if (k) { v.h += angDiff(v.h, Math.atan2(nx * k * sg, -nz * k * sg)) * Math.min(1, dt * 7); v.vx -= vn * nx - -nz * k * sg * -vn * 0.4 * sg; v.vz -= vn * nz - nx * k * sg * -vn * 0.4 * sg; if (-vn > 9) impact(v, -vn * 0.5, wx - nx * v.cr, wz - nz * v.cr, true); continue; } }
       if (vn < 0) { v.vx -= 1.22 * vn * nx; v.vz -= 1.22 * vn * nz; v.vx *= 0.99; v.vz *= 0.99; v.av += clamp((ch * off * nz - sh * off * nx) * -vn * 0.035, -2.5, 2.5); impact(v, -vn, wx - nx * v.cr, wz - nz * v.cr, v.driver === 'player'); }
     }
   }
@@ -318,7 +320,7 @@ function updatePeds(dt) {
 export function hurtPlayer(d) { const p = G.player; if (p.dead || G.godT > 0) return; p.health -= d; G.hurtFlash = 1; if (p.health <= 0) { p.health = 0; p.dead = true; G.ev.wasted(); } }
 export function initPlayer(x, z) { const p = G.player = { x, z, h: -Math.PI / 2, vx: 0, vz: 0, sp: 0, ph: 0, health: 100, onFoot: true, inVeh: null, isPlayer: true, state: 'walk', c0: 0xf2b01e, c1: 0x15110e, c2: 0x2b4a7a, ammo: 0, stun: 0, kx: 0, kz: 0, shootT: 0, dead: false }; G.peds.push(p); return p; }
 export function placePlayer(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.driver = null; p.inVeh = null; } p.onFoot = true; p.x = x; p.z = z; p.vx = p.vz = 0; p.health = 100; p.dead = false; p.stun = 0; }
-export function enterVehicle(v) { const p = G.player; p.inVeh = v; p.onFoot = false; v.driver = 'player'; v.ai = null; v.pristine = false; v.hb = false; Sfx.play('door'); G.ev.enter(v); }
+export function enterVehicle(v) { const p = G.player; p.autoGas = false; p.inVeh = v; p.onFoot = false; v.driver = 'player'; v.ai = null; v.pristine = false; v.hb = false; Sfx.play('door'); G.ev.enter(v); }
 function tryEnterExit() {
   const p = G.player;
   if (p.inVeh) {
@@ -351,8 +353,15 @@ function updatePlayer(dt) {
   const v = p.inVeh;
   if (v) {
     if (G.isTouch && G.strg !== 'einfach') {      // Lenkschieber links, Gas und Bremse rechts
-      const vf = v.vf || 0, sp = Math.abs(vf), emp = 1 / (1 + sp / 26), roh = Math.abs(In.jx) < 0.1 ? 0 : (In.jx - Math.sign(In.jx) * 0.1) / 0.9; v.steerIn = clamp(roh * Math.abs(roh) * 0.45 + roh * 0.55, -1, 1) * emp * (vf < -0.5 ? -1 : 1) * (vf < -0.5 ? 1 / emp : 1);
-      v.throttle = In.held.gas ? 1 : In.held.brems ? -1 : 0;
+      const vf = v.vf || 0, sp = Math.abs(vf), emp = 1 / (1 + sp / 26);
+      if (G.strg === 'dreh') {      // Kamera dreht mit: Links/Rechts, Gas von selbst
+        const soll = (In.held.rechts ? 1 : 0) - (In.held.links ? 1 : 0); v.lk = (v.lk || 0) + (soll - (v.lk || 0)) * Math.min(1, G.dt * (soll ? 5 : 9) || 0.1); v.steerIn = v.lk * (0.55 + 0.45 * emp);
+        if (In.held.gas || In.held.links || In.held.rechts) p.autoGas = true; if (In.held.brems && sp < 1.5 && !In.held.gas) p.autoGas = false;
+        const ziel = v.spec.max * 0.6 * (1 - 0.4 * Math.abs(v.lk)); v.throttle = In.held.brems ? -1 : In.held.gas ? 1 : p.autoGas && vf < ziel ? 0.85 : 0;
+      } else { const roh = Math.abs(In.jx) < 0.1 ? 0 : (In.jx - Math.sign(In.jx) * 0.1) / 0.9; v.steerIn = clamp(roh * Math.abs(roh) * 0.45 + roh * 0.55, -1, 1) * emp * (vf < -0.5 ? -1 : 1) * (vf < -0.5 ? 1 / emp : 1); v.throttle = In.held.gas ? 1 : In.held.brems ? -1 : 0; }
+      // festgefahren? Nach kurzer Zeit setzt das Spiel den Wagen zurück auf die nächste Straße
+      if (Math.abs(v.throttle) > 0.5 && sp < 1.5) { v.festT = (v.festT || 0) + (G.dt || 0.016); if (v.festX === undefined || Math.hypot(v.x - v.festX, v.z - v.festZ) > 4) { v.festX = v.x; v.festZ = v.z; v.festT = 0; } } else { v.festT = 0; v.festX = undefined; }
+      if (v.festT > 2.2) { v.festT = 0; v.festX = undefined; const n = nearestNode(v.x, v.z), nb = neighbors(n[0], n[1]), x = nodeX(n), z = nodeZ(n); if (Math.hypot(x - v.x, z - v.z) < 90) { v.x = x; v.z = z; v.vx = v.vz = 0; v.av = 0; if (nb.length) v.h = Math.atan2(nodeZ(nb[0]) - z, nodeX(nb[0]) - x); p.autoGas = false; G.ev.say('Festgefahren – zurück auf die Straße gesetzt.', 2.5); } }
     } else if (In.jOn) {
       const m = Math.hypot(In.jx, In.jy);
       if (m > 0.22) { const d = angDiff(v.h, Math.atan2(-In.jy, In.jx)), vf = v.vf || 0, tempo = G.isTouch ? clamp(1.15 - Math.abs(d) * 0.55, 0.3, 1) : 1; if (Math.abs(d) > 2.25 && vf < 5) { v.throttle = -1; v.steerIn = Math.abs(d) > 2.75 ? 0 : -Math.sign(d); } else { v.steerIn = clamp(d * (G.isTouch ? 1.6 : 2.3), -1, 1) * (vf < -0.5 ? -1 : 1); v.throttle = Math.abs(d) > 0.9 && vf > v.spec.max * 0.45 * tempo ? 0 : (G.isTouch ? 1 : m) * (Math.abs(d) > 1.3 && vf > 8 ? 0.35 : 1); } }

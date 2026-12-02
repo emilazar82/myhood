@@ -26,7 +26,7 @@ function gput(o, x0, z0, x1, z1) { for (let cx = Math.floor(x0 / CS); cx <= Math
 function addAABB(x0, z0, x1, z1) { gput({ x0, z0, x1, z1 }, x0, z0, x1, z1); }
 function addCircle(x, z, r) { gput({ x, z, r, k: 1 }, x - r, z - r, x + r, z + r); }
 function addOBB(x, z, w, d, rot) { const c = Math.cos(rot), s = Math.sin(rot), hw = w / 2, hd = d / 2, ex = Math.abs(c) * hw + Math.abs(s) * hd, ez = Math.abs(s) * hw + Math.abs(c) * hd; gput({ o: 1, x, z, hw, hd, c, s }, x - ex, z - ez, x + ex, z + ez); }
-export function collideCircle(x, z, r, out) {
+export function collideCircle(x, z, r, out, ohneKlein) {
   let hit = false, nx = 0, nz = 0;
   for (let it = 0; it < 2; it++) {
     let any = false; const cx0 = Math.floor((x - r) / CS), cx1 = Math.floor((x + r) / CS), cz0 = Math.floor((z - r) / CS), cz1 = Math.floor((z + r) / CS);
@@ -34,7 +34,7 @@ export function collideCircle(x, z, r, out) {
       const a = grid.get(cx * 4096 + cz); if (!a) continue;
       for (let i = 0; i < a.length; i++) {
         const o = a[i];
-        if (o.k) { const dx = x - o.x, dz = z - o.z, rr = r + o.r, d2 = dx * dx + dz * dz; if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001; nx = dx / d; nz = dz / d; x = o.x + nx * rr; z = o.z + nz * rr; hit = any = true; } }
+        if (o.k) { if (ohneKlein && o.r < 0.5) continue; const dx = x - o.x, dz = z - o.z, rr = r + o.r, d2 = dx * dx + dz * dz; if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001; nx = dx / d; nz = dz / d; x = o.x + nx * rr; z = o.z + nz * rr; hit = any = true; } }
         else {
           // in das Rechteck-System drehen (bei achsparallelen Kästen: Einheitsdrehung)
           const ox = o.o ? o.x : (o.x0 + o.x1) / 2, oz = o.o ? o.z : (o.z0 + o.z1) / 2, hw = o.o ? o.hw : (o.x1 - o.x0) / 2, hd = o.o ? o.hd : (o.z1 - o.z0) / 2, c = o.o ? o.c : 1, s = o.o ? o.s : 0;

@@ -76,9 +76,11 @@ body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 232px);left:12px;ri
 #touch button{position:absolute;pointer-events:auto;border:2px solid rgba(255,255,255,.55);background:rgba(11,16,32,.55);color:#fff;font:700 13px Rubik,sans-serif;border-radius:50%;text-shadow:0 1px 2px #000;padding:0;touch-action:none}
 #touch button.down{background:rgba(242,176,30,.8);color:#000;transform:scale(.94)}
 #bAct{right:var(--pad-r);bottom:calc(var(--pad-b) + 8px);width:92px;height:92px;border-color:var(--saf)!important}
-#bGas,#bBrems{display:none}
+#bGas,#bBrems,#bLinks,#bRechts{display:none}
+body.dreh #touchzone,body.dreh #stick{display:none}body.dreh #bLinks,body.dreh #bRechts{display:block;bottom:calc(var(--pad-b) + 10px);width:88px;height:88px;font-size:30px!important;border-color:rgba(244,234,210,.8)!important}body.dreh #bLinks{left:var(--pad-l)}body.dreh #bRechts{left:calc(var(--pad-l) + 96px)}
 body.lenk #bGas{display:block;right:var(--pad-r);bottom:calc(var(--pad-b) + 8px);width:104px;height:104px;border-color:#35e06a!important;font-size:17px!important}
 body.lenk #bBrems{display:block;right:calc(var(--pad-r) + 112px);bottom:calc(var(--pad-b) + 8px);width:84px;height:84px;border-color:#ff5a4a!important}
+body.lenk.dreh #bGas{width:86px;height:86px;font-size:15px!important}body.lenk.dreh #bBrems{right:calc(var(--pad-r) + 94px);width:76px;height:76px;font-size:11px!important}
 body.lenk #bAct{display:none}body.lenk #bEnter{right:calc(var(--pad-r) + 4px);bottom:calc(var(--pad-b) + 122px);width:58px;height:58px}body.lenk #bHorn{right:calc(var(--pad-r) + 70px);bottom:calc(var(--pad-b) + 122px)}body.lenk #bTaxi{right:calc(var(--pad-r) + 136px);bottom:calc(var(--pad-b) + 104px)}
 body.lenk #bRadio{left:auto;right:calc(var(--pad-r) + 138px);bottom:calc(var(--pad-b) + 132px)}
 body.lenk #stick{width:160px;height:76px;margin:-38px 0 0 -80px;border-radius:38px;left:calc(var(--pad-l) + 86px)!important;top:calc(100% - var(--pad-b) - 62px)!important;opacity:.8}body.lenk #knob{left:53px;top:11px}body.lenk #stick::before,body.lenk #stick::after{content:"◀";position:absolute;top:26px;left:12px;font-size:16px;opacity:.6}body.lenk #stick::after{content:"▶";left:auto;right:12px}
@@ -144,6 +146,8 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <div id="stick"><div id="knob"></div></div>
     <button data-btn="act" id="bAct">BREMSE</button>
     <button data-btn="enter" id="bEnter">REIN</button>
+    <button data-btn="links" id="bLinks" aria-label="links lenken">◀</button>
+    <button data-btn="rechts" id="bRechts" aria-label="rechts lenken">▶</button>
     <button data-btn="gas" id="bGas">GAS</button>
     <button data-btn="brems" id="bBrems">BREMSE</button>
     <button data-btn="horn" id="bHorn">HUPE</button>
@@ -167,7 +171,7 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <div id="load">Die Stadt wird gebaut …</div>
     <div class="help">
       <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: schießen<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
-      <div><h3>Handy / Tablet</h3>Zu Fuß: linker Daumen = Stick. Im Auto: links der Lenkschieber, rechts <b>GAS</b> und <b>BREMSE</b> (beide zusammen = Handbremse). Wer lieber nur mit dem Stick fährt, stellt oben „Handy-Steuerung: Einfach“ ein.<br>Minikarte antippen = Stadtplan.</div>
+      <div><h3>Handy / Tablet</h3>Zu Fuß: linker Daumen = Stick. Im Auto dreht die Kamera mit, sodass das Auto immer nach oben fährt: links <b>◀ ▶</b> lenken, Gas gibt es von selbst, rechts <b>BREMSE</b> (im Stand rückwärts) und <b>GAS</b> für volle Fahrt. Andere Arten zu fahren: oben „Handy-Steuerung“.<br>Minikarte antippen = Stadtplan.</div>
       <div><h3>So läuft's</h3>Folge dem gelben Pfeil zum türkisen Kreis: Das ist der nächste Auftraggeber. Jedes Fahrzeug lässt sich nehmen, jedes Haus betreten. Grüne Marker: umlackieren löscht die Fahndung. Über die Nahe geht es nur auf Brücken.</div>
       <div><h3>Geld verdienen</h3>Aufträge und Nebenjobs (Karte: „A“), Taxi-Schichten, Autos verkaufen, Rohachate an den Felsen sammeln, schleifen lassen und an der Börse verkaufen. Geld auf der Bank ist sicher. Der Spielstand liegt in diesem Browser.</div>
     </div>
