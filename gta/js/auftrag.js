@@ -44,7 +44,7 @@ function huhnTick(c, dt, garten) {
 /* ---------------- die Aufträge ---------------- */
 const AUTO = { text: 'Besorg dir ein Auto – stell dich daneben und steig ein.', tick: () => P().inVeh ? 'ok' : 0 };
 const DEF = [
-  { id: 'hammerstein', titel: 'Heim nach Hammerstein', geber: 'Ein alter Hammersteiner am Marktplatz', at: [45, -200], brief: '„Fahr mich heim nach Hammerstein. Und wenn wir schon da sind: Bei drei Nachbarn steht was fürs Vereinsfest am Sportplatz bereit.“',
+  { id: 'hammerstein', titel: 'Heim nach Hammerstein', geber: 'Ein alter Hammersteiner am Marktplatz', at: [18, -206], brief: '„Fahr mich heim nach Hammerstein. Und wenn wir schon da sind: Bei drei Nachbarn steht was fürs Vereinsfest am Sportplatz bereit.“',
     vor: d => { d.kh = haus(/Kulturhaus Hammerstein/); if (!d.kh) return false; d.h = haeuser(d.kh, 3, 25, 520, o => o.a && typVon(o) === 'wohnung' && o.Wc * o.Dc > 90, 70); let b = null, bd = 1e18; for (const q of W.data.platz || []) { const e = (q[0] - d.kh.x) ** 2 + (q[1] - d.kh.z) ** 2; if (e < bd && Math.max(q[2], q[3]) > 120) { bd = e; b = q; } } d.platz = b; d.schaden = 0; return d.h.length === 3 && !!b; },
     schritte: [AUTO, { text: 'Hol den Hammersteiner am Marktplatz ab – halt neben ihm an.', auto: 1, halt: 1, ziel: d => curbNear(d.geber.x, d.geber.z, 1.7, 9), nimm: () => say('„Immer die Nahe entlang, Junge. Früher sind wir das mit dem Rad gefahren.“', 5) },
       { text: 'Fahr ihn heim nach Hammerstein, zum Kulturhaus.', auto: 1, halt: 1, ziel: d => beiHaus(d.kh), nimm: d => say(d.schaden > 6 ? '„Na, das hat gerumpelt. Aber daheim ist daheim.“' : '„Da sind wir. Schön ist es hier, gell?“', 5) },
@@ -98,7 +98,7 @@ const DEF = [
     vor: d => { d.h = haeuser(d.geber, 3, 120, 1700, o => o.a && o.Wc * o.Dc > 60, 130); d.geld = 0; return d.h.length === 3; },
     schritte: [0, 1, 2].map(k => ({ text: d => `Bestellung ${k + 1} von 3: ${d.h[k].a} – lauf in die Haustür.`, haus: d => d.h[k], nurTuer: 1, zeit: k ? 0 : d => dist(d.geber, d.h[0]) / 9 + 45, plusZeit: k ? d => dist(d.h[k - 1], d.h[k]) / 9 + 25 : 0, nimm: d => { const g = 45 + Math.min(40, Math.round((A.timer || 0) * 0.8)); d.geld += g; say(`„Noch heiß – danke!“ +${g} €`, 3.5); } })),
     lohn: d => d.geld, ende: () => 'Alle satt.' },
-  { id: 'foto', titel: 'Fotosafari', geber: 'Tourist-Information', at: [3.6, -206.1], brief: '„Fünf Motive für den neuen Prospekt. Geh nah heran, schau zum Motiv und drück die Aktionstaste.“',
+  { id: 'foto', titel: 'Fotosafari', geber: 'Tourist-Information', at: [70, -190], brief: '„Fünf Motive für den neuen Prospekt. Geh nah heran, schau zum Motiv und drück die Aktionstaste.“',
     schritte: [['Christuskirche', /Christuskirche/], ['Stadttheater', /Stadttheater/], ['Industriedenkmal Jakob Bengel', /Jakob Bengel/], ['Felsenkirche', /Felsenkirche/], ['Schloss Oberstein', /Schloss Oberstein/]].map(([n, re], k) => ({ text: d => !P().inVeh && d.o && dist(P(), d.o) < d.nah ? `Motiv ${k + 1} von 5: ${n} – schau hin und drück ${G.isTouch ? 'FOTO' : 'die Aktionstaste (Leertaste)'}` : `Motiv ${k + 1} von 5: ${n} – geh zu Fuß nah heran.`, foto: 1, start: d => { d.o = haus(re); d.nah = Math.max(d.o.Wc, d.o.Dc) / 2 + 34; }, ziel: d => ({ ...tuer(d.o), r: 3.5 }),
       tick: d => { const p = P(); if (p.inVeh || !A.druck || dist(p, d.o) > d.nah) return 0; if (Math.abs(angDiff(p.h, Math.atan2(d.o.z - p.z, d.o.x - p.x))) > 0.75) { say('Du schaust am Motiv vorbei – dreh dich hin.', 2); return 0; } blitz(); say(`Klick! ${n} ist im Kasten.`, 3); return 'ok'; } })),
     lohn: () => 250, ende: () => 'Schöne Bilder – die kommen in den Prospekt.' },
@@ -107,9 +107,11 @@ function rauch(v) { if (Math.random() < G.dt * 14) FX.fire(v.x + (Math.random() 
 function blitz() { Sfx.play('coin'); const e = document.getElementById('hurt'); if (e) { e.style.transition = 'none'; e.style.background = '#fff'; e.style.opacity = '0.85'; setTimeout(() => { e.style.transition = 'opacity .5s'; e.style.opacity = '0'; setTimeout(() => { e.style.background = ''; e.style.transition = ''; e.style.opacity = ''; }, 600); }, 60); } }
 
 /* ---------------- Ablauf ---------------- */
-function geberZeigen(an) { for (const g of A.geber) g.m.g.visible = an; }
+const gesperrt = g => g.d.id !== 'hammerstein' && !(S.done && S.done.hammerstein);      // erst der Hammerstein-Auftrag, dann öffnet sich der Rest
+function geberZeigen(an) { for (const g of A.geber) { const z = an && !gesperrt(g); g.m.g.visible = z; g.m.blip = z ? 'A' : ''; } }
 A.init = function () {
   for (const d of DEF) { const c = gehweg(d.at[0], d.at[1]), fertig = S.done && S.done[d.id]; const m = addMarker(c.x, c.z, fertig ? 0x6fae9e : 0x19f5d5, 2.6, { blip: 'A' }); A.geber.push({ d, m, x: c.x, z: c.z }); }
+  geberZeigen(true);
 };
 function start(g) {
   const d = { geber: { x: g.x, z: g.z, r: 3 } }; if (g.d.vor && !g.d.vor(d)) { say('Dieser Auftrag ist gerade nicht möglich.', 3); A.frei = false; return; }
@@ -118,7 +120,7 @@ function start(g) {
 function aufraeumen() { delMarker(A.m); delMarker(A.im); A.m = A.im = null; const d = A.d; if (d) { for (const m of d.mm || []) delMarker(m); if (d.v) d.v.mission = false; if (A.akt.aus) A.akt.aus(d); } A.akt = null; A.s = null; A.haus = null; A.timer = null; A.d = null; A.frei = false; G.keinSchuss = false; G.aktLabel = ''; objective(''); geberZeigen(true); }
 function weiter() {
   delMarker(A.m); delMarker(A.im); A.m = A.im = null; A.haus = null; A.i++; const def = A.akt, d = A.d;
-  if (A.i >= def.schritte.length) { const lohn = Math.max(0, Math.round(def.lohn(d))), txt = def.ende ? def.ende(d) : ''; auftragFertig(def.id); A.g.m.g.traverse(o => { if (o.material) o.material.color.set(0x6fae9e); }); A.g.m.color = 0x6fae9e; aufraeumen(); addMoney(EUR(lohn), true); Sfx.play('pass'); big('AUFTRAG ERLEDIGT', '+' + lohn + ' €', 'gold'); if (txt) say(txt, 5); return; }
+  if (A.i >= def.schritte.length) { const lohn = Math.max(0, Math.round(def.lohn(d))), txt = def.ende ? def.ende(d) : ''; auftragFertig(def.id); A.g.m.g.traverse(o => { if (o.material) o.material.color.set(0x6fae9e); }); A.g.m.color = 0x6fae9e; aufraeumen(); addMoney(EUR(lohn), true); Sfx.play('pass'); big('AUFTRAG ERLEDIGT', '+' + lohn + ' €', 'gold'); if (txt) say(txt + (def.id === 'hammerstein' && S.done.hammerstein === 1 ? ' Jetzt warten überall in der Stadt weitere Aufträge (Karte: „A“).' : ''), 7); return; }
   const s = A.s = def.schritte[A.i]; if (s.start) s.start(d);
   if (s.haus) { A.haus = s.haus(d); const t = tuer(A.haus); A.m = addMarker(t.x, t.z, 0xffd21e, 2.2, { big: true }); }
   else if (s.ziel) { const z = s.ziel(d); A.m = addMarker(z.x, z.z, z.farbe || (s.cp ? 0xff9a1e : 0xffd21e), z.r || 5, { big: true, follow: z.follow }); }
@@ -127,11 +129,11 @@ function weiter() {
   G.keinSchuss = !!s.foto; G.aktLabel = s.foto ? 'FOTO' : '';
 }
 A.abbruch = function (warum) { if (!A.akt) return; aufraeumen(); if (warum) { Sfx.play('fail'); big('AUFTRAG GESCHEITERT', warum, 'red'); } };
-A.zielMarke = () => A.akt ? (A.im || A.m) : (A.geber.length && !Object.keys(S.done || {}).length ? A.geber[0].m : null);      // Neulinge führt der Pfeil zum ersten Auftrag
+A.zielMarke = () => A.akt ? (A.im || A.m) : (A.geber.length && !(S.done && S.done.hammerstein) ? A.geber[0].m : null);      // Neulinge führt der Pfeil zum ersten Auftrag
 A.update = function (dt) {
   G.dt = dt; const p = P(); if (!p || p.dead) return; const jetzt = !!(In.press.act || In.act || In.kAct); A.druck = jetzt && !A.aktAlt; A.aktAlt = jetzt;
   if (!A.akt) {
-    let nah = null; for (const g of A.geber) if (Math.hypot(p.x - g.x, p.z - g.z) < 3.2) nah = g;
+    let nah = null; for (const g of A.geber) if (!gesperrt(g) && Math.hypot(p.x - g.x, p.z - g.z) < 3.2) nah = g;
     if (!nah) A.frei = true; else if (A.frei && !Innen.b && Math.hypot(p.vx, p.vz) < 9) start(nah);
     return;
   }
