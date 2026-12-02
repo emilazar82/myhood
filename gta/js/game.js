@@ -1,7 +1,7 @@
 // TEHRAN 1405 – Spielsysteme: Missionen, €-Wirtschaft, Marker, HUD, Minimap, Speichern
 import { THREE, G, clamp, fmtT, In } from './core.js';
 import { Innen, hausName } from './innen.js';
-import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors } from './world.js';
+import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors, fuehrung } from './world.js';
 import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate } from './actors.js';
 import { FX, Sfx } from './fx.js';
 import { Auftrag } from './auftrag.js';
@@ -201,6 +201,7 @@ function ortsZeile(p, viertel) {
   if (!b) return viertel; const d = Math.sqrt(bd), m = Math.round(d / (W.data.sc || 1) / 10) * 10;
   return viertel + ' · ' + (d < 45 ? 'an: ' + b.n : PFEIL[Math.round(Math.atan2(b.z - p.z, b.x - p.x) / (Math.PI / 4) + 8) % 8] + ' ' + b.n + ' ' + m + ' m');
 }
+let fuT = 0, fuZ = null, fuP = null;      // Zielpfeil folgt den Straßen (und damit den Brücken), nicht der Luftlinie
 export function updateHud(dt) {
   const p = G.player, v = p.inVeh;
   // Geld
@@ -218,7 +219,7 @@ export function updateHud(dt) {
   const hh = Math.floor(G.tod), mm = Math.floor((G.tod % 1) * 60); $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   // Zielpfeil
   const tgt = Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');
-  if (tgt) { const dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); if (dd > G.viewR * 0.5) { const a = Math.atan2(dz, dx) - ((G.camA ?? -Math.PI / 2) + Math.PI / 2), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd) + ' m'; } else ar.classList.remove('on'); } else ar.classList.remove('on');
+  if (tgt) { let dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); if (dd > G.viewR * 0.5) { fuT -= dt; if (fuT <= 0 || fuZ !== tgt) { fuT = 0.35; fuZ = tgt; fuP = dd > 70 ? fuehrung(p.x, p.z, tgt.x, tgt.z, 75, G.imWasser) : null; } if (fuP && !fuP.amZiel) { dx = fuP.x - p.x; dz = fuP.z - p.z; dd = Math.max(dd, fuP.ges); } const a = Math.atan2(dz, dx) - ((G.camA ?? -Math.PI / 2) + Math.PI / 2), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd) + ' m'; } else ar.classList.remove('on'); } else ar.classList.remove('on');
   // Touch-Tasten
   if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (p.ammo > 0 ? 'FEUER' : '·'); $('bEnter').textContent = v ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('dreh', !!v && (G.strg === 'dreh' || G.strg === 'tasten')); document.body.classList.toggle('imauto', !!v); }
   if (G.hurtFlash > 0) { G.hurtFlash -= dt * 2; $('hurt').style.opacity = clamp(G.hurtFlash, 0, 1) * 0.5; }

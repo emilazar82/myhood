@@ -203,3 +203,4 @@ function klang(dt) {
 const upd1 = Leben.update;
 Leben.update = function (dt) { upd1(dt); klang(dt); };
 if (typeof window !== 'undefined') window.__Leben = Leben;
+G.imWasser = imWasser;

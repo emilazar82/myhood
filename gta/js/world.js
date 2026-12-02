@@ -89,6 +89,21 @@ export function laneLine(a, b, lane) {
   return { x0, z0, x1, z1, dx, dz, len: Math.hypot(x1 - x0, z1 - z0), av: e.art === 'primary', w: e.w };
 }
 export function axisOf(a, b) { const L = NO[b[0]].light; if (!L) return 0; const e = edge(a[0], b[0]); return Math.abs(e.dx * L.ux + e.dz * L.uz) > 0.7 ? 0 : 1; }
+/** Führung über das Straßennetz: Punkt ein Stück voraus auf dem kürzesten Fahrweg zum Ziel (Dijkstra rückwärts vom Ziel, je Ziel einmal) */
+let FZ = -1, FD = null, FN = null;
+function fuehrBaum(zi) {
+  FZ = zi; FD = new Float64Array(NO.length).fill(1e18); FN = new Int32Array(NO.length).fill(-1); FD[zi] = 0; const hp = [[0, zi]];
+  const auf = e => { hp.push(e); let i = hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hp[p][0] <= hp[i][0]) break;[hp[p], hp[i]] = [hp[i], hp[p]]; i = p; } };
+  const ab = () => { const t = hp[0], l = hp.pop(); if (hp.length) { hp[0] = l; let i = 0; for (; ;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hp.length && hp[a][0] < hp[m][0]) m = a; if (b < hp.length && hp[b][0] < hp[m][0]) m = b; if (m === i) break;[hp[m], hp[i]] = [hp[i], hp[m]]; i = m; } } return t; };
+  while (hp.length) { const [d, c] = ab(); if (d > FD[c]) continue; const C = NO[c]; for (const n of C.carIn) { const nd = d + Math.hypot(NO[n].x - C.x, NO[n].z - C.z); if (nd < FD[n]) { FD[n] = nd; FN[n] = c; auf([nd, n]); } } }
+}
+export function fuehrung(x, z, tx, tz, voraus, nass) {
+  const zi = nearestNode(tx, tz)[0]; if (zi !== FZ) fuehrBaum(zi);
+  let st = null, sb = 1e18; for (const n of CARN) { const d = Math.hypot(n.x - x, n.z - z); if (d > 130 || FD[n.i] > 1e17) continue; let ok = true; if (nass) for (let t = 6; t < d; t += 6) if (nass(x + (n.x - x) * t / d, z + (n.z - z) * t / d)) { ok = false; break; } if (!ok) continue; const w = d * 1.6 + FD[n.i]; if (w < sb) { sb = w; st = n; } }
+  if (!st) return null; const ges = Math.hypot(st.x - x, st.z - z) + FD[st.i]; let c = st.i, weg = Math.hypot(st.x - x, st.z - z);
+  while (weg < voraus && FN[c] >= 0) { const n = FN[c]; weg += Math.hypot(NO[n].x - NO[c].x, NO[n].z - NO[c].z); c = n; }
+  return { x: NO[c].x, z: NO[c].z, ges, amZiel: c === zi };
+}
 export function nearestNode(x, z) {
   let best = null, bd = 1e18; const cx = Math.floor(x / NG), cz = Math.floor(z / NG);
   for (let r = 1; r <= 6 && !best; r++) for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) { const a = ngrid.get(i * 4096 + j); if (a) for (const n of a) { const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n; } } }
