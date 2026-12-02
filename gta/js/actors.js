@@ -124,7 +124,7 @@ export function recolor(v) { let c = v.col, k = 0; const pal = [0xc21d2b, 0x1f2f
 export function clearAround(x, z, r) { for (const v of G.vehicles.slice()) if (v.driver !== 'player' && !v.mission && Math.hypot(v.x - x, v.z - z) < r) removeVehicle(v); }
 
 /* ---------------- Fahndung ---------------- */
-const CR = [0, 7, 22, 50, 95, 170], FUNK = ['', '', 'Verstärkung rückt an – sie schießen, wenn du zu Fuß bist.', 'Straßensperren werden aufgebaut!', 'Der Polizeihubschrauber steigt auf! In einem Haus sieht er dich nicht.', 'Höchste Fahndungsstufe: Der Hubschrauber eröffnet das Feuer!'];
+const CR = [0, 16, 45, 95, 170, 290], FUNK = ['', '', 'Verstärkung rückt an – sie schießen, wenn du zu Fuß bist.', 'Straßensperren werden aufgebaut!', 'Der Polizeihubschrauber steigt auf! In einem Haus sieht er dich nicht.', 'Höchste Fahndungsstufe: Der Hubschrauber eröffnet das Feuer!'];
 function stufe(n) { if (n > G.wanted) { Sfx.play('star'); if (FUNK[n] && G.started) G.ev.say(FUNK[n], 4); } G.wanted = n; G.wantedT = 0; G.jagdT = 0; }
 export function addCrime(p) { G.crime += p; let s = 0; for (let i = 1; i < CR.length; i++) if (G.crime >= CR[i]) s = i; if (s > G.wanted) stufe(s); }
 export function setWanted(n) { stufe(n); G.crime = CR[n]; }
@@ -195,7 +195,7 @@ function collideVehicles() {
     const sp = -vrel, pa = a.driver === 'player', pb = b.driver === 'player';
     if (sp > 3) {
       const cx = b.x + bbx + bnx * b.cr, cz = b.z + bbz + bnz * b.cr; hurt(a, (sp - 3) * 1.5 * (pa ? 0.7 : 1) * Math.min(2, mb / ma), pb); hurt(b, (sp - 3) * 1.5 * (pb ? 0.7 : 1) * Math.min(2, ma / mb), pa); impact(pa ? a : b, sp, cx, cz, pa || pb, true);
-      if (pa || pb) { const o = pa ? b : a; o.pristine = false; if (o.driver === 'cop') addCrime(sp * 0.5); else if (o.driver === 'ai') { addCrime(sp > 9 ? 2.5 : 0.8); if (sp > 7 && o.ai) o.ai.flee = 8; } }
+      if (pa || pb) { const o = pa ? b : a; o.pristine = false; if (o.driver === 'cop') addCrime(sp * 0.5); else if (o.driver === 'ai') { addCrime(sp > 9 ? 1.5 : 0.3); if (sp > 7 && o.ai) o.ai.flee = 8; } }
     }
     if (a.slot && (pa || pb)) a.pristine = false; if (b.slot && (pa || pb)) b.pristine = false;
   }
@@ -309,7 +309,7 @@ function updatePeds(dt) {
       const toward = (v.vx * dx + v.vz * dz) > 0;
       if (sp > 3.5 && toward) {
         if (q.isPlayer) { if (P.stun <= 0) { hurtPlayer(sp * 2.4); P.stun = 0.9; P.kx = v.vx * 0.8; P.kz = v.vz * 0.8; Sfx.play('ped'); } }
-        else { knock(q, v.vx * 1.1 + (Math.random() - 0.5) * 3, v.vz * 1.1 + (Math.random() - 0.5) * 3, sp > 14 ? 12 : 6); if (Math.hypot(P.x - q.x, P.z - q.z) < 60) Sfx.play('ped'); if (v.driver === 'player') { addCrime(8); G.stats.hits++; scare(q.x, q.z, 18); } v.vx *= 0.97; v.vz *= 0.97; }
+        else { knock(q, v.vx * 1.1 + (Math.random() - 0.5) * 3, v.vz * 1.1 + (Math.random() - 0.5) * 3, sp > 14 ? 12 : 6); if (Math.hypot(P.x - q.x, P.z - q.z) < 60) Sfx.play('ped'); if (v.driver === 'player') { addCrime(6); G.stats.hits++; scare(q.x, q.z, 18); } v.vx *= 0.97; v.vz *= 0.97; }
       } else { const s = lz >= 0 ? 1 : -1, push = hw - Math.abs(lz) + 0.02; q.x += -sh * s * push; q.z += ch * s * push; }
     }
     if (sp > 9 && v.driver) for (const q of G.peds) { if (q.isPlayer || q.state !== 'walk') continue; const dx = q.x - v.x, dz = q.z - v.z, f = dx * ch + dz * sh; if (f > 0 && f < 9 + sp * 0.4 && Math.abs(-dx * sh + dz * ch) < 2.2) { q.state = 'flee'; q.t = 1.6; q.h = v.h + ((-dx * sh + dz * ch) > 0 ? 1.3 : -1.3); } }
@@ -333,7 +333,7 @@ function tryEnterExit() {
   for (const v of G.vehicles) { if (v.wreck || v.burn > 0) continue; const dx = p.x - v.x, dz = p.z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h), lx = clamp(dx * ch + dz * sh, -v.spec.L / 2, v.spec.L / 2), d = Math.hypot(dx - ch * lx, dz - sh * lx) - v.spec.Wd / 2; if (d < 2.3 && d < bd) { bd = d; best = v; } }
   if (!best) return; const v = best;
   if (v.driver && Math.hypot(v.vx, v.vz) > 6) { G.ev.say('Der fährt zu schnell – stell dich ihm in den Weg.', 2); return; }
-  if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), q = spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; addCrime(v.driver === 'cop' ? 30 : 7); scare(v.x, v.z, 12); G.stats.jacked++; }
+  if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), q = spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; addCrime(v.driver === 'cop' ? 30 : 4); scare(v.x, v.z, 12); G.stats.jacked++; }
   enterVehicle(v);
 }
 function shoot() {
@@ -354,7 +354,7 @@ function updatePlayer(dt) {
   if (v) {
     if (G.isTouch && G.strg !== 'einfach') {      // Lenkschieber links, Gas und Bremse rechts
       const vf = v.vf || 0, sp = Math.abs(vf), emp = 1 / (1 + sp / 26);
-      if (G.strg === 'dreh') {      // Kamera dreht mit: Links/Rechts, Gas von selbst
+      if (G.strg === 'dreh' || G.strg === 'tasten') {      // Links/Rechts-Tasten: Links/Rechts, Gas von selbst
         const soll = (In.held.rechts ? 1 : 0) - (In.held.links ? 1 : 0); v.lk = (v.lk || 0) + (soll - (v.lk || 0)) * Math.min(1, G.dt * (soll ? 5 : 9) || 0.1); v.steerIn = v.lk * (0.55 + 0.45 * emp);
         if (In.held.gas || In.held.links || In.held.rechts) p.autoGas = true; if (In.held.brems && sp < 1.5 && !In.held.gas) p.autoGas = false;
         const ziel = v.spec.max * 0.6 * (1 - 0.4 * Math.abs(v.lk)); v.throttle = In.held.brems ? -1 : In.held.gas ? 1 : p.autoGas && vf < ziel ? 0.85 : 0;
@@ -455,13 +455,13 @@ function heliUpdate(dt) {
 }
 let copT = 0, bustT = 0;
 function updatePolice(dt) {
-  const p = G.player, want = [0, 1, 2, 4, 6, 7][G.wanted]; let cops = 0, near = 1e9, seen = false, sperren = 0; const ps = Math.hypot(p.vx, p.vz); let bust = false;
+  const p = G.player, want = [0, 1, 2, 3, 4, 5][G.wanted]; let cops = 0, near = 1e9, seen = false, sperren = 0; const ps = Math.hypot(p.vx, p.vz); let bust = false;
   for (const v of G.vehicles) {
     if (v.spec.kind !== 'police' || v.wreck) continue; const d = Math.hypot(v.x - p.x, v.z - p.z); if (v.sperre) { sperren++; if (G.wanted === 0) v.sperre = false; else if (d < 40) seen = true; continue; }
     if (v.driver === 'ai' && G.wanted > 0 && d < 80) { v.driver = 'cop'; v.ai = { mode: 'cop', rt: 0, stuck: 0, rev: 0 }; }
     if (v.driver !== 'cop') continue;
     if (G.wanted === 0) { const a = nearestNode(v.x, v.z), nb = neighbors(a[0], a[1]); if (!nb.length) { v.driver = null; v.ai = null; continue; } v.driver = 'ai'; v.ai = trafficAI(a, nb[Math.floor(Math.random() * nb.length)], 0); v.hb = false; continue; }
-    cops++; near = Math.min(near, d); if (d < 65) seen = true; if (d < 7.5 && Math.abs(v.vf || 0) < 4 && ps < 2.5) bust = true;
+    cops++; near = Math.min(near, d); if (d < 50) seen = true; if (d < 7.5 && Math.abs(v.vf || 0) < 4 && ps < 2.5) bust = true;
   }
   copT -= dt;
   if (cops < want && copT <= 0) {
@@ -477,9 +477,9 @@ function updatePolice(dt) {
   heliUpdate(dt); if (G.heli && G.heli.sieht) seen = true; if (Innen.b) seen = false;
   if (G.wanted > 0) {
     // wer sich lange jagen lässt, bekommt es mit immer mehr Polizei zu tun
-    if (seen) { G.jagdT = (G.jagdT || 0) + dt; if (G.jagdT > 45 && G.wanted < 5) { G.crime = CR[G.wanted + 1]; stufe(G.wanted + 1); } }
-    if (!seen) G.wantedT += dt; else G.wantedT = 0;
-    if (G.wantedT > 12 && G.wanted > G.wantedLock) { setWanted(G.wanted - 1); G.ev.say(G.wanted ? 'Die Polizei verliert deine Spur …' : 'Abgehängt! Fahndung aufgehoben.', 2.5); }
+    if (seen) { G.jagdT = (G.jagdT || 0) + dt; if (G.jagdT > 100 && G.wanted < 3) { G.crime = CR[G.wanted + 1]; stufe(G.wanted + 1); } }
+    if (!seen) G.wantedT += dt; else G.wantedT = 0; if (!G.wanted && G.crime > 0) G.crime = Math.max(0, G.crime - dt * 0.6);   // Kleinkram verjährt
+    if (G.wantedT > 7 && G.wanted > G.wantedLock) { setWanted(G.wanted - 1); G.ev.say(G.wanted ? 'Die Polizei verliert deine Spur …' : 'Abgehängt! Fahndung aufgehoben.', 2.5); }
     bustT = bust ? bustT + dt : Math.max(0, bustT - dt * 2); if (bustT > (p.onFoot ? 1.2 : 2.4) && !p.dead) { bustT = 0; G.ev.busted(); }
   } else bustT = 0;
   G.snd.siren = G.wanted > 0 ? clamp(1.1 - near / 90, 0, 1) : 0;

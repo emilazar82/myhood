@@ -45,7 +45,7 @@ function init() {
   start.addEventListener('click', go);
   fresh.addEventListener('click', () => { resetSave(); location.reload(); });
   $('qual').addEventListener('click', e => { quality = { auto: 'high', high: 'low', low: 'auto' }[quality]; e.currentTarget.textContent = 'Grafik: ' + { auto: 'Auto', high: 'Hoch', low: 'Niedrig' }[quality]; applyQuality(); });
-  G.strg = (() => { try { return localStorage.getItem('myhood_strg2') || 'dreh'; } catch (e) { return 'dreh'; } })(); const sb = $('strg'), NM = { dreh: 'Kamera dreht mit, Links/Rechts', lenk: 'Lenkschieber + Pedale', einfach: 'Nur Stick' }, st = () => { sb.textContent = 'Handy-Steuerung: ' + NM[G.strg]; }; st(); sb.addEventListener('click', () => { G.strg = { dreh: 'lenk', lenk: 'einfach', einfach: 'dreh' }[G.strg]; try { localStorage.setItem('myhood_strg2', G.strg); } catch (e) { } st(); });
+  G.strg = (() => { try { return localStorage.getItem('myhood_strg3') || 'tasten'; } catch (e) { return 'tasten'; } })(); const sb = $('strg'), NM = { tasten: 'Links/Rechts-Tasten, Karte fest', dreh: 'Links/Rechts-Tasten, Karte dreht mit', lenk: 'Lenkschieber + Pedale', einfach: 'Nur Stick' }, st = () => { sb.textContent = 'Handy-Steuerung: ' + NM[G.strg]; }; st(); sb.addEventListener('click', () => { G.strg = { tasten: 'dreh', dreh: 'lenk', lenk: 'einfach', einfach: 'tasten' }[G.strg]; try { localStorage.setItem('myhood_strg3', G.strg); } catch (e) { } st(); });
   $('snd').addEventListener('click', e => { Sfx.on = !Sfx.on; e.currentTarget.textContent = 'Ton: ' + (Sfx.on ? 'An' : 'Aus'); });
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !G.isTouch) { G.isTouch = true; document.body.classList.toggle('touch', G.started); } }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.started && !G.paused) pause(); });
@@ -72,8 +72,8 @@ function updateCamera(dt) {
   else {
     H = (Innen.b ? Innen.camH : p.onFoot ? 92 : (G.isTouch ? 150 : 104) + Math.min(sp, 46) * 1.3) * zoom; if (asp < 1) H *= 1 + (1 / asp - 1) * 0.5;
     G.camH += (H - G.camH) * Math.min(1, dt * (H > G.camH ? 2.4 : 1.4)); H = G.camH;
-    const dreh = G.isTouch && G.strg === 'dreh' && !!p.inVeh && !Innen.b, k = p.onFoot ? 0.25 : dreh ? 0.2 : G.isTouch ? 1.0 : 0.55; camA += angDiff(camA, dreh ? p.inVeh.h : -Math.PI / 2) * Math.min(1, dt * (dreh ? 3.4 : 5)); G.camA = camA;
-    const vor = dreh ? H * 0.115 : 0; lax += (p.vx * k + Math.cos(camA) * vor - lax) * Math.min(1, dt * 2.6); laz += (p.vz * k + Math.sin(camA) * vor - laz) * Math.min(1, dt * 2.6);
+    const dreh = G.isTouch && G.strg === 'dreh' && !!p.inVeh && !Innen.b, k = p.onFoot ? 0.25 : dreh ? 0.2 : G.isTouch ? 0.5 : 0.55; camA += angDiff(camA, dreh ? p.inVeh.h : -Math.PI / 2) * Math.min(1, dt * (dreh ? 3.4 : 5)); G.camA = camA;
+    const fest = G.isTouch && !!p.inVeh && !dreh && !Innen.b, vor = dreh ? H * 0.115 : fest ? H * 0.07 * Math.min(1, sp / 6) : 0, va = dreh ? camA : p.inVeh ? p.inVeh.h : 0, tr = dreh ? 2.6 : 1.4; let zx = p.vx * k + Math.cos(va) * vor, zz = p.vz * k + Math.sin(va) * vor; if (fest) { const gr = H * 0.268 * 0.3 * Math.min(1, sp / 8); zx = clamp(Math.cos(va) * H, -gr * asp, gr * asp); zz = clamp(Math.sin(va) * H, -gr, gr); } lax += (zx - lax) * Math.min(1, dt * tr); laz += (zz - laz) * Math.min(1, dt * tr);
     cx += (p.x + lax - cx) * Math.min(1, dt * 9); cz += (p.z + laz - cz) * Math.min(1, dt * 9);
   }
   let sx = 0, sz = 0; if (G.shake > 0.01) { sx = (Math.random() - 0.5) * G.shake * 2.2; sz = (Math.random() - 0.5) * G.shake * 2.2; G.shake *= Math.exp(-5 * dt); }

@@ -91,7 +91,7 @@ function blasen(dt) { for (let i = Leben.blasen.length - 1; i >= 0; i--) { const
 function zeuge(x, z, r) {
   if (G.t < Leben.rufT || Innen.b) return; const p = G.player; let b = null, bd = 1e18; for (const q of G.peds) { if (q.isPlayer || q.innen || q.state === 'down') continue; const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < r * r && d < bd && Math.hypot(q.x - p.x, q.z - p.z) < G.viewR) { bd = d; b = q; } }
   if (!b) return; Leben.rufT = G.t + 5 + Math.random() * 5;
-  if (Math.random() < 0.3 && G.wanted < 3) { blase(b, 'Mach kää Fisimatente – ich ruf die Polizei!', '#ff5a4a'); const q = b; setTimeout(() => { if (q.state !== 'down' && G.peds.includes(q) && !G.player.dead) { addCrime(6); if (G.wanted) say('Ein Zeuge hat dich gemeldet.', 2.5); } }, 2600); }
+  if (Math.random() < 0.1 && G.wanted < 2) { blase(b, 'Mach kää Fisimatente – ich ruf die Polizei!', '#ff5a4a'); const q = b; setTimeout(() => { if (q.state !== 'down' && G.peds.includes(q) && !G.player.dead) { addCrime(6); if (G.wanted) say('Ein Zeuge hat dich gemeldet.', 2.5); } }, 2600); }
   else blase(b, RUFE[Math.floor(Math.random() * RUFE.length)]);
 }
 
