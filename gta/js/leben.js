@@ -118,7 +118,7 @@ function fussball(dt) {
   if (FB.an && d > 330) { G.scene.remove(FB.g); FB.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); FB.an = false; return; }
   if (!FB.an) return; const b = FB.ball, hl = P.L / 2, hb = P.B / 2;
   b.u += b.vu * dt; b.v += b.vv * dt; const k = Math.exp(-0.9 * dt); b.vu *= k; b.vv *= k; if (Math.abs(b.v) > hb) { b.v = Math.sign(b.v) * hb; b.vv *= -0.6; }
-  if (Math.abs(b.u) > hl) { if (Math.abs(b.v) < 6.6) { const t = b.u > 0 ? 0 : 1; FB.tore[t]++; if (d < 150) { say(`TOR für ${t ? 'Enzweiler' : 'Hammerstein'}! Es steht ${FB.tore[0]} : ${FB.tore[1]}`, 3.5); Sfx.play('pass'); } b.u = b.v = b.vu = b.vv = 0; for (const s of FB.sp) { s.u = s.hu; s.v = s.hv; } } else { b.u = Math.sign(b.u) * hl; b.vu *= -0.6; } }
+  if (Math.abs(b.u) > hl) { if (Math.abs(b.v) < 6.6) { const t = b.u > 0 ? 0 : 1; FB.tore[t]++; if (d < 150) { say(`TOR für ${t ? 'Enzweiler' : 'Hammerstein'}! Es steht ${FB.tore[0]} : ${FB.tore[1]}`, 3.5); Sfx.tone(2900, 0.7, 'square', 0.03, 2500); Sfx.burst(1.6, 0.12, 'bandpass', 900); } b.u = b.v = b.vu = b.vv = 0; for (const s of FB.sp) { s.u = s.hu; s.v = s.hv; } } else { b.u = Math.sign(b.u) * hl; b.vu *= -0.6; } }
   // Spieler fährt oder läuft über den Platz: der Ball springt weg
   { const rx = p.x - P.x, rz = p.z - P.z, pu = rx * P.c - rz * P.s, pv = rx * P.s + rz * P.c; if (Math.hypot(pu - b.u, pv - b.v) < (p.inVeh ? 2.6 : 1.0)) { const sp = Math.hypot(p.vx, p.vz) + 6; b.vu = (b.u - pu) * sp * 0.6 + (p.vx * P.c - p.vz * P.s); b.vv = (b.v - pv) * sp * 0.6 + (p.vx * P.s + p.vz * P.c); } }
   for (const t of [0, 1]) { const mann = FB.sp.filter(s => s.t === t && s.i > 0).sort((x, y) => Math.hypot(x.u - b.u, x.v - b.v) - Math.hypot(y.u - b.u, y.v - b.v)), ri = t ? -1 : 1;
@@ -151,3 +151,41 @@ function zug(dt) {
 const init0 = Leben.init, upd0 = Leben.update;
 Leben.init = function () { init0(); zugInit(); };
 Leben.update = function (dt) { upd0(dt); const p = G.player; if (!p) return; fussball(dt); zug(dt); plausch(dt); };
+
+/* ---------------- Geräusche der Orte: Wasser an der Nahe, Regen, Stimmen, Grill, Kasse, Orgel, Bahnhofsgong ---------------- */
+const KL = { ok: false, t: 0, wasser: 0, ev: 0 };
+function klangBau() {
+  const c = Sfx.ctx; if (!c || !Sfx.noise || !Sfx.master) return false; const src = c.createBufferSource(); src.buffer = Sfx.noise; src.loop = true; src.start();
+  const kanal = (typ, f, q) => { const fl = c.createBiquadFilter(); fl.type = typ; fl.frequency.value = f; if (q) fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; src.connect(fl); fl.connect(g); g.connect(Sfx.master); return g; };
+  KL.w = kanal('lowpass', 620); KL.r = kanal('highpass', 2600); KL.z = kanal('bandpass', 6200, 0.9); KL.m = kanal('bandpass', 380, 0.7); KL.m2 = kanal('bandpass', 950, 1.4);
+  const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = 98; o.start(); KL.b = c.createGain(); KL.b.gain.value = 0; o.connect(KL.b); KL.b.connect(Sfx.master); return KL.ok = true;
+}
+function klang(dt) {
+  if (!KL.ok && !klangBau()) return; const c = Sfx.ctx, p = G.player, o = Innen.b, t = c.currentTime, an = Sfx.on && !G.paused ? 1 : 0, setz = (g, v) => g.gain.setTargetAtTime(v * an, t, 0.35);
+  KL.t -= dt; if (KL.t <= 0) { KL.t = 0.4; let n = 0; if (!o) for (let k = 0; k < 8; k++) { const a = k * 0.785; if (imWasser(p.x + Math.cos(a) * 14, p.z + Math.sin(a) * 14)) n += 1.5; if (imWasser(p.x + Math.cos(a) * 34, p.z + Math.sin(a) * 34)) n += 0.6; } KL.wasser = Math.min(1, n / 7); }
+  const typ = o ? typVon(o) : '', leute = o ? Math.min(1, Innen.leute.length / 4) : 0, doener = o && istDoener(o) && typ === 'lokal', pk = o ? o.pk : '';
+  const markt = !o && W.markt && Math.hypot(p.x - W.markt.x, p.z - W.markt.z) < 45, bstg = !o && W.bahnsteig && Math.hypot(p.x - W.bahnsteig.x, p.z - W.bahnsteig.z) < 75, fb = !o && FB.an && FB.pl && Math.hypot(p.x - FB.pl.x, p.z - FB.pl.z) < 110;
+  setz(KL.w, KL.wasser * (0.11 + 0.03 * Math.sin(G.t * 0.9))); setz(KL.r, Leben.regen ? (o ? 0.012 : 0.05) : 0); setz(KL.z, doener ? 0.022 + 0.006 * Math.sin(G.t * 7) : 0);
+  const stimmen = o ? (/lokal|laden|bahnhof|friseur|theater|schule|sport/.test(typ) ? leute : /amt|klinik|museum|hotel/.test(typ) ? leute * 0.35 : 0) : markt ? 0.9 : fb ? 0.8 : bstg ? 0.5 : 0;
+  setz(KL.m, stimmen * (0.035 + 0.012 * Math.sin(G.t * 2.3) + 0.008 * Math.sin(G.t * 5.1))); setz(KL.m2, stimmen * (0.01 + 0.006 * Math.sin(G.t * 3.7)));
+  setz(KL.b, o && (pk === 'supermarket' || pk === 'bakery' || pk === 'cafe' || doener || pk === 'fuel') ? 0.014 : 0);
+  KL.ev -= dt; if (KL.ev > 0) return; const z = Math.random();
+  if (o) {
+    if (pk === 'supermarket' || pk === 'mall' || pk === 'variety_store') { KL.ev = 1.2 + z * 2.6; Sfx.tone(1040, 0.07, 'square', 0.035); }
+    else if (typ === 'kirche') { KL.ev = 3.6; const A = [[196, 247, 294], [174.6, 220, 261.6], [220, 277, 330], [196, 247, 294]][Math.floor(G.t / 3.6) % 4]; for (const f of A) { Sfx.tone(f, 3.4, 'sine', 0.028); Sfx.tone(f * 2, 3.2, 'triangle', 0.008); } }
+    else if (typ === 'moschee') { KL.ev = 9; }
+    else if (doener) { KL.ev = 2.2; Sfx.burst(0.09, 0.05, 'highpass', 5200); Sfx.burst(0.06, 0.04, 'highpass', 6800, 0.22); }
+    else if (typ === 'friseur') { KL.ev = 0.35 + z * 0.5; Sfx.burst(0.03, 0.035, 'highpass', 4800); }
+    else if (/pub|bar/.test(pk || '') || (typ === 'lokal' && z < 0.5)) { KL.ev = 2 + z * 5; Sfx.tone(2300 + z * 900, 0.09, 'sine', 0.03); }
+    else if (typ === 'bahnhof') { KL.ev = 22; for (const [f, w] of [[659, 0], [523, 0.5], [587, 1.0], [440, 1.5]]) Sfx.tone(f, 0.9, 'sine', 0.06, 0, w); }
+    else if (typ === 'wohnung') { KL.ev = 0.5 + z * 1.6; if (Innen.A.length) Sfx.tone(260 + z * 380, 0.12, 'triangle', 0.012); }
+    else if (pk === 'bank' || typ === 'amt') { KL.ev = 2.5 + z * 4; Sfx.burst(0.04, 0.02, 'bandpass', 2600); }
+    else if (EDEL(o)) { KL.ev = 0.12; Sfx.burst(0.1, 0.012, 'highpass', 7000); }
+    else KL.ev = 2;
+  } else if (bstg) { KL.ev = 26; for (const [f, w] of [[659, 0], [523, 0.5], [587, 1.0], [440, 1.5]]) Sfx.tone(f, 0.9, 'sine', 0.05, 0, w); }
+  else if (fb && z < 0.25) { KL.ev = 6 + z * 20; Sfx.tone(2900, 0.5, 'square', 0.02, 2700); }
+  else if (KL.wasser > 0.5 && z < 0.3) { KL.ev = 3 + z * 9; Sfx.tone(1900 + z * 1200, 0.1, 'sine', 0.012, 2600); }
+  else KL.ev = 1.5;
+}
+const upd1 = Leben.update;
+Leben.update = function (dt) { upd1(dt); klang(dt); };

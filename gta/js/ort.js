@@ -7,6 +7,7 @@ const AS = 2048, ATL = [], CACHE = new Map();
 const STIL = {
   strasse: { f: '800 34px Rubik, sans-serif', h: 46, fg: '#f1eee2', pad: 4 },
   zone: { f: '800 34px Rubik, sans-serif', h: 46, fg: '#4a4234', pad: 4 },
+  schild: { f: '700 30px Rubik, sans-serif', h: 48, fg: '#ffffff', bg: '#1b4c9c', rim: '#ffffff', pad: 18 },
   name: { f: '700 30px Rubik, sans-serif', h: 48, fg: '#ffe2a0', bg: '#151a25', rim: '#c9962b', pad: 18 },
   gross: { f: '36px Bungee, Rubik, sans-serif', h: 60, fg: '#ffffff', out: '#0e1118', pad: 10 },
   nr: { f: '800 30px Rubik, sans-serif', h: 44, fg: '#16306b', bg: '#f6f3e8', rim: '#16306b', pad: 12 },
@@ -58,6 +59,18 @@ export function ortBauen(X) {
     if (L.some(p => Math.hypot(p[0] - mx, p[1] - mz) < 110)) continue;
     let dx = e.dx, dz = e.dz; if (dx < -0.25 || (Math.abs(dx) <= 0.25 && dz > 0)) { dx = -dx; dz = -dz; }
     const o = e.auto && !e.ow && e.w >= 11 ? e.w / 4 : 0; flach(en, mx - dz * o, 0.13, mz + dx * o, dx, dz, h); L.push([mx, mz]); gesetzt.set(e.name, L); nNamen++;
+  }
+  { // Bahnhof: Empfangsgebäude benennen, Bahnsteige mit Dach am Gleis
+    const bf = D.orte.find(p => p.n === 'Bahnhof'); if (bf) {
+      let b = null, bd = 130 * 130; for (const o of W.buildings) { const d = (o.x - bf.x) ** 2 + (o.z - bf.z) ** 2; if (d < bd) { bd = d; b = o; } } if (b) { b.n = 'Bahnhof'; b.pk = 'station'; b.typ = 'bahnhof'; }
+      let best = null, be = 200 * 200; for (const l of D.bahn) for (let i = 0; i < l.length - 1; i++) { const ax = l[i][0], az = l[i][1], dx = l[i + 1][0] - ax, dz = l[i + 1][1] - az, len = Math.hypot(dx, dz) || 1, t = clamp(((bf.x - ax) * dx + (bf.z - az) * dz) / (len * len), 0, 1), px = ax + dx * t, pz = az + dz * t, d = (px - bf.x) ** 2 + (pz - bf.z) ** 2; if (d < be) { be = d; best = { x: px, z: pz, ux: dx / len, uz: dz / len }; } }
+      if (best) { const R_ = Math.atan2(-best.uz, best.ux), o = { x: best.x, z: best.z, cR: Math.cos(R_), sR: Math.sin(R_) }, st = C(0xb9b7b0), ka = C(0xf2f2ea), da = C(0x5a6b7a), si = eintrag('Idar-Oberstein', 'schild');
+        for (const s of [-1, 1]) { const z0 = s * 4.4, z1 = s * 9.0, a = Math.min(z0, z1), b_ = Math.max(z0, z1); obox(g.misc, o, -62, a, 62, b_, 0, 0.4, st, C(0xc9c6bd)); obox(g.mark, o, -62, s * 4.5 - 0.2, 62, s * 4.5 + 0.2, 0.4, 0.42, ka, ka);
+          obox(g.misc, o, -34, s * 5.6 - 1.9, 34, s * 5.6 + 1.9 + s * 1.2, 3.6, 3.8, da, C(0x74889a)); for (let u = -32; u <= 32; u += 8) obox(g.misc, o, u - 0.12, s * 7 - 0.12, u + 0.12, s * 7 + 0.12, 0.4, 3.6, grau, grau);
+          for (const u of [-20, -4, 12, 28]) obox(g.misc, o, u - 1.2, s * 7.8 - 0.3, u + 1.2, s * 7.8 + 0.3, 0.4, 1.0, C(0x7a5a3c), C(0x9a7a55));
+          const [sx, sz] = [o.x + (-44) * o.cR + s * 6.5 * o.sR, o.z - (-44) * o.sR + s * 6.5 * o.cR]; flach(si, sx, 2.9, sz, o.cR, -o.sR, 1.9, 14); g.misc.box(sx - 0.1, 0.4, sz - 0.1, sx + 0.1, 2.8, sz + 0.1, grau); }
+        W.bahnsteig = { x: best.x, z: best.z }; }
+    }
   }
   /* ---- Häuser: Hausnummer auf dem Vordach, Name des Ortes auf dem Dach ---- */
   const gross = new Set(D.orte.filter(p => p.big).map(p => p.n)), hatGross = new Set(); let nNr = 0;

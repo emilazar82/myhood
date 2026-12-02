@@ -45,6 +45,7 @@ function init() {
   start.addEventListener('click', go);
   fresh.addEventListener('click', () => { resetSave(); location.reload(); });
   $('qual').addEventListener('click', e => { quality = { auto: 'high', high: 'low', low: 'auto' }[quality]; e.currentTarget.textContent = 'Grafik: ' + { auto: 'Auto', high: 'Hoch', low: 'Niedrig' }[quality]; applyQuality(); });
+  G.strg = (() => { try { return localStorage.getItem('myhood_strg') || 'lenk'; } catch (e) { return 'lenk'; } })(); const sb = $('strg'), st = () => { sb.textContent = 'Handy-Steuerung: ' + (G.strg === 'einfach' ? 'Einfach (Stick)' : 'Lenkrad + Pedale'); }; st(); sb.addEventListener('click', () => { G.strg = G.strg === 'einfach' ? 'lenk' : 'einfach'; try { localStorage.setItem('myhood_strg', G.strg); } catch (e) { } st(); });
   $('snd').addEventListener('click', e => { Sfx.on = !Sfx.on; e.currentTarget.textContent = 'Ton: ' + (Sfx.on ? 'An' : 'Aus'); });
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !G.isTouch) { G.isTouch = true; document.body.classList.toggle('touch', G.started); } }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.started && !G.paused) pause(); });
@@ -69,9 +70,9 @@ function updateCamera(dt) {
   const p = G.player, sp = Math.hypot(p.vx, p.vz), asp = camera.aspect; let H;
   if (!G.started) { const t = performance.now() / 1000; cx = p.x + Math.sin(t * 0.11) * 46 + 30; cz = p.z + Math.cos(t * 0.09) * 34 + 30; H = 150; G.camH = H; }
   else {
-    H = (Innen.b ? Innen.camH : p.onFoot ? 92 : 104 + Math.min(sp, 46) * 1.3) * zoom; if (asp < 1) H *= 1 + (1 / asp - 1) * 0.5;
+    H = (Innen.b ? Innen.camH : p.onFoot ? 92 : (G.isTouch ? 122 : 104) + Math.min(sp, 46) * 1.3) * zoom; if (asp < 1) H *= 1 + (1 / asp - 1) * 0.5;
     G.camH += (H - G.camH) * Math.min(1, dt * (H > G.camH ? 1.6 : 0.9)); H = G.camH;
-    const k = p.onFoot ? 0.25 : 0.55; lax += (p.vx * k - lax) * Math.min(1, dt * 2.2); laz += (p.vz * k - laz) * Math.min(1, dt * 2.2);
+    const k = p.onFoot ? 0.25 : G.isTouch ? 1.0 : 0.55; lax += (p.vx * k - lax) * Math.min(1, dt * 2.2); laz += (p.vz * k - laz) * Math.min(1, dt * 2.2);
     cx += (p.x + lax - cx) * Math.min(1, dt * 9); cz += (p.z + laz - cz) * Math.min(1, dt * 9);
   }
   let sx = 0, sz = 0; if (G.shake > 0.01) { sx = (Math.random() - 0.5) * G.shake * 2.2; sz = (Math.random() - 0.5) * G.shake * 2.2; G.shake *= Math.exp(-5 * dt); }

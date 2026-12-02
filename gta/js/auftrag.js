@@ -2,7 +2,7 @@
 import { THREE, G, In, clamp, angDiff } from './core.js';
 import { W, curbNear, randomCurb, blockedPoint, collideCircle, nodePos, edgesNear } from './world.js';
 import { Innen, hausName, typVon, istDoener } from './innen.js';
-import { spawnVehicle, clearAround, setWanted, spawnPed, knock, hurt } from './actors.js';
+import { spawnVehicle, removeVehicle, clearAround, setWanted, spawnPed, knock, hurt } from './actors.js';
 import { addMarker, delMarker, objective, say, big, addMoney, S, auftragFertig } from './game.js';
 import { FX, Sfx } from './fx.js';
 import { sprich } from './leben.js';
@@ -127,6 +127,18 @@ const DEF = [
     schritte: [{ text: 'Steig in den Fahrschulwagen.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.8, 9); clearAround(c.x, c.z, 9); d.v = spawnVehicle('saba', c.x, c.z, c.h || 0, { col: 0xf4f4f0 }); d.v.mission = true; d.schaden = 0; d.blitz = 0; d.fehler = 0; d.c = [P()]; for (let k = 0; k < 5; k++) d.c.push(fern(d.c[k], 200, 420)); }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 4, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
       ...[1, 2, 3, 4, 5].map(k => ({ text: d => `Prüfungspunkt ${k} von 5 – höchstens 50 km/h! Fehler: ${d.fehler} von 3`, behalte: 1, auto: 1, halt: 1, ziel: d => d.c[k], tick: d => { const v = P().inVeh; if (d.schaden > 5) return 'fail:Kratzer am Fahrschulwagen – durchgefallen.'; if (v === d.v && Math.hypot(v.vx, v.vz) > 14.6) { d.blitz += G.dt; if (d.blitz > 1.6) { d.blitz = -2; d.fehler++; blitz(); say('Geblitzt! „Fuß vom Gas, das sind hier 50!“', 3); if (d.fehler >= 3) return 'fail:Dreimal zu schnell – durchgefallen.'; } } else if (d.blitz > 0) d.blitz = 0; return 0; } }))],
     lohn: d => 220 - d.fehler * 50, ende: d => d.fehler ? 'Bestanden, aber knapp.' : 'Fehlerfrei bestanden!' },
+  { id: 'abschlepp', titel: 'Abschleppdienst', geber: 'Meister vom Autoservice', at: () => haus(/Autoservice/) || welt(-500, 200), brief: '„Drei Falschparker stehen in der Stadt rum. Fahr mit der Pritsche hin, häng sie an und bring sie auf den Hof. Aber heil!“',
+    vor: d => { d.hof = curbNear(d.geber.x, d.geber.z, 1.9, 9); d.geld = 0; return true; },
+    schritte: [{ text: 'Steig in den Abschleppwagen.', start: d => { clearAround(d.hof.x, d.hof.z, 10); d.v = spawnVehicle('vanet', d.hof.x, d.hof.z, d.hof.h || 0, { col: 0xf2b01e }); d.v.mission = true; d.schaden = 0; }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 4, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
+      ...[0, 1, 2].flatMap(k => [
+        { text: `Falschparker ${k + 1} von 3: fahr hin und halt direkt daneben an.`, behalte: 1, auto: 1, halt: 1, start: d => { const c = fern(d.hof, 260, 800); clearAround(c.x, c.z, 7); d.fp = spawnVehicle(['saba', 'paykar', 'mini', 'kombi', 'oldi'][Math.floor(Math.random() * 5)], c.x, c.z, c.h || 0); d.fp.mission = true; d.fp.pristine = false; }, ziel: d => ({ x: d.fp.x, z: d.fp.z, r: 7, follow: d.fp, farbe: 0xff9a1e }), nimm: d => { d.hk = d.fp; d.s0 = d.schaden; Sfx.play('door'); say('Klack – angehängt. Jetzt vorsichtig zum Hof.', 3); } },
+        { text: 'Schlepp den Wagen auf den Hof vom Autoservice – nicht rempeln!', behalte: 1, auto: 1, halt: 1, ziel: d => ({ ...d.hof, r: 7 }), tick: d => { const t = d.v, c = d.hk; if (!c || c.gone) return 'fail:Der Falschparker ist weg.'; const ab = t.spec.L / 2 + c.spec.L / 2 + 0.7; c.x = t.x - Math.cos(t.h) * ab; c.z = t.z - Math.sin(t.h) * ab; c.h = t.h; c.vx = t.vx; c.vz = t.vz; c.av = 0; return 0; }, nimm: d => { const g = d.schaden - d.s0 < 3 ? 110 : 70; d.geld += g; removeVehicle(d.hk); d.hk = null; say(`Abgeliefert. +${g} €`, 3); } }])],
+    lohn: d => d.geld, ende: () => 'Der Hof ist voll, der Meister zufrieden.', aus: d => { for (const c of [d.hk, d.fp]) if (c && !c.gone) c.mission = false; } },
+  { id: 'pizza', titel: 'Pizzabote', geber: 'Pizzabäcker', at: () => haus(/Jalapeños Pizza/) || haus(/Pizz/) || welt(1100, -300), brief: '„Vier Pizzen, vier Adressen, und der Roller steht vor der Tür. Wer zu spät kommt, kriegt kein Trinkgeld!“',
+    vor: d => { d.h = haeuser(d.geber, 4, 120, 1100, o => o.a && typVon(o) === 'wohnung', 120); d.geld = 0; return d.h.length === 4; },
+    schritte: [{ text: 'Steig auf den Lieferroller.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.6, 8); clearAround(c.x, c.z, 6); d.v = spawnVehicle('roller', c.x, c.z, c.h || 0, { col: 0xc21d2b }); d.v.mission = true; }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 3, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
+      ...[0, 1, 2, 3].map(k => ({ text: d => `Pizza ${k + 1} von 4: ${d.h[k].a} – lauf in die Haustür.`, haus: d => d.h[k], nurTuer: 1, zeit: k ? 0 : d => dist(d.geber, d.h[0]) / 10 + 40, plusZeit: k ? d => dist(d.h[k - 1], d.h[k]) / 10 + 22 : 0, nimm: d => { const g = 12 + Math.min(18, Math.round((A.timer || 0) * 0.5)); d.geld += g; say(['„Endlich! Riecht gut.“', '„Mit extra Käse? Perfekt.“', '„Stimmt so, Junge.“', '„Noch heiß – danke!“'][k] + ` +${g} €`, 3.2); } }))],
+    lohn: d => d.geld + 20, ende: () => 'Alle Pizzen ausgeliefert.' },
 ];
 function rauch(v) { if (Math.random() < G.dt * 14) FX.fire(v.x + (Math.random() - 0.5) * 2, 1.4, v.z + (Math.random() - 0.5) * 2); }
 function blitz() { Sfx.play('coin'); const e = document.getElementById('hurt'); if (e) { e.style.transition = 'none'; e.style.background = '#fff'; e.style.opacity = '0.85'; setTimeout(() => { e.style.transition = 'opacity .5s'; e.style.opacity = '0'; setTimeout(() => { e.style.background = ''; e.style.transition = ''; e.style.opacity = ''; }, 600); }, 60); } }
@@ -171,7 +183,7 @@ A.update = function (dt) {
   if (d.v && d.v.wreck && A.akt.id === 'brand' && A.i < 2) return A.abbruch('Das Auto ist an der Tankstelle hochgegangen.');
   if (s.tick) { const r = s.tick(d); if (r === 'ok') return weiter(); if (typeof r === 'string' && r.startsWith('fail:')) return A.abbruch(r.slice(5)); }
   let text = typeof s.text === 'function' ? s.text(d) : s.text;
-  if (s.behalte && d.v && v !== d.v) { objective('Steig wieder in das Taxi!'); if (A.m) A.m.g.visible = false; return; } else if (A.m) A.m.g.visible = true;
+  if (s.behalte && d.v && v !== d.v) { objective('Steig wieder ein: ' + d.v.spec.name + '!'); if (A.m) A.m.g.visible = false; return; } else if (A.m) A.m.g.visible = true;
   if (A.haus) {
     const drin = Innen.b === A.haus;
     if (drin && s.nurTuer) { if (s.nimm) s.nimm(d); return weiter(); }

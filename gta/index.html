@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>myhood – Idar-Oberstein im GTA1-Stil</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="myhood – Open-World-Actionspiel aus der Vogelperspektive im Stil der 90er im echten Idar-Oberstein: echte Straßen mit Namen auf der Fahrbahn, jedes Haus betretbar und eingerichtet, 19 Aufträge, Autos, Verkehr und Polizei. Spielbar am PC und auf dem Handy.">
+<meta name="description" content="myhood – Open-World-Actionspiel aus der Vogelperspektive im Stil der 90er im echten Idar-Oberstein: echte Straßen mit Namen auf der Fahrbahn, jedes Haus betretbar und eingerichtet, 21 Aufträge, Autos, Verkehr und Polizei. Spielbar am PC und auf dem Handy.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;700&family=Vazirmatn:wght@600;700&display=swap" rel="stylesheet">
@@ -76,6 +76,12 @@ body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 232px);left:12px;ri
 #touch button{position:absolute;pointer-events:auto;border:2px solid rgba(255,255,255,.55);background:rgba(11,16,32,.55);color:#fff;font:700 13px Rubik,sans-serif;border-radius:50%;text-shadow:0 1px 2px #000;padding:0;touch-action:none}
 #touch button.down{background:rgba(242,176,30,.8);color:#000;transform:scale(.94)}
 #bAct{right:var(--pad-r);bottom:calc(var(--pad-b) + 8px);width:92px;height:92px;border-color:var(--saf)!important}
+#bGas,#bBrems{display:none}
+body.lenk #bGas{display:block;right:var(--pad-r);bottom:calc(var(--pad-b) + 8px);width:104px;height:104px;border-color:#35e06a!important;font-size:17px!important}
+body.lenk #bBrems{display:block;right:calc(var(--pad-r) + 112px);bottom:calc(var(--pad-b) + 8px);width:84px;height:84px;border-color:#ff5a4a!important}
+body.lenk #bAct{display:none}body.lenk #bEnter{right:calc(var(--pad-r) + 4px);bottom:calc(var(--pad-b) + 122px);width:58px;height:58px}body.lenk #bHorn{right:calc(var(--pad-r) + 70px);bottom:calc(var(--pad-b) + 122px)}body.lenk #bTaxi{right:calc(var(--pad-r) + 136px);bottom:calc(var(--pad-b) + 104px)}
+body.lenk #bRadio{left:auto;right:calc(var(--pad-r) + 138px);bottom:calc(var(--pad-b) + 132px)}
+body.lenk #stick{width:176px;height:76px;margin:-38px 0 0 -88px;border-radius:38px}body.lenk #knob{left:61px;top:11px}body.lenk #stick::before,body.lenk #stick::after{content:"◀";position:absolute;top:26px;left:12px;font-size:16px;opacity:.6}body.lenk #stick::after{content:"▶";left:auto;right:12px}
 #bEnter{right:calc(var(--pad-r) + 100px);bottom:calc(var(--pad-b) + 8px);width:70px;height:70px;border-color:var(--tq)!important}
 #bHorn{right:calc(var(--pad-r) + 6px);bottom:calc(var(--pad-b) + 110px);width:60px;height:60px}
 #bTaxi{right:calc(var(--pad-r) + 76px);bottom:calc(var(--pad-b) + 90px);width:60px;height:60px;border-color:#ffd21e!important;color:#ffd21e!important}
@@ -138,6 +144,8 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <div id="stick"><div id="knob"></div></div>
     <button data-btn="act" id="bAct">BREMSE</button>
     <button data-btn="enter" id="bEnter">REIN</button>
+    <button data-btn="gas" id="bGas">GAS</button>
+    <button data-btn="brems" id="bBrems">BREMSE</button>
     <button data-btn="horn" id="bHorn">HUPE</button>
     <button data-btn="taxi" id="bTaxi" class="hide">TAXI</button>
     <button data-btn="radio" id="bRadio" aria-label="Radio">♪</button>
@@ -152,16 +160,16 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
 <div id="menu">
   <div class="mwrap">
     <h1 class="logo">MYHOOD<span>IDAR-OBERSTEIN</span></h1>
-    <p class="sub2">Die Edelsteinstadt von oben · ganze Stadt, 19 Aufträge</p>
+    <p class="sub2">Die Edelsteinstadt von oben · ganze Stadt, 21 Aufträge</p>
     <button id="start" class="btn" disabled>LADE STADT …</button>
     <p class="quelle" style="font:500 10.5px/1.4 Rubik,sans-serif;opacity:.7;margin-top:10px">Kartendaten: © GeoBasis-DE / LVermGeo RP (dl-de/by-2-0) · © OpenStreetMap-Mitwirkende (ODbL)</p>
-    <div><button id="fresh" class="btn2 hide">Neues Spiel</button><button id="qual" class="btn2">Grafik: Auto</button><button id="snd" class="btn2">Ton: An</button></div>
+    <div><button id="fresh" class="btn2 hide">Neues Spiel</button><button id="qual" class="btn2">Grafik: Auto</button><button id="snd" class="btn2">Ton: An</button><button id="strg" class="btn2">Handy-Steuerung</button></div>
     <div id="load">Die Stadt wird gebaut …</div>
     <div class="help">
       <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: schießen<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
-      <div><h3>Handy / Tablet</h3>Linker Daumen: Stick – im Auto einfach in die Richtung ziehen, in die du fahren willst.<br>Rechts: <b>REIN/RAUS</b>, <b>BREMSE</b> (Handbremse, zu Fuß Feuer), <b>HUPE</b>.<br>Minikarte antippen = Stadtplan. Am besten im Querformat.</div>
-      <div><h3>So läuft's</h3>Folge dem gelben Pfeil zum klingelnden Telefon für Missionen. Jedes Auto lässt sich nehmen. Grüne Marker: umlackieren löscht die Fahndung. Pinker Marker in Shush: Autos verkaufen.</div>
-      <div><h3>Geld verdienen</h3>Taxi-Schichten (Taste T im Taxi), Autos verkaufen und 14 versteckte Goldmünzen. Die Aufträge folgen. Spielstand wird in diesem Browser gespeichert.</div>
+      <div><h3>Handy / Tablet</h3>Zu Fuß: linker Daumen = Stick. Im Auto: links der Lenkschieber, rechts <b>GAS</b> und <b>BREMSE</b> (beide zusammen = Handbremse). Wer lieber nur mit dem Stick fährt, stellt oben „Handy-Steuerung: Einfach“ ein.<br>Minikarte antippen = Stadtplan.</div>
+      <div><h3>So läuft's</h3>Folge dem gelben Pfeil zum türkisen Kreis: Das ist der nächste Auftraggeber. Jedes Fahrzeug lässt sich nehmen, jedes Haus betreten. Grüne Marker: umlackieren löscht die Fahndung. Über die Nahe geht es nur auf Brücken.</div>
+      <div><h3>Geld verdienen</h3>Aufträge und Nebenjobs (Karte: „A“), Taxi-Schichten, Autos verkaufen, Rohachate an den Felsen sammeln, schleifen lassen und an der Börse verkaufen. Geld auf der Bank ist sicher. Der Spielstand liegt in diesem Browser.</div>
     </div>
     <p class="fine">Fiktives Spiel. Figuren, Fahrzeuge, Marken und Ereignisse sind frei erfunden; die Stadt ist eine stilisierte Miniatur.</p>
   </div>

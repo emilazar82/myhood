@@ -84,7 +84,7 @@ export class GeoB {
 export const M4 = (x, y, z, sx = 1, sy = sx, sz = sx, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
 
 /* ---------------- Eingabe ---------------- */
-export const In = { kx: 0, ky: 0, jx: 0, jy: 0, jOn: false, hb: false, act: false, horn: false, press: {} };
+export const In = { kx: 0, ky: 0, jx: 0, jy: 0, jOn: false, hb: false, act: false, horn: false, press: {}, held: {} };
 const keys = {};
 const KEYMAP = { KeyF: 'enter', Enter: 'enter', KeyE: 'enter', KeyT: 'taxi', KeyR: 'radio', KeyM: 'map', KeyP: 'pause', Escape: 'pause', KeyC: 'cam', KeyH: 'hornP' };
 export function initInput() {
@@ -106,14 +106,14 @@ export function initInput() {
   });
   zone.addEventListener('pointermove', e => {
     if (e.pointerId !== sid) return; let dx = e.clientX - sx, dy = e.clientY - sy; const l = Math.hypot(dx, dy), m = 56;
-    if (l > m) { dx *= m / l; dy *= m / l; } setKnob(dx, dy); In.jx = dx / m; In.jy = -dy / m;
+    if (document.body.classList.contains('lenk')) { dy = 0; dx = Math.max(-m, Math.min(m, dx)); } else if (l > m) { dx *= m / l; dy *= m / l; } setKnob(dx, dy); In.jx = dx / m; In.jy = -dy / m;
   });
   const end = e => { if (e.pointerId !== sid) return; sid = null; In.jOn = false; In.jx = In.jy = 0; stick.classList.remove('on'); };
   zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   document.querySelectorAll('[data-btn]').forEach(b => {
     const n = b.dataset.btn;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); if (n === 'act') { In.act = true; In.hb = true; } if (n === 'horn') In.horn = true; In.press[n === 'horn' ? 'hornP' : n] = true; });
-    const up = e => { b.classList.remove('down'); if (n === 'act') { In.act = false; In.hb = false; } if (n === 'horn') In.horn = false; };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); In.held[n] = true; if (n === 'act') { In.act = true; In.hb = true; } if (n === 'horn') In.horn = true; In.press[n === 'horn' ? 'hornP' : n] = true; });
+    const up = e => { b.classList.remove('down'); In.held[n] = false; if (n === 'act') { In.act = false; In.hb = false; } if (n === 'horn') In.horn = false; };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
   });
   addEventListener('contextmenu', e => e.preventDefault());

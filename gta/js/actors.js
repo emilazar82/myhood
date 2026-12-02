@@ -130,7 +130,7 @@ export function addCrime(p) { G.crime += p; let s = 0; for (let i = 1; i < CR.le
 export function setWanted(n) { stufe(n); G.crime = CR[n]; }
 
 /* ---------------- Physik ---------------- */
-export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; d *= v.spec.zaeh || 1; v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
+export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; d *= (v.spec.zaeh || 1) * (G.isTouch && v.driver === 'player' ? 0.65 : 1); v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
 function explode(v) {
   v.wreck = true; v.burn = 0; v.body.material = wreckMat; v.lights.visible = false; v.cone.visible = false; if (v.bar) { v.bar.forEach(m => m.visible = false); v.glow.visible = false; }
   FX.boom(v.x, v.z); const p = G.player, d = Math.hypot(p.x - v.x, p.z - v.z); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.4 - d / 40, 0, 1));
@@ -150,7 +150,7 @@ function stepVehicle(v, dt) {
   if (brk > 0) { const d = 20 * brk * dt; vf = Math.abs(vf) < d ? 0 : vf - Math.sign(vf) * d; }
   const roll = (0.5 + (thr === 0 ? 1.6 : 0)) * dt; vf = Math.abs(vf) < roll ? 0 : vf - Math.sign(vf) * roll;
   if (hb) { const d = 9 * dt; vf = Math.abs(vf) < d ? 0 : vf - Math.sign(vf) * d; }
-  const slide = Math.abs(vr), gl = (hb ? s.grip * 0.26 : (s.grip + 3) * (G.nass || 1)) * dt, sp0 = Math.hypot(vf, vr); vr = slide < gl ? 0 : vr - Math.sign(vr) * gl;
+  const slide = Math.abs(vr), gl = (hb ? s.grip * 0.26 : (s.grip + 3) * (G.nass || 1) * (G.isTouch && v.driver === 'player' ? 1.2 : 1)) * dt, sp0 = Math.hypot(vf, vr); vr = slide < gl ? 0 : vr - Math.sign(vr) * gl;
   if (slide > 0.01 && Math.abs(vf) > 1) { const sp1 = Math.hypot(vf, vr), want = sp1 + (sp0 - sp1) * (hb ? 0.45 : 0.72); vf = Math.sign(vf) * Math.sqrt(Math.max(0, want * want - vr * vr)); }
   const sf = clamp(Math.abs(vf) / 5, 0, 1), rate = s.steer / (1 + Math.abs(vf) / 17);
   v.h += v.steer * rate * sf * (vf < 0 ? -1 : 1) * dt * (hb ? 1.45 : 1) + v.av * dt; v.av *= Math.exp(-3.2 * dt);
@@ -350,12 +350,15 @@ function updatePlayer(dt) {
   if (In.press.enter) { In.press.enter = false; tryEnterExit(); }
   const v = p.inVeh;
   if (v) {
-    if (In.jOn) {
+    if (G.isTouch && G.strg !== 'einfach') {      // Lenkschieber links, Gas und Bremse rechts
+      const vf = v.vf || 0, sp = Math.abs(vf), emp = 1 / (1 + sp / 26), roh = Math.abs(In.jx) < 0.1 ? 0 : (In.jx - Math.sign(In.jx) * 0.1) / 0.9; v.steerIn = clamp(roh * Math.abs(roh) * 0.45 + roh * 0.55, -1, 1) * emp * (vf < -0.5 ? -1 : 1) * (vf < -0.5 ? 1 / emp : 1);
+      v.throttle = In.held.gas ? 1 : In.held.brems ? -1 : 0;
+    } else if (In.jOn) {
       const m = Math.hypot(In.jx, In.jy);
-      if (m > 0.18) { const d = angDiff(v.h, Math.atan2(-In.jy, In.jx)), vf = v.vf || 0; if (Math.abs(d) > 2.25 && vf < 5) { v.throttle = -m; v.steerIn = Math.abs(d) > 2.75 ? 0 : -Math.sign(d); } else { v.steerIn = clamp(d * 2.3, -1, 1) * (vf < -0.5 ? -1 : 1); v.throttle = m * (Math.abs(d) > 1.3 && vf > 8 ? 0.35 : 1); } }
+      if (m > 0.22) { const d = angDiff(v.h, Math.atan2(-In.jy, In.jx)), vf = v.vf || 0, tempo = G.isTouch ? clamp(1.15 - Math.abs(d) * 0.55, 0.3, 1) : 1; if (Math.abs(d) > 2.25 && vf < 5) { v.throttle = -1; v.steerIn = Math.abs(d) > 2.75 ? 0 : -Math.sign(d); } else { v.steerIn = clamp(d * (G.isTouch ? 1.6 : 2.3), -1, 1) * (vf < -0.5 ? -1 : 1); v.throttle = Math.abs(d) > 0.9 && vf > v.spec.max * 0.45 * tempo ? 0 : (G.isTouch ? 1 : m) * (Math.abs(d) > 1.3 && vf > 8 ? 0.35 : 1); } }
       else { v.throttle = 0; v.steerIn = 0; }
     } else { v.throttle = In.ky; v.steerIn = In.kx; }
-    v.brake = 0; v.hb = In.kHb || In.hb; v.horn = In.kHorn || In.horn;
+    v.brake = 0; v.hb = In.kHb || (G.isTouch && G.strg !== 'einfach' ? !!(In.held.gas && In.held.brems) : In.hb); v.horn = In.kHorn || In.horn;
     if (v.horn && !v.hornOn) scare(v.x + Math.cos(v.h) * 8, v.z + Math.sin(v.h) * 8, 11); v.hornOn = v.horn;
     p.x = v.x; p.z = v.z; p.vx = v.vx; p.vz = v.vz; p.h = v.h;
   } else {
