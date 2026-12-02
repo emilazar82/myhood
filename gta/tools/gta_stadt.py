@@ -210,11 +210,19 @@ for e_ in json.load(open(DD + '/osm.json'))['elements']:
     if e_['type'] != 'way' or t_.get('leisure') != 'pitch' or 'geometry' not in e_ or t_.get('sport', 'soccer') not in ('soccer', 'multi'): continue
     pts = [_utm(g_['lon'], g_['lat']) for g_ in e_['geometry']]
     if len(pts) < 4 or not all(drin(x, z, -5) for x, z in pts): continue
-    mr = sg.Polygon([(gx(x), gz(z)) for x, z in pts]).buffer(0).minimum_rotated_rectangle
+    pg_ = sg.Polygon([(gx(x), gz(z)) for x, z in pts]).buffer(0); mr = pg_.minimum_rotated_rectangle
     if mr.geom_type != 'Polygon': continue
     c = list(mr.exterior.coords); e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1]); w = math.hypot(*e1); d = math.hypot(c[2][0] - c[1][0], c[2][1] - c[1][1])
     if min(w, d) < 30 or max(w, d) < 70: continue
-    PLATZ.append([round(mr.centroid.x, 1), round(mr.centroid.y, 1), round(w, 1), round(d, 1), round(math.atan2(-e1[1], e1[0]), 3)])
+    k_ = min(1, math.sqrt(pg_.area / (w * d))); w *= k_; d *= k_; rot_ = math.atan2(-e1[1], e1[0]); ctr = [mr.centroid.x, mr.centroid.y]; nass = FL['water'].buffer(5)
+    for _ in range(40):      # kein Spielfeld im Fluss: erst vom Wasser wegruecken, dann verkleinern
+        rc = rechteck(ctr, w, d, rot_)
+        if not rc.intersects(nass): break
+        q = rc.intersection(nass).centroid; dx, dz = ctr[0] - q.x, ctr[1] - q.y; dl = math.hypot(dx, dz) or 1
+        if _ < 25: ctr = [ctr[0] + dx / dl * 1.5, ctr[1] + dz / dl * 1.5]
+        else: w *= 0.96; d *= 0.96
+    if KP.intersects(rechteck(ctr, w, d, rot_)) and _ >= 39: continue
+    PLATZ.append([round(ctr[0], 1), round(ctr[1], 1), round(w, 1), round(d, 1), round(rot_, 3)])
 print('Sportplaetze', len(PLATZ))
 namen = sorted(set(e[4] for e in E if e[4])); arten = sorted(set(e[2] for e in E))
 json.dump({'sx': SX, 'sz': SZ, 'sc': SC, 'x0': X0, 'z0': Z0, 'knoten': N, 'namen': namen, 'arten': arten,
