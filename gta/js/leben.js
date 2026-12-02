@@ -70,19 +70,28 @@ function hausAus() { if (Leben.bm && !Innen.b) { delMarker(Leben.bm); Leben.bm =
 
 /* ---------------- Wetter: Regen macht die Straße rutschig; nachts ist weniger los ---------------- */
 function wetter(dt) {
-  Leben.wT -= dt; if (Leben.wT <= 0) { Leben.regen = !Leben.regen && Math.random() < 0.35; Leben.wT = Leben.regen ? 50 + Math.random() * 70 : 90 + Math.random() * 150; const e = document.getElementById('regen'); if (e) e.classList.toggle('an', Leben.regen); if (G.started) say(Leben.regen ? 'Es fängt an zu regnen – die Straße wird rutschig.' : (G.nass < 1 ? 'Der Regen lässt nach.' : ''), 3); }
+  Leben.wT -= dt; if (Leben.wT <= 0) { const war = Leben.regen; Leben.regen = !Leben.regen && Math.random() < 0.35; if (war && !Leben.regen) Leben.nachRegen = G.t + 90; Leben.wT = Leben.regen ? 50 + Math.random() * 70 : 90 + Math.random() * 150; const e = document.getElementById('regen'); if (e) e.classList.toggle('an', Leben.regen); if (G.started) say(Leben.regen ? 'Es fängt an zu regnen – die Straße wird rutschig.' : (G.nass < 1 ? 'Der Regen lässt nach.' : ''), 3); }
   G.nass = Leben.regen ? 0.68 : 1; G.dichte = G.night > 0.6 ? 0.4 : Leben.regen ? 0.7 : 1;
 }
 
 /* ---------------- Zeugen: Passanten rufen etwas – und manchmal die Polizei ---------------- */
-const RUFE = ['Ei, hot der se noch all?', 'Gugg emol do!', 'Jesses nää!', 'Heer uff!', 'Bass doch uff!', 'So ebbes!', 'Dem geheert de Fiehrerschein abgenomm!'];
+// Sprüche im Idar-Obersteiner Platt (aus Emils Sammlung „Sprüche und Redensarten im Idar-Obersteiner Platt“)
+const RUFE = ['Mach kää Fisimatente!', 'Kumm, schwätz kää Blech!', 'Do kriehscht jo de Pimpernell!', 'Basch uff, wo de hinstolperscht!', 'Guck mol, wie der do runnerrennt, als wär de Deiwel hinner em her!', 'Dat isch e richtiger Sprischklobber!', 'Der lacht widder newer et Nist!'];
+const GRUSS = ['Ei gude, wie geht’s dann so?', 'Moien! Alles im Lot bei eich?', 'Ei, wen sieh ich dann do!', 'Na, wohin des Wegs so eilig?', 'Ich muss widder weider, mir sehn uns!', 'Scheene Gruß deheim, gell?', 'Mach’s gut un loss dich nit ärjere!', 'Nit lang fackele, einfach mache!', 'Et kummt, wie’t kummt – un et isch noch immer gut gange.', 'Wat nix koscht, dat isch aa nix.', 'Loß dich nit verrückt mache, dat renkt sich widder ei.', 'Do haschte awwer schwer ze schleppe!', 'Die Kinner sin heit widder ganz wiwelich.', 'Heit gibt’s Räijwe on Dräähurjel!', 'Dat basst wie de Deckel uff de Dippche!'];
+const NASS = ['Dat isch e Wedder heit, do kann mer jo käm Hund vor die Dür jage.', 'Zieh dich warm aa, et zieht wie Hechtsupp!', 'Heit pfeift de Wind awwer widder ordentlich durch’t Nahetal.'], SONNE = ['Endlich mol e bissi Sunn, do geht’s Herz widder uff.', 'Wat e Hitz! Do schmilzt mer jo uff de Gaß!'], MARKT = ['Wat e Betrieb heit in de Stadt, mer meint, et gäb wat ummesunscht!', 'Wat nix koscht, dat isch aa nix.'];
+/** im Vorbeigehen sagt ab und zu jemand etwas – je nach Wetter und Ort */
+function plausch(dt) {
+  const p = G.player; Leben.plT = (Leben.plT ?? 12) - dt; if (Leben.plT > 0 || Innen.b || p.inVeh || G.wanted > 0) return; Leben.plT = 4;
+  let b = null, bd = 49; for (const q of G.peds) { if (q.isPlayer || q.innen || q.mis || q.state !== 'walk') continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < bd) { bd = d; b = q; } } if (!b) return;
+  const L = Leben.regen ? NASS : W.markt && Math.hypot(p.x - W.markt.x, p.z - W.markt.z) < 70 && Math.random() < 0.6 ? MARKT : Leben.nachRegen > G.t ? SONNE : GRUSS; blase(b, L[Math.floor(Math.random() * L.length)]); b.wait = 2.2; Leben.plT = 16 + Math.random() * 14;
+}
 function blase(q, text, farbe) { const e = document.createElement('div'); e.className = 'ruf'; e.textContent = text; if (farbe) e.style.borderColor = farbe; document.getElementById('hud').appendChild(e); Leben.blasen.push({ e, q, t: 2.6 }); }
 const _v = new THREE.Vector3();
 function blasen(dt) { for (let i = Leben.blasen.length - 1; i >= 0; i--) { const b = Leben.blasen[i]; b.t -= dt; if (b.t <= 0) { b.e.remove(); Leben.blasen.splice(i, 1); continue; } _v.set(b.q.x, 2.4, b.q.z).project(G.camera); b.e.style.transform = `translate(-50%,-100%) translate(${(_v.x * 0.5 + 0.5) * innerWidth}px,${(-_v.y * 0.5 + 0.5) * innerHeight - 8}px)`; b.e.style.opacity = Math.min(1, b.t * 2); } }
 function zeuge(x, z, r) {
   if (G.t < Leben.rufT || Innen.b) return; const p = G.player; let b = null, bd = 1e18; for (const q of G.peds) { if (q.isPlayer || q.innen || q.state === 'down') continue; const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < r * r && d < bd && Math.hypot(q.x - p.x, q.z - p.z) < G.viewR) { bd = d; b = q; } }
   if (!b) return; Leben.rufT = G.t + 5 + Math.random() * 5;
-  if (Math.random() < 0.3 && G.wanted < 3) { blase(b, 'Ich ruf die Bolizei!', '#ff5a4a'); const q = b; setTimeout(() => { if (q.state !== 'down' && G.peds.includes(q) && !G.player.dead) { addCrime(6); if (G.wanted) say('Ein Zeuge hat dich gemeldet.', 2.5); } }, 2600); }
+  if (Math.random() < 0.3 && G.wanted < 3) { blase(b, 'Mach kää Fisimatente – ich ruf die Polizei!', '#ff5a4a'); const q = b; setTimeout(() => { if (q.state !== 'down' && G.peds.includes(q) && !G.player.dead) { addCrime(6); if (G.wanted) say('Ein Zeuge hat dich gemeldet.', 2.5); } }, 2600); }
   else blase(b, RUFE[Math.floor(Math.random() * RUFE.length)]);
 }
 
@@ -141,4 +150,4 @@ function zug(dt) {
 }
 const init0 = Leben.init, upd0 = Leben.update;
 Leben.init = function () { init0(); zugInit(); };
-Leben.update = function (dt) { upd0(dt); const p = G.player; if (!p) return; fussball(dt); zug(dt); };
+Leben.update = function (dt) { upd0(dt); const p = G.player; if (!p) return; fussball(dt); zug(dt); plausch(dt); };

@@ -59,7 +59,7 @@ body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 232px);left:12px;ri
 #arrow{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .25s}
 #arrow.on{opacity:1}
 #regen{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity 2s;background:repeating-linear-gradient(100deg,rgba(190,215,255,0) 0 9px,rgba(190,215,255,.22) 9px 10px),linear-gradient(rgba(30,40,60,.22),rgba(30,40,60,.22));background-size:120px 220px,auto;animation:rg .28s linear infinite}#regen.an{opacity:1}@keyframes rg{to{background-position:-40px 220px,0 0}}
-.ruf{position:absolute;left:0;top:0;background:#fffdf4;color:#1a1612;font:700 13px Rubik,sans-serif;padding:4px 9px;border-radius:10px;border:2px solid #1a1612;white-space:nowrap;text-shadow:none;pointer-events:none;z-index:3}
+.ruf{position:absolute;left:0;top:0;background:#fffdf4;color:#1a1612;font:700 12.5px/1.25 Rubik,sans-serif;padding:5px 9px;border-radius:10px;border:2px solid #1a1612;width:max-content;max-width:210px;text-align:center;text-shadow:none;pointer-events:none;z-index:3}
 #arrow{filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}#arrow.on{opacity:.85}
 #arrow::before,#arrow::after{content:"";position:absolute;top:-15px;width:22px;height:30px;clip-path:polygon(0 0,38% 0,100% 50%,38% 100%,0 100%,62% 50%);background:linear-gradient(90deg,rgba(255,236,150,.55),#ffe680);animation:pf 1.3s ease-in-out infinite}
 #arrow::before{left:-20px;opacity:.55}#arrow::after{left:-4px;animation-delay:.16s}
