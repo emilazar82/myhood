@@ -213,7 +213,7 @@ export function buildWorld(scene) {
   const wh = C(0xd9d9d6), Y = 0.115; let lampN = 0;
   for (const e of ED) {
     const A = NO[e.a], mx = A.x + e.dx * e.len / 2, mz = A.z + e.dz * e.len / 2;
-    if (e.auto && !e.ow && e.w >= 11) { const a0 = setback(e.a, e.len) + 1.5, a1 = e.len - setback(e.b, e.len) - 1.5; for (let u = a0; u + 3 < a1; u += 7) strip(g.mark, A.x + e.dx * (u + 1.5), A.z + e.dz * (u + 1.5), e.dx, e.dz, 3, 0.16, Y, wh); }
+    if (e.auto && !e.ow && e.w >= 11 && /^(primary|secondary|tertiary)/.test(e.art)) { const a0 = setback(e.a, e.len) + 1.5, a1 = e.len - setback(e.b, e.len) - 1.5; for (let u = a0; u + 3 < a1; u += 7) strip(g.mark, A.x + e.dx * (u + 1.5), A.z + e.dz * (u + 1.5), e.dx, e.dz, 3, 0.16, Y, wh); }
     if (e.auto && e.w >= 14) for (const s of [-1, 1]) strip(g.mark, mx - e.dz * s * (e.w / 2 - 0.5), mz + e.dx * s * (e.w / 2 - 0.5), e.dx, e.dz, e.len, 0.14, Y, wh);
     if (e.st === 1 && e.len > 6) for (let u = 4; u < e.len - 2; u += 16) for (const s of [-1, 1]) { const o = s * (e.w / 2 + 1.3), x = A.x + e.dx * u - e.dz * o, z = A.z + e.dz * u + e.dx * o; g.misc.box(x - 0.8, 0, z - 0.8, x + 0.8, 0.7, z + 0.8, C(0x8f8d86), 1, C(0xa9a79f)); }
     if (e.st === 1 && e.len > 6) for (const s of [-1, 1]) { const o = s * (e.w / 2 + 0.25); wall(A.x - e.dz * o, A.z + e.dx * o, A.x + e.dx * e.len - e.dz * o, A.z + e.dz * e.len + e.dx * o, 1.1, C(0xb9b7b0)); }
@@ -226,6 +226,10 @@ export function buildWorld(scene) {
 
   /* ---- Gebäude: echte Maße, Aussehen nach Nutzung ---- */
   const SHOP = /shop|supermarket|bakery|restaurant|cafe|pub|bar|fast_food|bank|pharmacy|jewel|gift|hairdresser|clothes|books|florist|optician|butcher|kiosk|variety|second_hand|toys|hotel/;
+  // Stadt oder Dorf? Anteil bebauter Fläche je 90er-Zelle: dicht bebaut = gepflasterte Höfe, sonst Gärten ums Haus
+  const DZ = 90, dicht = new Map(); for (const b of D.geb) { const k = Math.floor(b.x / DZ) * 4096 + Math.floor(b.z / DZ); let fl = b.w * b.d; for (const p of b.p || []) fl += p[2] * p[3]; dicht.set(k, (dicht.get(k) || 0) + fl); }
+  const istDicht = (x, z) => { let s = 0; const cx = Math.floor(x / DZ), cz = Math.floor(z / DZ); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) s += dicht.get((cx + i) * 4096 + cz + j) || 0; return s / (9 * DZ * DZ) > 0.2; };
+  const gaerten = [];
   for (const b of D.geb) {
     const f = b.f || '', a = b.w * b.d, kirche = /^304[0135]/.test(f) || (b.pk === 'place_of_worship') || /kirche/i.test(b.n || ''), wohn = f === '' || f[0] === '1', klein = f === '2463' || (a < 45 && b.h < 5);
     let style, col, shop = 0, lit = 0.4;
@@ -245,11 +249,14 @@ export function buildWorld(scene) {
     // Firstrichtung: bei länglichen Häusern entlang der langen Seite, sonst wie in den Daten (g = quer zur w-Achse)
     if (style === 3 && Math.max(b.w, b.d) / Math.min(b.w, b.d) < 1.6 && (b.g ? b.w >= b.d : b.d > b.w)) { o.vw = b.d; o.vd = b.w; o.vr = b.r + Math.PI / 2; }
     if (/Felsenkirche/i.test(o.n)) o.col = 0xf3efe4; if (/b(ö|oe)rse/i.test(o.n)) { o.h = 62; o.style = 0; o.col = 0x8fa6b8; o.lit = 0.85; } if (/theater/i.test(o.n)) { o.style = 1; }
+    const pflaster = !(wohn || klein || hof) || shop || istDicht(b.x, b.z); o.garten = !pflaster;
     W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r);
     // Anbauten und Flügel: der echte Grundriss besteht aus mehreren Rechtecken
     if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td] of b.p) { const q = { x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
-      const hw = tw / 2 + 2.2, hd = td / 2 + 2.2, P = (ax, az) => [q.x + ax * c + az * s, q.z - ax * s + az * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); g.side.q(p0[0], 0.034, p0[1], p1[0], 0.034, p1[1], p2[0], 0.034, p2[1], p3[0], 0.034, p3[1], [0.9, 0.9, 0.88], 3); } }
-    { const c = Math.cos(b.r), s = Math.sin(b.r), hw = b.w / 2 + 3.0, hd = b.d / 2 + 3.0, P = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); g.side.q(p0[0], 0.035, p0[1], p1[0], 0.035, p1[1], p2[0], 0.035, p2[1], p3[0], 0.035, p3[1], [0.9, 0.9, 0.88], 3); }
+      const hw = tw / 2 + 2.2, hd = td / 2 + 2.2, P = (ax, az) => [q.x + ax * c + az * s, q.z - ax * s + az * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); if (pflaster) g.side.q(p0[0], 0.034, p0[1], p1[0], 0.034, p1[1], p2[0], 0.034, p2[1], p3[0], 0.034, p3[1], [0.9, 0.9, 0.88], 3); } }
+    { const c = Math.cos(b.r), s = Math.sin(b.r), rand = pflaster ? 3.0 : 5.5, hw = b.w / 2 + rand, hd = b.d / 2 + rand, P = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd);
+      if (pflaster) g.side.q(p0[0], 0.035, p0[1], p1[0], 0.035, p1[1], p2[0], 0.035, p2[1], p3[0], 0.035, p3[1], [0.9, 0.9, 0.88], 3);
+      else { const gt = hof ? [0.95, 0.98, 0.8] : [[1.14, 1.2, 0.86], [1.05, 1.16, 0.8], [1.22, 1.22, 0.9]][Math.floor(hash(b.x, b.z) * 3)]; g.grass.q(p0[0], 0.012, p0[1], p1[0], 0.012, p1[1], p2[0], 0.012, p2[1], p3[0], 0.012, p3[1], gt, 6); if (!klein) gaerten.push(o); } }
     const rgb = g.roof.at(o.x, o.z), rv = rgb.v; if (kirche && a > 150) steeple(o, rgb); else if (style === 3) { if (!klein && R() < 0.7) chimney(o, rgb); } else if (!klein) flatRoof(o, rgb);
     if (/theater/i.test(o.n)) obox(rgb, o, -o.Wc * 0.22, -o.Dc * 0.42, o.Wc * 0.22, -o.Dc * 0.05, o.h, o.h + 6, C(0x9aa3ad), C(0x6e747b));
     o.rr.push([rgb, rv, rgb.v]);
@@ -259,6 +266,10 @@ export function buildWorld(scene) {
       obox(g.mark, o, -1.0, hd + 0.2, 1.0, hd + 1.7, 0.1, 0.12, C(0x2a2622), C(0x3a342e));
       const dw = [o.x + hd * o.sR, o.z + hd * o.cR], k = Math.floor(dw[0] / TG) * 4096 + Math.floor(dw[1] / TG); for (const dk of [0, 1, -1, 4096, -4096, 4097, 4095, -4095, -4097]) { let L = tgrid.get(k + dk); if (!L) tgrid.set(k + dk, L = []); L.push(o); } }
   }
+  /* ---- Gärten in den Wohn- und Dorflagen: Weg zur Haustür, Obstbaum oder Busch hinterm Haus ---- */
+  for (const o of gaerten) { const hd = o.Dc / 2, P = (lx, lz) => [o.x + lx * o.cR + lz * o.sR, o.z - lx * o.sR + lz * o.cR];
+    obox(g.mark, o, -0.7, hd + 1.7, 0.7, hd + 5.2, 0.04, 0.06, C(0xb9b2a3), C(0xb9b2a3));
+    const hz = hash(o.x * 3, o.z * 7); for (const [lx, lz, mind] of [[-(o.Wc / 2 + 3.2), -(hd + 2.6), 0.25], [o.Wc / 2 + 3.4, -(hd + 3.4), 0.6], [-(o.Wc / 2 + 3.6), hd + 2.2, 0.8]]) { if (hz < mind) continue; const [x, z] = P(lx, lz); if (x < 4 || z < 4 || x > W.sx - 4 || z > W.sz - 4 || blockedPoint(x, z) || streetAt(x, z)) continue; tree(x, z, hash(x, z) < 0.5 ? 0 : 1, 0.5 + hash(z, x) * 0.18); } }
   /* ---- Sportplätze: gemähte Streifen, Linien, Mittelkreis, Tore ---- */
   for (const [px, pz, pw, pd, pr] of D.platz || []) {
     const rr = pr + (pd > pw ? Math.PI / 2 : 0), L = Math.max(pw, pd), B = Math.min(pw, pd), o = { x: px, z: pz, cR: Math.cos(rr), sR: Math.sin(rr) }, li = C(0xf2f2ea), hl = L / 2 - 2, hb = B / 2 - 2, lw = 0.4;

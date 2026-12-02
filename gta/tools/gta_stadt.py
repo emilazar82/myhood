@@ -74,7 +74,7 @@ for a in nach:      # reine Ringe ohne festen Knoten (z. B. Kreisverkehr-Inseln)
 print('Knoten', len(N), 'Kanten', len(E), 'davon Autostrassen', sum(1 for e in E if e[2] in AUTO))
 L = [sg.LineString([N[e[0]], N[e[1]]]) for e in E]
 def puffer(arten, extra=0): return unary_union([l.buffer(e[3] / 2 + extra, quad_segs=5, cap_style='round') for l, e in zip(L, E) if e[2] in arten] or [sg.Polygon()]).intersection(BOX)
-ASPH = puffer(AUTO); GEH = puffer(AUTO, 2.0).difference(ASPH); ZONE = puffer({'pedestrian'}).difference(ASPH); WEG = puffer({'footway', 'path', 'steps', 'cycleway', 'track'}).difference(ASPH.union(ZONE).union(GEH))
+ASPH = puffer(AUTO); HAUPT = {'primary', 'primary_link', 'secondary', 'tertiary'}; GEH = puffer(AUTO & HAUPT, 2.0).union(puffer(AUTO - HAUPT, 0.8)).difference(ASPH); ZONE = puffer({'pedestrian'}).difference(ASPH); WEG = puffer({'footway', 'path', 'steps', 'cycleway', 'track'}).difference(ASPH.union(ZONE).union(GEH))
 KORR = puffer(AUTO | {'pedestrian'}, 2.0); KP = prep(KORR); AP = prep(ASPH.union(ZONE))
 autolinien = [l for l, e in zip(L, E) if e[2] in AUTO or e[2] == 'pedestrian']; baum = STRtree(autolinien)
 

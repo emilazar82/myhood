@@ -110,8 +110,8 @@ export function spawnVehicle(type, x, z, h, o = {}) {
     t1.castShadow = true; rd.add(t1, t2); rd.visible = false; body.add(rd); v.rider = rd;
   }
   if (spec.kind === 'police') {
-    v.bar = [0xff2020, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
-    v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(22, 1, 22); v.glow.position.y = 0.3; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
+    v.bar = [0x2060ff, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
+    v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.3; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
   }
   grp.position.set(x, 0, z); grp.rotation.y = -h; G.scene.add(grp); G.vehicles.push(v); return v;
 }
@@ -525,7 +525,7 @@ export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2;
   for (const v of G.vehicles) {
     v.grp.position.set(v.x, 0, v.z); v.grp.rotation.y = -v.h; v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck; v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
-    if (v.bar && !v.wreck) { const on = v.driver === 'cop' || v.sperre; v.bar[0].material.color.setHex(on && fl ? 0xff2020 : 0x551010); v.bar[1].material.color.setHex(on && !fl ? 0x3070ff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(fl ? 0xff2020 : 0x2050ff); v.glow.material.opacity = 0.25 + G.night * 0.6; } }
+    if (v.bar && !v.wreck) { const on = (v.driver === 'cop' && G.wanted > 0) || v.sperre; v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();
 }
