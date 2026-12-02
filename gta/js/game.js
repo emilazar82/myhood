@@ -160,7 +160,7 @@ export function initGame() {
   mini.addEventListener('pointerdown', e => { e.stopPropagation(); In.press.map = true; }); $('mapov').addEventListener('pointerdown', () => { In.press.map = true; });
 }
 let strT = 0, strN = '';
-export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Türkise Kreise (auf der Karte „A“) sind Auftraggeber. Jedes Haus ist offen – lauf einfach in die Tür.', 9); lastDist = districtAt(G.player.x, G.player.z); }
+export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Folge dem Pfeil zum türkisen Kreis: dein erster Auftrag führt nach Hammerstein. Jedes Haus ist offen – lauf einfach in die Tür.', 9); lastDist = districtAt(G.player.x, G.player.z); }
 function drawBlip(c, x, y, col, ch, r = 5) { c.fillStyle = '#000'; c.beginPath(); c.arc(x, y, r + 1.5, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (ch) { c.fillStyle = '#000'; c.font = `700 ${r * 1.5}px Rubik,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, x, y + 0.5); } }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function drawMini() {

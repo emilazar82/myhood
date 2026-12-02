@@ -44,6 +44,13 @@ function huhnTick(c, dt, garten) {
 /* ---------------- die Aufträge ---------------- */
 const AUTO = { text: 'Besorg dir ein Auto – stell dich daneben und steig ein.', tick: () => P().inVeh ? 'ok' : 0 };
 const DEF = [
+  { id: 'hammerstein', titel: 'Heim nach Hammerstein', geber: 'Ein alter Hammersteiner am Marktplatz', at: [45, -200], brief: '„Fahr mich heim nach Hammerstein. Und wenn wir schon da sind: Bei drei Nachbarn steht was fürs Vereinsfest am Sportplatz bereit.“',
+    vor: d => { d.kh = haus(/Kulturhaus Hammerstein/); if (!d.kh) return false; d.h = haeuser(d.kh, 3, 25, 520, o => o.a && typVon(o) === 'wohnung' && o.Wc * o.Dc > 90, 70); let b = null, bd = 1e18; for (const q of W.data.platz || []) { const e = (q[0] - d.kh.x) ** 2 + (q[1] - d.kh.z) ** 2; if (e < bd && Math.max(q[2], q[3]) > 120) { bd = e; b = q; } } d.platz = b; d.schaden = 0; return d.h.length === 3 && !!b; },
+    schritte: [AUTO, { text: 'Hol den Hammersteiner am Marktplatz ab – halt neben ihm an.', auto: 1, halt: 1, ziel: d => curbNear(d.geber.x, d.geber.z, 1.7, 9), nimm: () => say('„Immer die Nahe entlang, Junge. Früher sind wir das mit dem Rad gefahren.“', 5) },
+      { text: 'Fahr ihn heim nach Hammerstein, zum Kulturhaus.', auto: 1, halt: 1, ziel: d => beiHaus(d.kh), nimm: d => say(d.schaden > 6 ? '„Na, das hat gerumpelt. Aber daheim ist daheim.“' : '„Da sind wir. Schön ist es hier, gell?“', 5) },
+      ...[['den Streuselkuchen', '„Frisch aus dem Ofen – nicht schütteln!“'], ['die Kiste Sprudel', '„Leergut bringst du mir wieder, hörst du?“'], ['die Spießbraten-Schwenker', '„Die sind fürs Fest, nicht für unterwegs!“']].map(([ware, spruch], k) => ({ text: d => `Abholen ${k + 1} von 3: ${ware} bei ${d.h[k].a}.`, haus: d => d.h[k], nimm: () => say(spruch, 4) })),
+      { text: 'Bring alles zum Vereinsfest auf den Sportplatz.', ziel: d => ({ x: d.platz[0], z: d.platz[1], r: 9, farbe: 0x35e06a }) }],
+    lohn: d => 400 - Math.min(120, d.schaden * 4), ende: () => '„Auf Hammerstein!“ Das Fest kann losgehen.' },
   { id: 'kurier', titel: 'Edelstein-Kurier', geber: 'Schleifer bei Jakob Bengel', at: [283.3, -74.1], brief: '„Bring die Rohsteine heil zum Edelsteinladen in Idar. Jeder Rempler kostet Wert.“',
     schritte: [AUTO, { text: 'Fahr die Rohsteine zum Edelsteinladen in Idar – vorsichtig!', auto: 1, halt: 1, start: d => { d.schaden = 0; }, ziel: () => beiHaus(haus(/Der Edelsteinladen/)) }],
     lohn: d => Math.max(100, 500 - d.schaden * 5), ende: d => d.schaden > 4 ? 'Ein paar Steine haben Macken abbekommen.' : 'Alle Steine heil!' },
@@ -120,7 +127,7 @@ function weiter() {
   G.keinSchuss = !!s.foto; G.aktLabel = s.foto ? 'FOTO' : '';
 }
 A.abbruch = function (warum) { if (!A.akt) return; aufraeumen(); if (warum) { Sfx.play('fail'); big('AUFTRAG GESCHEITERT', warum, 'red'); } };
-A.zielMarke = () => A.akt ? (A.im || A.m) : null;
+A.zielMarke = () => A.akt ? (A.im || A.m) : (A.geber.length && !Object.keys(S.done || {}).length ? A.geber[0].m : null);      // Neulinge führt der Pfeil zum ersten Auftrag
 A.update = function (dt) {
   G.dt = dt; const p = P(); if (!p || p.dead) return; const jetzt = !!(In.press.act || In.act || In.kAct); A.druck = jetzt && !A.aktAlt; A.aktAlt = jetzt;
   if (!A.akt) {
