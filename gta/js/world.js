@@ -89,20 +89,30 @@ export function laneLine(a, b, lane) {
   return { x0, z0, x1, z1, dx, dz, len: Math.hypot(x1 - x0, z1 - z0), av: e.art === 'primary', w: e.w };
 }
 export function axisOf(a, b) { const L = NO[b[0]].light; if (!L) return 0; const e = edge(a[0], b[0]); return Math.abs(e.dx * L.ux + e.dz * L.uz) > 0.7 ? 0 : 1; }
-/** Führung über das Straßennetz: Punkt ein Stück voraus auf dem kürzesten Fahrweg zum Ziel (Dijkstra rückwärts vom Ziel, je Ziel einmal) */
-let FZ = -1, FD = null, FN = null;
-function fuehrBaum(zi) {
-  FZ = zi; FD = new Float64Array(NO.length).fill(1e18); FN = new Int32Array(NO.length).fill(-1); FD[zi] = 0; const hp = [[0, zi]];
+/** Navi-Führung: kürzester Weg über das Wegenetz – im Fahrzeug nur Fahrbahnen (mit Einbahnstraßen), zu Fuß auch Fußwege, Pfade und Treppen.
+ *  Dijkstra rückwärts vom Ziel, je Ziel und Fortbewegungsart einmal gerechnet. */
+const FB = [{ z: -1, D: null, N: null }, { z: -1, D: null, N: null }];
+function fuehrBaum(zi, fuss) {
+  const B = FB[fuss ? 1 : 0]; B.z = zi; const FD = B.D = new Float64Array(NO.length).fill(1e18), FN = B.N = new Int32Array(NO.length).fill(-1); FD[zi] = 0; const hp = [[0, zi]];
   const auf = e => { hp.push(e); let i = hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hp[p][0] <= hp[i][0]) break;[hp[p], hp[i]] = [hp[i], hp[p]]; i = p; } };
   const ab = () => { const t = hp[0], l = hp.pop(); if (hp.length) { hp[0] = l; let i = 0; for (; ;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hp.length && hp[a][0] < hp[m][0]) m = a; if (b < hp.length && hp[b][0] < hp[m][0]) m = b; if (m === i) break;[hp[m], hp[i]] = [hp[i], hp[m]]; i = m; } } return t; };
-  while (hp.length) { const [d, c] = ab(); if (d > FD[c]) continue; const C = NO[c]; for (const n of C.carIn) { const nd = d + Math.hypot(NO[n].x - C.x, NO[n].z - C.z); if (nd < FD[n]) { FD[n] = nd; FN[n] = c; auf([nd, n]); } } }
+  while (hp.length) { const [d, c] = ab(); if (d > FD[c]) continue; const C = NO[c]; for (const n of (fuss ? C.all : C.carIn)) { const nd = d + Math.hypot(NO[n].x - C.x, NO[n].z - C.z); if (nd < FD[n]) { FD[n] = nd; FN[n] = c; auf([nd, n]); } } }
 }
-export function fuehrung(x, z, tx, tz, voraus, nass) {
-  const zi = nearestNode(tx, tz)[0]; if (zi !== FZ) fuehrBaum(zi);
-  let st = null, sb = 1e18; for (const n of CARN) { const d = Math.hypot(n.x - x, n.z - z); if (d > 130 || FD[n.i] > 1e17) continue; let ok = true; if (nass) for (let t = 6; t < d; t += 6) if (nass(x + (n.x - x) * t / d, z + (n.z - z) * t / d)) { ok = false; break; } if (!ok) continue; const w = d * 1.6 + FD[n.i]; if (w < sb) { sb = w; st = n; } }
-  if (!st) return null; const ges = Math.hypot(st.x - x, st.z - z) + FD[st.i]; let c = st.i, weg = Math.hypot(st.x - x, st.z - z);
-  while (weg < voraus && FN[c] >= 0) { const n = FN[c]; weg += Math.hypot(NO[n].x - NO[c].x, NO[n].z - NO[c].z); c = n; }
-  return { x: NO[c].x, z: NO[c].z, ges, amZiel: c === zi };
+function zielKnoten(tx, tz, fuss) { if (!fuss) return nearestNode(tx, tz)[0]; let b = -1, bd = 1e18; for (const n of NO) { if (!n.all.length) continue; const d = (n.x - tx) ** 2 + (n.z - tz) ** 2; if (d < bd) { bd = d; b = n.i; } } return b; }
+let ZK = { x: NaN, z: NaN, f: -1, i: -1 };
+export function fuehrung(x, z, tx, tz, voraus, nass, fuss) {
+  fuss = fuss ? 1 : 0; if (ZK.x !== tx || ZK.z !== tz || ZK.f !== fuss) ZK = { x: tx, z: tz, f: fuss, i: zielKnoten(tx, tz, fuss) };
+  const zi = ZK.i, B = FB[fuss]; if (zi < 0) return null; if (zi !== B.z) fuehrBaum(zi, fuss); const FD = B.D, FN = B.N;
+  let st = null, sb = 1e18; for (const n of (fuss ? NO : CARN)) { const dx = n.x - x, dz = n.z - z; if (dx > 130 || dx < -130 || dz > 130 || dz < -130 || FD[n.i] > 1e17) continue; const d = Math.hypot(dx, dz); if (d > 130) continue; const w = d * 1.6 + FD[n.i]; if (w >= sb) continue; let ok = true; if (nass) for (let t = 6; t < d; t += 6) if (nass(x + dx * t / d, z + dz * t / d)) { ok = false; break; } if (!ok) continue; sb = w; st = n; }
+  if (!st) return null; let c = st.i;
+  // schon am ersten Knoten vorbei? Dann nicht zurückschicken
+  if (FN[c] >= 0) { const n = NO[FN[c]], ex = n.x - st.x, ez = n.z - st.z, el = Math.hypot(ex, ez) || 1, t = ((x - st.x) * ex + (z - st.z) * ez) / el; if (t > 0 && t < el && Math.abs((x - st.x) * ez - (z - st.z) * ex) / el < 9) c = n.i; }
+  const pfad = [[x, z], [NO[c].x, NO[c].z]]; let weg = Math.hypot(NO[c].x - x, NO[c].z - z); const ges = weg + FD[c];
+  while (weg < 520 && FN[c] >= 0) { const n = FN[c]; weg += Math.hypot(NO[n].x - NO[c].x, NO[n].z - NO[c].z); c = n; pfad.push([NO[c].x, NO[c].z]); }
+  const amEnde = c === zi; if (amEnde) pfad.push([tx, tz]);
+  // Punkt genau „voraus“ Einheiten weiter auf dem Weg
+  let px = pfad[pfad.length - 1][0], pz = pfad[pfad.length - 1][1], r = voraus, amZiel = amEnde; for (let i = 1; i < pfad.length; i++) { const a = pfad[i - 1], b = pfad[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (r <= l) { px = a[0] + (b[0] - a[0]) * r / (l || 1); pz = a[1] + (b[1] - a[1]) * r / (l || 1); amZiel = false; break; } r -= l; }
+  return { x: px, z: pz, ges, amZiel, pfad };
 }
 export function nearestNode(x, z) {
   let best = null, bd = 1e18; const cx = Math.floor(x / NG), cz = Math.floor(z / NG);

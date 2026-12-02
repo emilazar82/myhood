@@ -18,8 +18,8 @@ const TX = { on: false, stage: '', marker: null, fare: 0, timer: 0, streak: 0, d
 const markers = []; let phoneM = null, hot = 'alborz', sellLock = false, sellT = 0, sprayCd = 0, ringT = 0, lastDist = '', distT = 0, bigT = 0, subT = 0, shownMoney = 0, gainT = 0, frozen = 0, frozenFn = null, mapOpen = false, vehT = 0;
 
 /* ---------------- Speichern ---------------- */
-export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; S.bank = d.bank | 0; S.steine = d.steine || { roh: 0, schliff: 0 }; S.haus = d.haus ?? null; S.garage = d.garage || null; if (d.ars) { Object.assign(G.ars.wf, d.ars.wf || {}); Object.assign(G.ars.mun, d.ars.mun || {}); G.ars.akt = d.ars.akt || 'faust'; } G.money = +d.money || 0; return true; } } catch (e) { } return false; }
-function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done, bank: S.bank, steine: S.steine, haus: S.haus, garage: S.garage, ars: G.ars })); } catch (e) { } }
+export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; S.bank = d.bank | 0; S.steine = d.steine || { roh: 0, schliff: 0 }; S.haus = d.haus ?? null; S.hausA = d.hausA || ''; S.garage = d.garage || null; if (d.ars) { Object.assign(G.ars.wf, d.ars.wf || {}); Object.assign(G.ars.mun, d.ars.mun || {}); G.ars.akt = d.ars.akt || 'faust'; } G.money = +d.money || 0; return true; } } catch (e) { } return false; }
+function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done, bank: S.bank, steine: S.steine, haus: S.haus, hausA: S.hausA || '', garage: S.garage, ars: G.ars })); } catch (e) { } }
 export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = {}; S.bank = 0; S.steine = { roh: 0, schliff: 0 }; S.haus = null; S.garage = null; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
 
 /* ---------------- Marker ---------------- */
@@ -169,6 +169,7 @@ function drawMini() {
   const p = G.player, c = mctx, sz = mini.width, R = 150, S_ = W.mapS, O = W.mapO, k = sz / (2 * R);
   c.fillStyle = '#12151b'; c.fillRect(0, 0, sz, sz); c.drawImage(W.map, (p.x - R + O) * S_, (p.z - R + O) * S_, 2 * R * S_, 2 * R * S_, 0, 0, sz, sz);
   const put = (x, z) => { let dx = (x - p.x) * k, dz = (z - p.z) * k; const m = sz / 2 - 9, l = Math.max(Math.abs(dx), Math.abs(dz)); if (l > m) { dx *= m / l; dz *= m / l; } return [sz / 2 + dx, sz / 2 + dz]; };
+  if (routeP && routeM && routeM.visible) { c.strokeStyle = '#2f9bff'; c.lineWidth = 5; c.lineJoin = 'round'; c.beginPath(); routeP.forEach((q, i) => { const x = sz / 2 + (q[0] - p.x) * k, y = sz / 2 + (q[1] - p.z) * k; if (i) c.lineTo(x, y); else c.moveTo(x, y); }); c.stroke(); }
   for (const m of markers) { if (!m.blip || (!m.big && Math.hypot(m.x - p.x, m.z - p.z) > R * 1.4)) continue; const [x, y] = put(m.x, m.z); drawBlip(c, x, y, hex(m.color), m.blip === '●' ? '' : m.blip, m.big ? 7 : 6); }
   if (G.wanted) for (const v of G.vehicles) if (v.driver === 'cop') { const [x, y] = put(v.x, v.z); drawBlip(c, x, y, Math.floor(G.t * 6) % 2 ? '#ff3030' : '#3a7bff', '', 4.5); }
   c.font = '700 15px Rubik, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(10,12,18,.9)';
@@ -201,7 +202,16 @@ function ortsZeile(p, viertel) {
   if (!b) return viertel; const d = Math.sqrt(bd), m = Math.round(d / (W.data.sc || 1) / 10) * 10;
   return viertel + ' · ' + (d < 45 ? 'an: ' + b.n : PFEIL[Math.round(Math.atan2(b.z - p.z, b.x - p.x) / (Math.PI / 4) + 8) % 8] + ' ' + b.n + ' ' + m + ' m');
 }
-let fuT = 0, fuZ = null, fuP = null;      // Zielpfeil folgt den Straßen (und damit den Brücken), nicht der Luftlinie
+let fuT = 0, fuZ = null, fuP = null, fuF = false, routeM = null, routeP = null;
+// Routenlinie wie beim Navi: blaues Band auf dem Weg, den die Führung berechnet hat
+function routeZeigen(pfad) {
+  routeP = pfad; if (!routeM) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(160 * 6 * 3), 3)); routeM = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2f9bff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide })); routeM.frustumCulled = false; routeM.renderOrder = 3; G.scene.add(routeM); }
+  if (!pfad || pfad.length < 2) { routeM.visible = false; return; }
+  const A = routeM.geometry.attributes.position.array, b = 0.75, y = 0.16; let k = 0;
+  for (let i = 1; i < pfad.length && i <= 159; i++) { const a = pfad[i - 1], c = pfad[i]; let dx = c[0] - a[0], dz = c[1] - a[1]; const l = Math.hypot(dx, dz); if (l < 0.3) continue; dx /= l; dz /= l; const nx = -dz * b, nz = dx * b, ax = a[0] - dx * b * 0.6, az = a[1] - dz * b * 0.6, cx = c[0] + dx * b * 0.6, cz = c[1] + dz * b * 0.6;
+    for (const [x, z] of [[ax + nx, az + nz], [ax - nx, az - nz], [cx + nx, cz + nz], [ax - nx, az - nz], [cx - nx, cz - nz], [cx + nx, cz + nz]]) { A[k++] = x; A[k++] = y; A[k++] = z; } }
+  routeM.geometry.attributes.position.needsUpdate = true; routeM.geometry.setDrawRange(0, k / 3); routeM.visible = k > 0;
+}      // Zielpfeil folgt den Straßen (und damit den Brücken), nicht der Luftlinie
 export function updateHud(dt) {
   const p = G.player, v = p.inVeh;
   // Geld
@@ -220,7 +230,12 @@ export function updateHud(dt) {
   // Zielpfeil
   if (G.navUpd) G.navUpd();
   const tgt = G.nav ? G.nav : Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');
-  if (tgt) { let dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); if (dd > G.viewR * 0.5) { fuT -= dt; if (fuT <= 0 || fuZ !== tgt) { fuT = 0.35; fuZ = tgt; fuP = dd > 70 ? fuehrung(p.x, p.z, tgt.x, tgt.z, 75, G.imWasser) : null; } if (fuP && !fuP.amZiel) { dx = fuP.x - p.x; dz = fuP.z - p.z; dd = Math.max(dd, fuP.ges); } const a = Math.atan2(dz, dx) - ((G.camA ?? -Math.PI / 2) + Math.PI / 2), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd) + ' m'; } else ar.classList.remove('on'); } else ar.classList.remove('on');
+  if (tgt && !Innen.b) {
+    let dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); const luft = dd, fuss = !!p.onFoot;
+    fuT -= dt; if (fuT <= 0 || fuZ !== tgt || fuF !== fuss) { fuT = 0.3; fuZ = tgt; fuF = fuss; fuP = dd > 26 ? fuehrung(p.x, p.z, tgt.x, tgt.z, fuss ? 34 : 60, G.imWasser, fuss) : null; routeZeigen(fuP && fuP.ges < dd * 6 + 400 ? fuP.pfad : dd > 8 ? [[p.x, p.z], [tgt.x, tgt.z]] : null); }
+    if (fuP && !fuP.amZiel) { dx = fuP.x - p.x; dz = fuP.z - p.z; dd = Math.max(dd, fuP.ges); }
+    if (luft > G.viewR * 0.5 || (fuP && !fuP.amZiel)) { const a = Math.atan2(dz, dx) - ((G.camA ?? -Math.PI / 2) + Math.PI / 2), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd / 1.8 / 10) * 10 + ' m'; } else ar.classList.remove('on');
+  } else { ar.classList.remove('on'); if (fuZ) { fuZ = null; routeZeigen(null); } }
   // Touch-Tasten
   if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (Innen.b ? '·' : WAFFEN[G.ars.akt].mun ? 'FEUER' : 'SCHLAG'); $('bWaffe').classList.toggle('hide', !!v || !!Innen.b || !(waffeHat('schlaeger') || waffeHat('pistole') || waffeHat('schrot') || waffeHat('mp'))); $('bEnter').textContent = v ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('dreh', !!v && (G.strg === 'dreh' || G.strg === 'tasten')); document.body.classList.toggle('imauto', !!v); }
   if (G.hurtFlash > 0) { G.hurtFlash -= dt * 2; $('hurt').style.opacity = clamp(G.hurtFlash, 0, 1) * 0.5; }

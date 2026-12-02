@@ -96,12 +96,13 @@ export function initActors(scene) {
   initPeds(scene);
 }
 
+let FZID = 0;
 export function spawnVehicle(type, x, z, h, o = {}) {
   const spec = SPECS[type], col = o.col ?? pick(spec.cols, Math.random()), gg = carGeo(type, col), grp = new THREE.Group();
   const body = new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights);
   const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone);
   const n = spec.L > 6 ? 5 : 3, r = spec.Wd * 0.54, offs = []; for (let i = 0; i < n; i++) offs.push(-(spec.L / 2 - r) + (spec.L - 2 * r) * i / (n - 1));
-  const v = { type, spec, col, x, z, h, vx: 0, vz: 0, av: 0, steer: 0, steerIn: 0, throttle: 0, brake: 0, hb: false, health: 100, driver: o.driver || null, ai: o.ai || null, grp, body, lights, cone, offs, cr: r, pristine: true, wreck: false, burn: 0, hitT: 9, sk: null, horn: false, roll: 0 };
+  const v = { id: ++FZID, type, spec, col, x, z, h, vx: 0, vz: 0, av: 0, steer: 0, steerIn: 0, throttle: 0, brake: 0, hb: false, health: 100, driver: o.driver || null, ai: o.ai || null, grp, body, lights, cone, offs, cr: r, pristine: true, wreck: false, burn: 0, hitT: 9, sk: null, horn: false, roll: 0 };
   if (spec.kind === 'bike') {      // Fahrer sitzt sichtbar drauf, sobald jemand fährt
     const rd = new THREE.Group(), jc = pick([0x2f3b55, 0x8a3b3b, 0x1c1c1f, 0xd9a21e, 0x4a7a4a, 0xf4f4f0], Math.random()), steh = spec.sub === 'scooter', sx = spec.sub === 'scooter' ? 0 : -0.25;
     const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, steh ? 0.8 : 0.62, 0.52), new THREE.MeshStandardMaterial({ color: jc, roughness: 0.8 })); t1.position.set(sx + 0.08, steh ? 1.0 : 1.2, 0); t1.rotation.z = steh ? 0 : -0.25;
@@ -224,11 +225,13 @@ function aiTraffic(v, dt) {
   if (ai.light && !flee && dEnd < 14 && dEnd > 1.2) { const st = lightState(ai.light, ai.ax); if (st === 2 || (st === 1 && dEnd > 6)) tgt = 0; }
   const gap = 7 + vf * 1.25; let blocked = false;
   for (const o of G.vehicles) {
-    if (o === v) continue; const rx = o.x - v.x, rz = o.z - v.z, f = rx * ch + rz * sh; if (f < 1 || f > gap + o.spec.L / 2) continue; if (Math.abs(-rx * sh + rz * ch) > (v.spec.Wd + o.spec.Wd) / 2 + 0.4) continue;
+    if (o === v) continue; const rx = o.x - v.x, rz = o.z - v.z, f = rx * ch + rz * sh; if (f < 1 || f > gap + o.spec.L / 2) continue; if (ai.durch > 0 && (Math.abs(angDiff(o.h, v.h)) > 0.5 || (o.ai && o.ai.wait > 1.5 && o.id > v.id))) continue;      // Stau auflösen: wer dran ist, fährt an Querverkehr und Wartenden vorbei if (Math.abs(-rx * sh + rz * ch) > (v.spec.Wd + o.spec.Wd) / 2 + 0.4) continue;
     const free = f - (v.spec.L + o.spec.L) / 2, of = o.vx * ch + o.vz * sh; if (flee && free > 2) continue; tgt = Math.min(tgt, free < 2.4 ? 0 : Math.max(0, of) + (free - 2.4) * 0.8); if (free < 2.4) blocked = true;
   }
   if (!flee) for (const q of G.peds) { if (q.state === 'down' || q.inVeh) continue; const rx = q.x - v.x, rz = q.z - v.z, f = rx * ch + rz * sh; if (f < 1 || f > gap) continue; if (Math.abs(-rx * sh + rz * ch) > 1.7) continue; tgt = 0; blocked = true; }
   driveTo(v, tx, tz, tgt);
+  if (ai.durch > 0) ai.durch -= dt;
+  if (blocked && Math.abs(vf) < 0.5 && ai.wait > 3.5 + (v.id % 5) * 0.7 && !(ai.durch > 0)) { ai.durch = 4; ai.staus = (ai.staus || 0) + 1; }
   if (blocked && Math.abs(vf) < 0.5) { ai.wait += dt; if (ai.wait > 2.5 && Math.random() < dt * 0.5) { v.hornT = 0.35; } } else ai.wait = 0;
   if (tgt > 2 && Math.abs(vf) < 0.4) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt * 2);
   if (ai.stuck > 3.5) { ai.rev = 1.1; ai.revS = Math.sign(want) || 1; ai.stuck = 0; ai.stuckN = (ai.stuckN || 0) + 1; }
@@ -441,7 +444,7 @@ function updatePopulation(dt) {
   if (pedT <= 0) { pedT = 0.2; if (G.peds.length < G.q.peds * (G.dichte || 1)) spawnPeds(false); }
   for (let i = G.vehicles.length - 1; i >= 0; i--) {
     const v = G.vehicles[i]; if (v.driver === 'player' || v.mission) continue; const d = Math.hypot(v.x - p.x, v.z - p.z);
-    const lim = v === G.lastCar ? 320 : v.driver === 'cop' ? 240 : v.wreck ? 150 : 200; if (d > lim || (v.ai && v.ai.stuckN > 3 && d > G.viewR + 10)) removeVehicle(v);
+    const lim = v === G.lastCar ? 320 : v.driver === 'cop' ? 240 : v.wreck ? 150 : 200; if (d > lim || (v.ai && (v.ai.stuckN > 3 || v.ai.staus > 3) && d > G.viewR + 10) || (v.driver === 'ai' && v.ai && v.ai.wait > 20 && d > 30 && v !== G.lastCar)) removeVehicle(v);
   }
 }
 
