@@ -5,7 +5,7 @@ import { THREE, G, GeoB, C, clamp, rng, hash } from './core.js';
 import { W, gebZeigen } from './world.js';
 import { tafelZeigen } from './ort.js';
 
-const POI_TYP = { place_of_worship: 'kirche', church: 'kirche', chapel: 'kirche', hospital: 'klinik', clinic: 'klinik', doctors: 'klinik', dentist: 'klinik', townhall: 'amt', courthouse: 'amt', public: 'amt', bank: 'amt', post_office: 'amt', community_centre: 'amt', social_facility: 'amt', police: 'polizei', school: 'schule', kindergarten: 'schule', childcare: 'schule', restaurant: 'lokal', cafe: 'lokal', pub: 'lokal', bar: 'lokal', fast_food: 'lokal', bakery: 'lokal', hotel: 'hotel', hostel: 'hotel', museum: 'museum', attraction: 'museum', castle: 'museum', industrial: 'halle', theatre: 'theater', apartment: 'wohnung', hairdresser: 'friseur', tattoo: 'friseur' };
+const POI_TYP = { place_of_worship: 'kirche', church: 'kirche', chapel: 'kirche', hospital: 'klinik', clinic: 'klinik', doctors: 'klinik', dentist: 'klinik', townhall: 'amt', courthouse: 'amt', public: 'amt', bank: 'amt', post_office: 'amt', community_centre: 'amt', social_facility: 'amt', police: 'polizei', school: 'schule', kindergarten: 'schule', childcare: 'schule', restaurant: 'lokal', cafe: 'lokal', pub: 'lokal', bar: 'lokal', fast_food: 'lokal', bakery: 'lokal', gambling: 'lokal', nightclub: 'lokal', fire_station: 'halle', stock_exchange: 'amt', taxi: 'amt', archive: 'amt', fuel: 'laden', hotel: 'hotel', hostel: 'hotel', museum: 'museum', attraction: 'museum', castle: 'museum', industrial: 'halle', theatre: 'theater', apartment: 'wohnung', hairdresser: 'friseur', tattoo: 'friseur' };
 const F_TYP = { 3040: 'kirche', 3041: 'kirche', 3043: 'kirche', 3045: 'kirche', 3081: 'kirche', 3046: 'moschee', 3050: 'klinik', 3051: 'klinik', 3052: 'klinik', 3000: 'amt', 3010: 'amt', 3012: 'amt', 3014: 'amt', 3015: 'amt', 3017: 'amt', 3019: 'amt', 3060: 'amt', 3070: 'amt', 3071: 'polizei', 3072: 'halle', 3020: 'schule', 3021: 'schule', 3022: 'schule', 3065: 'schule', 3030: 'museum', 3031: 'museum', 3032: 'theater', 3034: 'museum', 3037: 'museum', 3211: 'sport', 3221: 'sport', 2513: 'halle', 2523: 'halle', 2611: 'halle', 2461: 'halle', 3090: 'halle', 2072: 'hotel', 2463: 'garage' };
 export const TYP_NAME = { wohnung: 'Wohnhaus', kirche: 'Kirche', moschee: 'Moschee', klinik: 'Praxis', amt: 'Büro', polizei: 'Polizeiwache', schule: 'Schule', lokal: 'Gaststätte', hotel: 'Hotel', museum: 'Museum', halle: 'Halle', sport: 'Sporthalle', laden: 'Geschäft', theater: 'Theater', friseur: 'Friseur', garage: 'Garage', schuppen: 'Schuppen' };
 const LADEN_ART = { supermarket: 'markt', mall: 'markt', variety_store: 'markt', toys: 'markt', clothes: 'kleider', second_hand: 'kleider', wigs: 'kleider', books: 'buch', library: 'buch', pharmacy: 'apotheke', optician: 'vitrine', 'jewelry;gems': 'vitrine', jewelry: 'vitrine', gift: 'vitrine', telecommunication: 'vitrine' };
@@ -235,6 +235,14 @@ Innen.schritt = function (p) {
   }
   if (z > hd - 0.3 && Math.abs(x) < 1.1) { Innen.verlassen(true); return; }
   x = clamp(x, -hw + 0.3, hw - 0.3); z = clamp(z, -hd + 0.3, hd + 0.2); const w = zuWelt(o, x, z); p.x = w[0]; p.z = w[1];
+};
+/** ein sicher erreichbarer Punkt tief im Haus (für Aufträge: dort liegt der Gegenstand) */
+Innen.punkt = function (o) {
+  const P = plan(o), S = P.K.filter(k => k.solid && k.y0 < 1.2), hw = o.Wc / 2, hd = o.Dc / 2, g = 0.5, nx = Math.ceil(o.Wc / g), nz = Math.ceil(o.Dc / g), frei = new Uint8Array(nx * nz), tief = new Int32Array(nx * nz).fill(-1);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = -hw + (i + 0.5) * g, z = -hd + (j + 0.5) * g; let ok = 1; for (const k of S) if (x > k.x0 - 0.55 && x < k.x1 + 0.55 && z > k.z0 - 0.55 && z < k.z1 + 0.55) { ok = 0; break; } frei[i * nz + j] = ok; }
+  let si = Math.floor(hw / g), sj = Math.max(0, Math.floor((o.Dc - 1.4) / g)), best = [si, sj], qu = [[si, sj]]; tief[si * nz + sj] = 0;
+  for (let h = 0; h < qu.length; h++) { const [i, j] = qu[h]; if (tief[i * nz + j] > tief[best[0] * nz + best[1]]) best = [i, j]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= nx || v >= nz || tief[u * nz + v] >= 0 || !frei[u * nz + v]) continue; tief[u * nz + v] = tief[i * nz + j] + 1; qu.push([u, v]); } }
+  const w = zuWelt(o, -hw + (best[0] + 0.5) * g, -hd + (best[1] + 0.5) * g); return { x: w[0], z: w[1] };
 };
 /** Spieler draußen: wer in eine Tür hineinläuft, steht im Haus */
 Innen.tuer = function (p, dt) {

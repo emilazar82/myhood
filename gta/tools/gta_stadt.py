@@ -186,8 +186,10 @@ gl = cv2.GaussianBlur(dgm, (0, 0), 1.5); gy_, gx_ = np.gradient(gl); neig = np.d
 lx_, ly_, lz_ = -0.5, -0.5, 0.707; ueb = 1.6; nrm = np.sqrt((gx_ * ueb) ** 2 + (gy_ * ueb) ** 2 + 1); hs = (-gx_ * ueb * lx_ - gy_ * ueb * ly_ + lz_) / nrm      # Licht aus Nordwest
 bild = np.clip(0.5 + (hs - lz_) * 0.62, 0.14, 0.95); bild = np.where(neig > 36, bild * 0.86, bild)
 hoch = (gl - gl.min()) / (gl.max() - gl.min()); bild = np.clip(bild * (0.93 + 0.14 * hoch), 0, 1)
-RELIEF = OUT.replace('stadt.json', 'relief.jpg'); cv2.imwrite(RELIEF, (bild * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 80])
-GP6 = prep(unary_union([rechteck((g['x'], g['z']), g['w'] + 9, g['d'] + 9, g['r']) for g in G])); ALLE = prep(unary_union([l.buffer(e[3] / 2 + 1.6) for l, e in zip(L, E)])); FELS = []; zelle = 4
+RELIEF = OUT.replace('stadt.json', 'relief.jpg'); rb = (bild * 255).astype(np.uint8)
+if rb.shape[1] > 2600: rb = cv2.resize(rb, (rb.shape[1] // 2, rb.shape[0] // 2), interpolation=cv2.INTER_AREA)
+cv2.imwrite(RELIEF, rb, [cv2.IMWRITE_JPEG_QUALITY, 78])
+GP6 = prep(unary_union([rechteck((g['x'], g['z']), g['w'] + 9, g['d'] + 9, g['r']) for g in G])); ALLE = prep(unary_union([l.buffer(e[3] / 2 + 1.6) for l, e in zip(L, E)])); FELS = []; zelle = 4 if (X1 - X0) * (Z1 - Z0) < 3e6 else 6
 rel = cv2.dilate(gl, np.ones((17, 17))) - cv2.erode(gl, np.ones((17, 17)))
 for r in range(0, dgm.shape[0] - zelle, zelle):
     for c in range(0, dgm.shape[1] - zelle, zelle):
@@ -201,5 +203,5 @@ json.dump({'sx': SX, 'sz': SZ, 'sc': SC, 'x0': X0, 'z0': Z0, 'knoten': N, 'namen
            'kanten': [[e[0], e[1], arten.index(e[2]), e[3], namen.index(e[4]) if e[4] else -1, e[5], 1 if e[6] == 'B' else 2 if e[6] == 'T' else 0, e[7]] for e in E],
            'asph': dreiecke(ASPH), 'geh': dreiecke(GEH), 'zone': dreiecke(ZONE.union(FL['plaza'].difference(ASPH))), 'weg': dreiecke(WEG),
            'wald': dreiecke(FL['forest'].difference(ASPH)), 'gruen': dreiecke(FL['green'].difference(ASPH)), 'wasser': dreiecke(FL['water']),
-           'geb': G, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
+           'viertel': [[n, round(gx(x), 1), round(gz(z), 1)] for n, x, z in [('Oberstein', 0, -150), ('Idar', -1350, -1400), ('Enzweiler', -2640, 570)] if drin(x, z)], 'geb': G, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
 import os; print('fertig', OUT, round(os.path.getsize(OUT) / 1e6, 2), 'MB', 'Baeume', len(T), 'Orte', len(P), 'Groesse', SX, SZ)

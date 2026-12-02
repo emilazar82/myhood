@@ -1,6 +1,6 @@
 // myhood – Orientierung: Straßennamen auf der Fahrbahn, Straßenschilder, Ortstafeln, Hausnummern, Namen auf den Häusern, Wahrzeichen
 import { THREE, G, C, M4, clamp, hash } from './core.js';
-import { W, blockedPoint } from './world.js';
+import { W, blockedPoint, districtAt } from './world.js';
 
 /* ---------------- Schriftatlas: alle Tafeln teilen sich wenige Texturen ---------------- */
 const AS = 2048, ATL = [], CACHE = new Map();
@@ -71,10 +71,10 @@ export function ortBauen(X) {
   /* ---- Wahrzeichen ---- */
   const stein = C(0xa89a80), steinD = C(0x8a7d68), ziegel = C(0x7a3324);
   for (const o of W.buildings) if (/Schloss Oberstein/i.test(o.n)) {      // Ecktürme mit Zinnen
-    const v0 = g.roof.v, hw = o.Wc / 2, hd = o.Dc / 2, th = o.h + 6;
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = sx * hw, cz = sz * hd; obox(g.roof, o, cx - 2.3, cz - 2.3, cx + 2.3, cz + 2.3, 0, th, stein, steinD); for (const [ax, az] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) obox(g.roof, o, cx + ax * 1.85 - 0.45, cz + az * 1.85 - 0.45, cx + ax * 1.85 + 0.45, cz + az * 1.85 + 0.45, th, th + 1.1, stein, stein); }
-    for (let x = -hw + 3.4; x < hw - 3; x += 2.2) for (const s of [-1, 1]) obox(g.roof, o, x, s * hd - 0.4, x + 1.1, s * hd + 0.4, o.h, o.h + 1.0, stein, stein);
-    o.rr.push([v0, g.roof.v]);
+    const gr = g.roof.at(o.x, o.z), v0 = gr.v, hw = o.Wc / 2, hd = o.Dc / 2, th = o.h + 6;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = sx * hw, cz = sz * hd; obox(gr, o, cx - 2.3, cz - 2.3, cx + 2.3, cz + 2.3, 0, th, stein, steinD); for (const [ax, az] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) obox(gr, o, cx + ax * 1.85 - 0.45, cz + az * 1.85 - 0.45, cx + ax * 1.85 + 0.45, cz + az * 1.85 + 0.45, th, th + 1.1, stein, stein); }
+    for (let x = -hw + 3.4; x < hw - 3; x += 2.2) for (const s of [-1, 1]) obox(gr, o, x, s * hd - 0.4, x + 1.1, s * hd + 0.4, o.h, o.h + 1.0, stein, stein);
+    o.rr.push([gr, v0, gr.v]);
   }
   for (const p of D.orte) {
     if (!p.big || hatGross.has(p.n)) continue;
@@ -85,18 +85,18 @@ export function ortBauen(X) {
     } else flach(eintrag(p.n, 'gross'), p.x, blockedPoint(p.x, p.z) ? 16 : 0.5, p.z, 1, 0, 3.0, 46);
   }
   /* ---- Ortstafeln, wo Straßen in den Ausschnitt hereinkommen ---- */
-  let nOrt = 0; const tafel = ortstafel('Oberstein', 'Stadt Idar-Oberstein');
+  let nOrt = 0; 
   for (const n of NO) {
     const nb = [...new Set(n.car.concat(n.carIn))]; if (nb.length !== 1 || (n.x > 45 && n.z > 45 && n.x < W.sx - 45 && n.z < W.sz - 45)) continue;
     const e = n.em.get(nb[0]); if (e.w < 11 || e.st === 2) continue; const s = e.a === n.i ? 1 : -1, dx = e.dx * s, dz = e.dz * s, u = Math.min(e.len * 0.7, 26), x = n.x + dx * u - dz * (e.w / 2 + 3.4), z = n.z + dz * u + dx * (e.w / 2 + 3.4);
     if (blockedPoint(x, z) || x < 6 || z < 6 || x > W.sx - 6 || z > W.sz - 6) continue;
-    const h = 4.4, len = tafel.asp * h; for (const k of [-1, 1]) g.misc.box(x + k * (len / 2 - 0.6) - 0.14, 0, z - 0.14, x + k * (len / 2 - 0.6) + 0.14, 2.9, z + 0.14, grau); flach(tafel, x, 3.0, z, 1, 0, h); nOrt++;
+    const tafel = ortstafel(districtAt(x, z), 'Stadt Idar-Oberstein'), h = 4.4, len = tafel.asp * h; for (const k of [-1, 1]) g.misc.box(x + k * (len / 2 - 0.6) - 0.14, 0, z - 0.14, x + k * (len / 2 - 0.6) + 0.14, 2.9, z + 0.14, grau); flach(tafel, x, 3.0, z, 1, 0, h); nOrt++;
   }
   /* ---- die Nahe beschriften ---- */
   const wa = D.wasser, nahe = [], aufStr = (x, z) => ED.some(e => { if (!e.auto) return false; const A = NO[e.a], t = clamp((x - A.x) * e.dx + (z - A.z) * e.dz, 0, e.len); return (x - A.x - e.dx * t) ** 2 + (z - A.z - e.dz * t) ** 2 < (e.w / 2 + 2) ** 2; });
   for (let i = 0; i < wa.length; i += 6) {
     const x = (wa[i] + wa[i + 2] + wa[i + 4]) / 3, z = (wa[i + 1] + wa[i + 3] + wa[i + 5]) / 3, ar = Math.abs((wa[i + 2] - wa[i]) * (wa[i + 5] - wa[i + 1]) - (wa[i + 4] - wa[i]) * (wa[i + 3] - wa[i + 1])) / 2;
-    if (ar < 40 || nahe.some(p => Math.hypot(p[0] - x, p[1] - z) < 170) || aufStr(x, z)) continue;
+    if (ar < 40 || nahe.some(p => Math.hypot(p[0] - x, p[1] - z) < 420) || aufStr(x, z)) continue;
     let bl = 0, dx = 1, dz = 0; for (const [a, b] of [[0, 2], [2, 4], [4, 0]]) { const ex = wa[i + b] - wa[i + a], ez = wa[i + b + 1] - wa[i + a + 1], l = Math.hypot(ex, ez); if (l > bl) { bl = l; dx = ex / l; dz = ez / l; } }
     nahe.push([x, z]); flach(eintrag('Nahe', 'wasser'), x, 0.05, z, dx, dz, 3.0);
   }

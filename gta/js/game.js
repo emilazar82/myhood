@@ -4,34 +4,36 @@ import { Innen, hausName } from './innen.js';
 import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors } from './world.js';
 import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate } from './actors.js';
 import { FX, Sfx } from './fx.js';
+import { Auftrag } from './auftrag.js';
 
 const $ = id => document.getElementById(id);
 const FA = { 'Tajrish': 'تجریش', 'Niavaran': 'نیاوران', 'Saadat Abad': 'سعادت‌آباد', 'Ekbatan': 'اکباتان', 'Vanak': 'ونک', 'Tehranpars': 'تهرانپارس', 'Azadi': 'آزادی', 'Enghelab': 'انقلاب', 'Piroozi': 'پیروزی', 'Rah-Ahan': 'راه‌آهن', 'Bazaar': 'بازار', 'Shush': 'شوش' };
-const SAVE = 'myhood_gta_v1';
-export const S = { mission: 0, coins: [], best: 0 };
+const SAVE = 'myhood_gta_v2';
+export const S = { mission: 0, coins: [], best: 0, done: {} };
+export function auftragFertig(id) { S.done[id] = (S.done[id] || 0) + 1; save(); }
 const M = { active: null, step: -1, timer: null, marker: null, veh: null, target: null, waitT: 0, def: null };
 const TX = { on: false, stage: '', marker: null, fare: 0, timer: 0, streak: 0, dist: 0 };
 const markers = []; let phoneM = null, hot = 'alborz', sellLock = false, sellT = 0, sprayCd = 0, ringT = 0, lastDist = '', distT = 0, bigT = 0, subT = 0, shownMoney = 0, gainT = 0, frozen = 0, frozenFn = null, mapOpen = false, vehT = 0;
 
 /* ---------------- Speichern ---------------- */
-export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; G.money = +d.money || 0; return true; } } catch (e) { } return false; }
-function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best })); } catch (e) { } }
-export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
+export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; G.money = +d.money || 0; return true; } } catch (e) { } return false; }
+function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done })); } catch (e) { } }
+export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = {}; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
 
 /* ---------------- Marker ---------------- */
-function addMarker(x, z, color, r = 4, o = {}) {
+export function addMarker(x, z, color, r = 4, o = {}) {
   const g = new THREE.Group(), mat = c => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: c, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 36).rotateX(-Math.PI / 2), mat(0.95)), disc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.82, 36).rotateX(-Math.PI / 2), mat(0.16)), beam = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 9, 28, 1, true), mat(0.13));
   beam.position.y = 4.5; g.add(ring, disc, beam); g.position.set(x, 0.3, z); g.renderOrder = 4; G.scene.add(g);
   const m = { x, z, r, color, g, follow: o.follow || null, blip: o.blip || '●', big: !!o.big }; markers.push(m); return m;
 }
-function delMarker(m) { if (!m) return; const i = markers.indexOf(m); if (i >= 0) markers.splice(i, 1); G.scene.remove(m.g); m.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); }
+export function delMarker(m) { if (!m) return; const i = markers.indexOf(m); if (i >= 0) markers.splice(i, 1); G.scene.remove(m.g); m.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); }
 const inM = (m, extra = 0) => m && Math.hypot(G.player.x - m.x, G.player.z - m.z) < m.r + extra;
 
 /* ---------------- HUD-Texte ---------------- */
 export function say(t, secs = 3) { const e = $('sub'); e.textContent = t; e.classList.add('on'); subT = secs; }
 export function big(t, s = '', cls = '') { $('bigt').textContent = t; $('bigs').textContent = s; const e = $('big'); e.className = 'on ' + cls; bigT = 3.6; }
-function objective(t) { const e = $('objt'); if (e.textContent !== t) { e.textContent = t; $('obj').classList.toggle('on', !!t); if (t) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } } }
+export function objective(t) { const e = $('objt'); if (e.textContent !== t) { e.textContent = t; $('obj').classList.toggle('on', !!t); if (t) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } } }
 export function addMoney(n, quiet) { G.money = Math.max(0, G.money + n); if (!quiet) { const e = $('gain'); e.textContent = (n >= 0 ? '+' : '−') + fmtT(Math.abs(n)) + ' T'; e.className = n >= 0 ? 'on' : 'on neg'; gainT = 2.4; if (n > 0) Sfx.play('cash'); } save(); }
 
 /* ---------------- Missionen ---------------- */
@@ -146,19 +148,19 @@ G.ev = {
   say, hud() { },
   enter(v) { G.lastCar = v; $('vname').textContent = v.spec.name; vehT = 3; if (v.type === 'taxi' && !M.active && !TX.on) say(G.isTouch ? 'Taxi! Tippe TAXI für eine Schicht.' : 'Taxi! Drücke T für eine Taxi-Schicht.', 3.5); },
   exit() { },
-  wasted() { const fee = Math.min(G.money, Math.max(2e6, Math.round(G.money * 0.1 / 1e5) * 1e5)); big('ERLEDIGT!', 'Krankenhausrechnung: ' + fmtT(fee) + ' €', 'red'); Sfx.play('fail'); const wasM = M.active; if (wasM) endMission(); endTaxi(''); freeze(2.8, () => { addMoney(-fee, true); setWanted(0); placePlayer(W.poi.hospital.x, W.poi.hospital.z); populate(); if (wasM) say('Mission gescheitert – das Telefon klingelt wieder.', 3); }); },
-  busted() { const fee = Math.min(G.money, Math.max(1e6, Math.round(G.money * 0.15 / 1e5) * 1e5)); big('ERWISCHT!', 'Strafe: ' + fmtT(fee) + ' €', 'red'); Sfx.play('fail'); const wasM = M.active; if (wasM) endMission(); endTaxi(''); G.player.dead = true; freeze(2.8, () => { addMoney(-fee, true); G.player.ammo = 0; setWanted(0); placePlayer(W.poi.police.x, W.poi.police.z); populate(); if (wasM) say('Mission gescheitert – das Telefon klingelt wieder.', 3); }); },
+  wasted() { const fee = Math.min(G.money, Math.max(2e6, Math.round(G.money * 0.1 / 1e5) * 1e5)); big('ERLEDIGT!', 'Krankenhausrechnung: ' + fmtT(fee) + ' €', 'red'); Sfx.play('fail'); const wasM = M.active; if (wasM) endMission(); Auftrag.abbruch('Du bist im Krankenhaus gelandet.'); endTaxi(''); freeze(2.8, () => { addMoney(-fee, true); setWanted(0); placePlayer(W.poi.hospital.x, W.poi.hospital.z); populate(); if (wasM) say('Mission gescheitert – das Telefon klingelt wieder.', 3); }); },
+  busted() { const fee = Math.min(G.money, Math.max(1e6, Math.round(G.money * 0.15 / 1e5) * 1e5)); big('ERWISCHT!', 'Strafe: ' + fmtT(fee) + ' €', 'red'); Sfx.play('fail'); const wasM = M.active; if (wasM) endMission(); Auftrag.abbruch('Die Polizei hat dich erwischt.'); endTaxi(''); G.player.dead = true; freeze(2.8, () => { addMoney(-fee, true); G.player.ammo = 0; setWanted(0); placePlayer(W.poi.police.x, W.poi.police.z); populate(); if (wasM) say('Mission gescheitert – das Telefon klingelt wieder.', 3); }); },
 };
 export const isFrozen = () => frozen > 0;
 
 /* ---------------- HUD ---------------- */
 let mini, mctx, mapc;
 export function initGame() {
-  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); shownMoney = G.money;
+  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); Auftrag.init(); shownMoney = G.money;
   mini.addEventListener('pointerdown', e => { e.stopPropagation(); In.press.map = true; }); $('mapov').addEventListener('pointerdown', () => { In.press.map = true; });
 }
 let strT = 0, strN = '';
-export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Testausschnitt Oberstein: Jedes Haus ist offen – lauf einfach in die Tür unter dem farbigen Vordach.', 8); lastDist = districtAt(G.player.x, G.player.z); }
+export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Türkise Kreise (auf der Karte „A“) sind Auftraggeber. Jedes Haus ist offen – lauf einfach in die Tür.', 9); lastDist = districtAt(G.player.x, G.player.z); }
 function drawBlip(c, x, y, col, ch, r = 5) { c.fillStyle = '#000'; c.beginPath(); c.arc(x, y, r + 1.5, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (ch) { c.fillStyle = '#000'; c.font = `700 ${r * 1.5}px Rubik,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, x, y + 0.5); } }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function drawMini() {
@@ -186,7 +188,7 @@ export const isMapOpen = () => mapOpen;
 
 export function updateGame(dt) {
   if (frozen > 0) { frozen -= dt; if (frozen <= 0.6 && frozenFn) { frozenFn(); frozenFn = null; } if (frozen <= 0) $('fade').classList.remove('on'); }
-  else { updateMission(dt); updateTaxi(dt); updateWorld(dt); }
+  else { updateMission(dt); updateTaxi(dt); updateWorld(dt); Auftrag.update(dt); }
   // Marker-Animation
   for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; m.g.position.set(m.x, 0.3, m.z); } const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
 }
@@ -206,17 +208,17 @@ export function updateHud(dt) {
   $('hpb').style.width = p.health + '%'; $('hp').classList.toggle('low', p.health < 35);
   const ve = $('veh'); ve.classList.toggle('on', !!v); if (v) $('vdb').style.width = clamp(v.health, 0, 100) + '%'; if (vehT > 0) { vehT -= dt; } $('vname').classList.toggle('show', vehT > 0 || !!v);
   $('ammo').textContent = p.ammo > 0 ? '⦿ ' + p.ammo : '';
-  const tm = M.active && M.timer != null ? M.timer : TX.on && TX.stage === 'drop' ? TX.timer : null, te = $('timer'); te.textContent = tm == null ? '' : Math.floor(tm / 60) + ':' + String(Math.floor(tm % 60)).padStart(2, '0'); te.classList.toggle('low', tm != null && tm < 15);
+  const tm = Auftrag.akt && Auftrag.timer != null ? Auftrag.timer : M.active && M.timer != null ? M.timer : TX.on && TX.stage === 'drop' ? TX.timer : null, te = $('timer'); te.textContent = tm == null ? '' : Math.floor(tm / 60) + ':' + String(Math.floor(tm % 60)).padStart(2, '0'); te.classList.toggle('low', tm != null && tm < 15);
   if (bigT > 0) { bigT -= dt; if (bigT <= 0) $('big').className = ''; } if (subT > 0) { subT -= dt; if (subT <= 0) $('sub').classList.remove('on'); }
   // Viertel & Straße
   const d = districtAt(clamp(p.x, 1, W.sx - 1), clamp(p.z, 1, W.sz - 1)); if (d && d !== lastDist) { lastDist = d; $('distn').textContent = d; $('distf').textContent = FA[d] || ''; $('dist').classList.add('on'); distT = 3.2; } if (distT > 0) { distT -= dt; if (distT <= 0) $('dist').classList.remove('on'); }
   strT -= dt; if (strT <= 0) { strT = 0.4; strN = Innen.b ? hausName(Innen.b) : streetAt(p.x, p.z); ortN = ortsZeile(p, d); } const sn = strN, se = $('street'); if (se.textContent !== sn) se.textContent = sn; const oe = $('wo'); if (oe && oe.textContent !== ortN) oe.textContent = ortN;
   const hh = Math.floor(G.tod), mm = Math.floor((G.tod % 1) * 60); $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   // Zielpfeil
-  const tgt = (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');
+  const tgt = Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');
   if (tgt) { const dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); if (dd > G.viewR * 0.5) { const a = Math.atan2(dz, dx), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd) + ' m'; } else ar.classList.remove('on'); } else ar.classList.remove('on');
   // Touch-Tasten
-  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : p.ammo > 0 ? 'FEUER' : '·'; $('bEnter').textContent = v ? 'RAUS' : 'REIN'; }
+  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (p.ammo > 0 ? 'FEUER' : '·'); $('bEnter').textContent = v ? 'RAUS' : 'REIN'; }
   if (G.hurtFlash > 0) { G.hurtFlash -= dt * 2; $('hurt').style.opacity = clamp(G.hurtFlash, 0, 1) * 0.5; }
   drawMini();
 }
