@@ -101,14 +101,19 @@ export function initInput() {
   let sid = null, sx = 0, sy = 0;
   const setKnob = (dx, dy) => { knob.style.transform = `translate(${dx}px,${dy}px)`; };
   zone.addEventListener('pointerdown', e => {
-    if (sid !== null) return; sid = e.pointerId; sx = e.clientX; sy = e.clientY; try { zone.setPointerCapture(sid); } catch (err) { }
+    if (sid !== null) return; sid = e.pointerId; sx = Math.max(70, e.clientX); sy = Math.min(innerHeight - 70, Math.max(innerHeight * 0.5, e.clientY)); try { zone.setPointerCapture(sid); } catch (err) { }
     stick.style.left = sx + 'px'; stick.style.top = sy + 'px'; stick.classList.add('on'); setKnob(0, 0); In.jOn = true; In.jx = In.jy = 0; e.preventDefault();
   });
   zone.addEventListener('pointermove', e => {
     if (e.pointerId !== sid) return; let dx = e.clientX - sx, dy = e.clientY - sy; const l = Math.hypot(dx, dy), m = document.body.classList.contains('lenk') ? 53 : 56;
     if (document.body.classList.contains('lenk')) { dy = 0; dx = Math.max(-m, Math.min(m, dx)); } else if (l > m) { dx *= m / l; dy *= m / l; } setKnob(dx, dy); In.jx = dx / m; In.jy = -dy / m;
   });
-  const end = e => { if (e.pointerId !== sid) return; sid = null; In.jOn = false; In.jx = In.jy = 0; stick.classList.remove('on'); };
+  const heim = () => { sid = null; In.jOn = false; In.jx = In.jy = 0; stick.classList.remove('on'); stick.style.left = ''; stick.style.top = ''; setKnob(0, 0); };
+  const end = e => { if (e.pointerId !== sid) return; heim(); };
+  // iPhone: Systemgesten (Bildschirm herunterziehen, App-Wechsel) melden das Loslassen nicht immer – dann alles loslassen
+  const allesLos = () => { heim(); for (const k in In.held) In.held[k] = false; In.act = In.hb = In.horn = false; document.querySelectorAll('[data-btn].down').forEach(b => b.classList.remove('down')); };
+  addEventListener('blur', allesLos); addEventListener('pagehide', allesLos); document.addEventListener('visibilitychange', allesLos);
+  const keinFinger = e => { if (!e.touches || e.touches.length === 0) allesLos(); }; addEventListener('touchend', keinFinger, { passive: true }); addEventListener('touchcancel', keinFinger, { passive: true });
   zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
   document.querySelectorAll('[data-btn]').forEach(b => {
     const n = b.dataset.btn;
