@@ -5,6 +5,7 @@ import { FX, Sfx } from './fx.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle } from './actors.js';
 import { Auftrag } from './auftrag.js';
 import { Innen } from './innen.js';
+import { Navi } from './navi.js';
 import { initGame, updateGame, updateHud, loadSave, resetSave, welcome, toggleMap, isMapOpen, say, S } from './game.js';
 
 const $ = id => document.getElementById(id);
@@ -30,7 +31,7 @@ function init() {
   sun = new THREE.DirectionalLight(0xffffff, 3); const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 20; sc.far = 520; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
   applyQuality(); G.renderer = renderer;
   buildWorld(scene); FX.init(scene); initActors(scene);
-  const hasSave = loadSave(); initPlayer(W.poi.start.x, W.poi.start.z); cx = G.player.x; cz = G.player.z; initGame(); initInput(); resize(); addEventListener('resize', resize);
+  const hasSave = loadSave(); initPlayer(W.poi.start.x, W.poi.start.z); cx = G.player.x; cz = G.player.z; initGame(); Navi.init(); initInput(); resize(); addEventListener('resize', resize);
   G.viewR = 95; populate(); clearAround(W.poi.startCar.x, W.poi.startCar.z, 5); spawnVehicle('paykar', W.poi.startCar.x, W.poi.startCar.z, W.poi.startCar.h, { col: 0xe9e2cf });
   // Menü
   const start = $('start'), fresh = $('fresh');
@@ -90,10 +91,11 @@ function frame(now) {
   if (G.started) {
     if (In.press.pause) { if (isMapOpen()) toggleMap(false); else if (G.paused) { G.paused = false; $('menu').classList.add('hide'); } else pause(); }
     if (In.press.map && !G.paused) toggleMap();
+    if (In.press.navi && G.started && !G.paused && !Navi.offen) { toggleMap(false); Navi.auf(); }
     if (In.press.radio) { const n = Sfx.radioOn ? (Sfx.sender || 0) + 1 : 0; if (n > 2) Sfx.radioOn = false; else { Sfx.radioOn = true; Sfx.sender = n; } say(Sfx.radioOn ? 'Radio: ' + ['Radio Nahe', 'Hunsrück Welle (gemütlich)', 'Edelstein FM (schnell)'][Sfx.sender] : 'Radio: aus', 1.8); }
     if (In.press.cam) { zoom = zoom < 1.2 ? 1.5 : zoom < 1.8 ? 2.1 : 1; say(zoom === 1 ? 'Kamera: nah' : zoom < 1.8 ? 'Kamera: weiter weg' : 'Kamera: ganz weit weg', 1.3); }
   }
-  const run = !G.started || (!G.paused && !isMapOpen());
+  const run = !G.started || (!G.paused && !isMapOpen() && !Navi.offen);
   if (run) {
     G.dt = dt; G.t += dt; if (G.godT > 0) G.godT -= dt;
     const steps = dt > 0.022 ? 2 : 1; for (let i = 0; i < steps; i++) stepAll(dt / steps);

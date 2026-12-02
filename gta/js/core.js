@@ -91,7 +91,7 @@ export function initInput() {
   addEventListener('keydown', e => {
     if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
     keys[e.code] = true; if (KEYMAP[e.code]) In.press[KEYMAP[e.code]] = true;
-    if (e.code === 'Space' || e.code === 'ControlLeft') In.press.act = true; if (e.code === 'KeyQ') In.press.waffe = true;
+    if (e.code === 'Space' || e.code === 'ControlLeft') In.press.act = true; if (e.code === 'KeyQ') In.press.waffe = true; if (e.code === 'KeyN') In.press.navi = true;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   });
   addEventListener('keyup', e => { keys[e.code] = false; });

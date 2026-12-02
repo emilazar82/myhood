@@ -90,6 +90,12 @@ body.lenk #stick{width:160px;height:76px;margin:-38px 0 0 -80px;border-radius:38
 #bWaffe{right:calc(var(--pad-r) + 22px);bottom:calc(var(--pad-b) + 128px);width:60px;height:60px;font-size:10px!important;border-color:#ff5a4a!important}
 #bRadio{right:calc(var(--pad-r) + 140px);bottom:calc(var(--pad-b) + 88px);width:46px;height:46px;font-size:18px!important}
 #bPause{left:calc(var(--pad-l) + 142px);top:var(--pad-t);width:40px;height:40px;border-radius:10px!important}
+#bNavi{left:calc(var(--pad-l) + 142px);top:calc(var(--pad-t) + 92px);width:40px;height:40px;border-radius:10px!important;font-size:9px!important;border-color:#4fc3ff!important}body.touch #bNavi{left:calc(var(--pad-l) + 122px)}
+#navov{position:fixed;inset:0;background:rgba(6,9,18,.9);z-index:6;display:flex;justify-content:center;align-items:flex-start;padding:max(12px,env(safe-area-inset-top)) 12px 12px}
+#navbox{width:min(520px,100%);max-height:100%;display:flex;flex-direction:column;gap:8px}#navbox h2{margin:0;font-size:17px;color:#f4ead2}
+#navin{font:inherit;font-size:17px;padding:11px 12px;border-radius:10px;border:2px solid #4fc3ff;background:#101827;color:#fff;outline:none;width:100%;box-sizing:border-box}
+#navlist{overflow:auto;display:flex;flex-direction:column;gap:4px;max-height:44vh}.naveintrag{display:flex;justify-content:space-between;gap:10px;align-items:baseline;text-align:left;font:inherit;font-size:15px;padding:9px 12px;border-radius:8px;border:1px solid rgba(244,234,210,.25);background:rgba(20,28,46,.95);color:#f4ead2;cursor:pointer}.naveintrag span{font-size:11px;opacity:.65;white-space:nowrap}.navleer{font-size:13px;opacity:.75;padding:6px 2px;color:#f4ead2}
+#navbtn{display:flex;flex-wrap:wrap;gap:6px}
 #bCam{left:calc(var(--pad-l) + 142px);top:calc(var(--pad-t) + 46px);width:40px;height:40px;border-radius:10px!important;font-size:17px!important}
 body.touch #mini{width:112px;height:112px}body.touch #bPause,body.touch #bCam{left:calc(var(--pad-l) + 122px)}
 body.touch #obj{width:min(440px,calc(100% - 400px))}
@@ -157,9 +163,11 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <button data-btn="waffe" id="bWaffe" class="hide" aria-label="Waffe wechseln">WAFFE</button>
     <button data-btn="pause" id="bPause" aria-label="Pause">II</button>
     <button data-btn="cam" id="bCam" aria-label="Zoom">⊕</button>
+    <button data-btn="navi" id="bNavi" aria-label="Navigation: Adresse eingeben">NAVI</button>
   </div>
 </div>
 <div id="fade"></div>
+<div id="navov" class="hide"><div id="navbox"><h2>Navigation</h2><input id="navin" type="search" placeholder="Straße und Hausnummer, Ort oder Geschäft" autocomplete="off" autocorrect="off" autocapitalize="words" enterkeyhint="go" aria-label="Zieladresse eingeben"><div id="navbtn"><button id="navheim" class="btn2" type="button">Nach Hause</button><button id="navaus" class="btn2" type="button">Navigation beenden</button><button id="navzu" class="btn2" type="button">Schließen</button></div><div id="navlist" role="listbox" aria-label="Vorschläge"></div></div></div>
 <div id="mapov" class="hide"><canvas id="mapc"></canvas>
   <div class="maphint"><b style="background:#19f5d5"></b>A = Auftraggeber<b style="background:#ffd21e"></b>Ziel<b style="background:#30ff80"></b>Lackiererei (300 €)<b style="background:#ff4fb0"></b>Garage (Autos verkaufen) · Tippen oder <kbd>M</kbd> zum Schließen</div>
 </div>
@@ -172,7 +180,7 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <div><button id="fresh" class="btn2 hide">Neues Spiel</button><button id="qual" class="btn2">Grafik: Auto</button><button id="snd" class="btn2">Ton: An</button><button id="strg" class="btn2">Handy-Steuerung</button></div>
     <div id="load">Die Stadt wird gebaut …</div>
     <div class="help">
-      <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: zuschlagen oder schießen<br><kbd>Q</kbd> Waffe wechseln<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
+      <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: zuschlagen oder schießen<br><kbd>Q</kbd> Waffe wechseln · <kbd>N</kbd> Navigation (Adresse eingeben, nach Hause)<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
       <div><h3>Handy / Tablet</h3>Zu Fuß: linker Daumen = Stick. Im Auto: links <b>◀ ▶</b> lenken (aus Sicht des Fahrers), Gas gibt es von selbst, rechts <b>BREMSE</b> (im Stand rückwärts) und <b>GAS</b> für volle Fahrt. Andere Arten zu fahren: oben „Handy-Steuerung“.<br>Minikarte antippen = Stadtplan.</div>
       <div><h3>So läuft's</h3>Folge dem gelben Pfeil zum türkisen Kreis: Das ist der nächste Auftraggeber. Jedes Fahrzeug lässt sich nehmen, jedes Haus betreten. Grüne Marker: umlackieren löscht die Fahndung. Über die Nahe geht es nur auf Brücken.</div>
       <div><h3>Geld verdienen</h3>Aufträge und Nebenjobs (Karte: „A“), Taxi-Schichten, Autos verkaufen, Rohachate an den Felsen sammeln, schleifen lassen und an der Börse verkaufen. Geld auf der Bank ist sicher. Der Spielstand liegt in diesem Browser.</div>
