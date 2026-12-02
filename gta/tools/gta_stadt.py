@@ -198,10 +198,28 @@ for r in range(0, dgm.shape[0] - zelle, zelle):
         if not (4 < x < SX - 4 and 4 < z < SZ - 4) or ALLE.intersects(p.buffer(gr * 0.6)) or GP6.intersects(p.buffer(gr * 0.5)): continue
         FELS.append([round(x, 1), round(z, 1), round(gr, 1), round(min(5.5, max(1.0, float(rel[r + 2, c + 2]) * 0.2)) * rnd.uniform(0.75, 1.15), 1), round(rnd.uniform(0, 1.57), 2)])
 print('Tueren gesetzt, Relief', RELIEF, 'Felsbloecke', len(FELS), 'Hoehe', float(dgm.min()), float(dgm.max()))
+# ---- Sportplaetze: Fussballfelder aus OpenStreetMap als gedrehte Rechtecke --------------------------------------------------------
+def _utm(lon, lat):
+    a_ = 6378137.0; f_ = 1 / 298.257222101; k0 = 0.9996; e2 = f_ * (2 - f_); la = math.radians(lat); lo = math.radians(lon) - math.radians(9)
+    N_ = a_ / math.sqrt(1 - e2 * math.sin(la) ** 2); T_ = math.tan(la) ** 2; C_ = e2 / (1 - e2) * math.cos(la) ** 2; A_ = math.cos(la) * lo
+    M_ = a_ * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * la - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * math.sin(2 * la) + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * math.sin(4 * la) - (35 * e2 ** 3 / 3072) * math.sin(6 * la))
+    return (k0 * N_ * (A_ + (1 - T_ + C_) * A_ ** 3 / 6) + 500000 - CX, CN - k0 * (M_ + N_ * math.tan(la) * (A_ * A_ / 2 + (5 - T_ + 9 * C_ + 4 * C_ * C_) * A_ ** 4 / 24)))
+PLATZ = []
+for e_ in json.load(open(DD + '/osm.json'))['elements']:
+    t_ = e_.get('tags') or {}
+    if e_['type'] != 'way' or t_.get('leisure') != 'pitch' or 'geometry' not in e_ or t_.get('sport', 'soccer') not in ('soccer', 'multi'): continue
+    pts = [_utm(g_['lon'], g_['lat']) for g_ in e_['geometry']]
+    if len(pts) < 4 or not all(drin(x, z, -5) for x, z in pts): continue
+    mr = sg.Polygon([(gx(x), gz(z)) for x, z in pts]).buffer(0).minimum_rotated_rectangle
+    if mr.geom_type != 'Polygon': continue
+    c = list(mr.exterior.coords); e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1]); w = math.hypot(*e1); d = math.hypot(c[2][0] - c[1][0], c[2][1] - c[1][1])
+    if min(w, d) < 30 or max(w, d) < 70: continue
+    PLATZ.append([round(mr.centroid.x, 1), round(mr.centroid.y, 1), round(w, 1), round(d, 1), round(math.atan2(-e1[1], e1[0]), 3)])
+print('Sportplaetze', len(PLATZ))
 namen = sorted(set(e[4] for e in E if e[4])); arten = sorted(set(e[2] for e in E))
 json.dump({'sx': SX, 'sz': SZ, 'sc': SC, 'x0': X0, 'z0': Z0, 'knoten': N, 'namen': namen, 'arten': arten,
            'kanten': [[e[0], e[1], arten.index(e[2]), e[3], namen.index(e[4]) if e[4] else -1, e[5], 1 if e[6] == 'B' else 2 if e[6] == 'T' else 0, e[7]] for e in E],
            'asph': dreiecke(ASPH), 'geh': dreiecke(GEH), 'zone': dreiecke(ZONE.union(FL['plaza'].difference(ASPH))), 'weg': dreiecke(WEG),
            'wald': dreiecke(FL['forest'].difference(ASPH)), 'gruen': dreiecke(FL['green'].difference(ASPH)), 'wasser': dreiecke(FL['water']),
-           'viertel': [[n, round(gx(x), 1), round(gz(z), 1)] for n, x, z in [('Oberstein', 0, -150), ('Idar', -1350, -1400), ('Enzweiler', -2640, 570)] if drin(x, z)], 'geb': G, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
+           'viertel': [[n, round(gx(x), 1), round(gz(z), 1)] for n, x, z in [('Oberstein', 0, -150), ('Idar', -1350, -1400), ('Enzweiler', -2120, 1040), ('Hammerstein', -2500, 1326)] if drin(x, z)], 'geb': G, 'platz': PLATZ, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
 import os; print('fertig', OUT, round(os.path.getsize(OUT) / 1e6, 2), 'MB', 'Baeume', len(T), 'Orte', len(P), 'Groesse', SX, SZ)

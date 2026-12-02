@@ -211,6 +211,18 @@ export function buildWorld(scene) {
       obox(g.mark, o, -1.0, hd + 0.2, 1.0, hd + 1.7, 0.1, 0.12, C(0x2a2622), C(0x3a342e));
       const dw = [o.x + hd * o.sR, o.z + hd * o.cR], k = Math.floor(dw[0] / TG) * 4096 + Math.floor(dw[1] / TG); for (const dk of [0, 1, -1, 4096, -4096, 4097, 4095, -4095, -4097]) { let L = tgrid.get(k + dk); if (!L) tgrid.set(k + dk, L = []); L.push(o); } }
   }
+  /* ---- Sportplätze: gemähte Streifen, Linien, Mittelkreis, Tore ---- */
+  for (const [px, pz, pw, pd, pr] of D.platz || []) {
+    const rr = pr + (pd > pw ? Math.PI / 2 : 0), L = Math.max(pw, pd), B = Math.min(pw, pd), o = { x: px, z: pz, cR: Math.cos(rr), sR: Math.sin(rr) }, li = C(0xf2f2ea), hl = L / 2 - 2, hb = B / 2 - 2, lw = 0.4;
+    const fl = (a, b, c, d, col, y) => obox(g.mark, o, a, b, c, d, y - 0.01, y, col, col);
+    for (let k = 0; k < 10; k++) fl(-L / 2 + k * L / 10, -B / 2, -L / 2 + (k + 1) * L / 10, B / 2, C(k % 2 ? 0x4f9a3c : 0x5fae48), 0.05);
+    for (const [a, b, c, d] of [[-hl, -hb, hl, -hb + lw], [-hl, hb - lw, hl, hb], [-hl, -hb, -hl + lw, hb], [hl - lw, -hb, hl, hb], [-lw / 2, -hb, lw / 2, hb]]) fl(a, b, c, d, li, 0.062);
+    if (L > 120) {
+      g.mark.add(new THREE.RingGeometry(16, 16 + lw, 28).rotateX(-Math.PI / 2), M4(px, 0.064, pz), li);
+      for (const s of [-1, 1]) { const sw = Math.min(hb - 4, 36), st = 30; for (const [a, b, c, d] of [[hl - st, -sw, hl - st + lw, sw], [hl - st, -sw, hl, -sw + lw], [hl - st, sw - lw, hl, sw]]) fl(Math.min(s * a, s * c), b, Math.max(s * a, s * c), d, li, 0.062);
+        obox(g.misc, o, s * hl - 0.2, -6.6, s * hl + 0.2, -6.2, 0, 4.2, li, li); obox(g.misc, o, s * hl - 0.2, 6.2, s * hl + 0.2, 6.6, 0, 4.2, li, li); obox(g.misc, o, s * hl - 0.2, -6.6, s * hl + 0.2, 6.6, 4.0, 4.3, li, li); }
+    }
+  }
   for (const f of D.fels || []) addCircle(f[0], f[1], f[2] * 0.42);
   for (const t of D.baeume) if (!blockedPoint(t[0], t[1])) tree(t[0], t[1], t[2], 0.9 + R() * 0.5);
 
