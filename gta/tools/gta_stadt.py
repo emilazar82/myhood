@@ -1,0 +1,205 @@
+# myhood im GTA1-Stil: macht aus den Rohdaten (gta_roh.py) eine flache, skalierte Stadt fuer den Draufsicht-Motor.
+# Aufruf: python3 gta_stadt.py <ziel.json> [x0 x1 z0 z1]   (Ausschnitt in echten Metern, Standard = Oberstein um den Marktplatz)
+import sys, json, math, pickle, random
+import numpy as np
+import mapbox_earcut as earcut
+import shapely, shapely.geometry as sg, shapely.affinity as sa
+from shapely.ops import unary_union
+from shapely.prepared import prep
+from shapely.strtree import STRtree
+
+OUT = sys.argv[1]; X0, X1, Z0, Z1 = [float(v) for v in sys.argv[2:6]] if len(sys.argv) > 5 else (-650, 550, -750, 250)
+SC = 1.8      # Massstab: Strassen brauchen in der Draufsicht mehr Platz als in echt, also waechst die ganze Stadt mit
+R = pickle.load(open('/home/claude/gta/daten/roh.pkl', 'rb')); rnd = random.Random(1405)
+gx = lambda x: (x - X0) * SC; gz = lambda z: (z - Z0) * SC; SX, SZ = (X1 - X0) * SC, (Z1 - Z0) * SC
+drin = lambda x, z, m=0: X0 - m <= x <= X1 + m and Z0 - m <= z <= Z1 + m
+BOX = sg.box(0, 0, SX, SZ)
+BREITE = {'primary': 15, 'primary_link': 9.5, 'secondary': 14, 'tertiary': 12, 'unclassified': 11, 'residential': 11, 'living_street': 8.5, 'service': 7, 'pedestrian': 9, 'track': 5, 'footway': 3.4, 'path': 3.2, 'steps': 3.2, 'cycleway': 3.4}
+AUTO = {'primary', 'primary_link', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service'}
+
+# ---- Strassennetz: OSM-Knoten -> Graph, Ketten vereinfachen -----------------------------------------------------
+pos = {}; kanten = {}      # (a, b) -> Eigenschaften
+for r in R['roads']:
+    if r['k'] not in BREITE or len(r['ids']) != len(r['p']): continue
+    for (a, pa), (b, pb) in zip(zip(r['ids'], r['p']), zip(r['ids'][1:], r['p'][1:])):
+        if a == b or not (drin(*pa) and drin(*pb)): continue
+        pos[a] = pa; pos[b] = pb; k = (a, b) if a < b else (b, a)
+        if k in kanten: continue
+        kanten[k] = {'k': r['k'], 'n': r['n'], 'ow': (1 if a < b else -1) if r.get('ow') else 0, 'st': r.get('st', ''), 'kv': r.get('kv', 0)}
+nach = {}
+for (a, b), e in kanten.items(): nach.setdefault(a, []).append(b); nach.setdefault(b, []).append(a)
+sig = lambda a, b: (lambda e: (e['k'], e['n'], bool(e['ow']), e['st'], e['kv']))(kanten[(a, b) if a < b else (b, a)])
+def fest(n): return len(nach[n]) != 2 or sig(n, nach[n][0]) != sig(n, nach[n][1])
+def dp(pts, tol):
+    if len(pts) < 3: return list(range(len(pts)))
+    keep = [0, len(pts) - 1]; st = [(0, len(pts) - 1)]
+    while st:
+        i, j = st.pop(); ax, az = pts[i]; bx, bz = pts[j]; dx, dz = bx - ax, bz - az; l = math.hypot(dx, dz) or 1e-9; md, mk = 0, -1
+        for k in range(i + 1, j):
+            d = abs((pts[k][0] - ax) * dz - (pts[k][1] - az) * dx) / l
+            if d > md: md, mk = d, k
+        if md > tol: keep.append(mk); st += [(i, mk), (mk, j)]
+    return sorted(keep)
+N = []; nid = {}; E = []; done = set()
+def knoten(o):
+    if o not in nid: nid[o] = len(N); N.append([round(gx(pos[o][0]), 1), round(gz(pos[o][1]), 1)])
+    return nid[o]
+def kette(a, b):
+    ch = [a, b]
+    while not fest(ch[-1]) and ch[-1] != a:
+        nx = [n for n in nach[ch[-1]] if n != ch[-2]]
+        if not nx: break
+        ch.append(nx[0])
+    return ch
+for a in list(nach):
+    if not fest(a): continue
+    for b in nach[a]:
+        if (a, b) in done: continue
+        ch = kette(a, b)
+        for i in range(len(ch) - 1): done.add((ch[i], ch[i + 1])); done.add((ch[i + 1], ch[i]))
+        e = kanten[(a, b) if a < b else (b, a)]; ow = 0 if not e['ow'] else (1 if (e['ow'] > 0) == (a < b) else -1)
+        idx = dp([pos[c] for c in ch], 1.1 if not e['kv'] else 0.6)
+        # lange Stuecke unterteilen, damit Ampeln/Parkplaetze/Passanten genug Knoten haben
+        for i, j in zip(idx, idx[1:]):
+            A, B = knoten(ch[i]), knoten(ch[j])
+            if A != B: E.append([A, B, e['k'], BREITE[e['k']], e['n'], ow, e['st'], e['kv']])
+for a in nach:      # reine Ringe ohne festen Knoten (z. B. Kreisverkehr-Inseln)
+    if not fest(a) and not any((a, b) in done for b in nach[a]):
+        ch = kette(a, nach[a][0]); e = kanten[(ch[0], ch[1]) if ch[0] < ch[1] else (ch[1], ch[0])]; ow = 0 if not e['ow'] else (1 if (e['ow'] > 0) == (ch[0] < ch[1]) else -1)
+        for i in range(len(ch) - 1): done.add((ch[i], ch[i + 1])); done.add((ch[i + 1], ch[i]))
+        idx = dp([pos[c] for c in ch], 0.6)
+        for i, j in zip(idx, idx[1:]):
+            A, B = knoten(ch[i]), knoten(ch[j])
+            if A != B: E.append([A, B, e['k'], BREITE[e['k']], e['n'], ow, e['st'], e['kv']])
+print('Knoten', len(N), 'Kanten', len(E), 'davon Autostrassen', sum(1 for e in E if e[2] in AUTO))
+L = [sg.LineString([N[e[0]], N[e[1]]]) for e in E]
+def puffer(arten, extra=0): return unary_union([l.buffer(e[3] / 2 + extra, quad_segs=5, cap_style='round') for l, e in zip(L, E) if e[2] in arten] or [sg.Polygon()]).intersection(BOX)
+ASPH = puffer(AUTO); GEH = puffer(AUTO, 2.0).difference(ASPH); ZONE = puffer({'pedestrian'}).difference(ASPH); WEG = puffer({'footway', 'path', 'steps', 'cycleway', 'track'}).difference(ASPH.union(ZONE).union(GEH))
+KORR = puffer(AUTO | {'pedestrian'}, 2.0); KP = prep(KORR); AP = prep(ASPH.union(ZONE))
+autolinien = [l for l, e in zip(L, E) if e[2] in AUTO or e[2] == 'pedestrian']; baum = STRtree(autolinien)
+
+def dreiecke(geom):
+    out = []
+    for p in (geom.geoms if hasattr(geom, 'geoms') else [geom]):
+        if p.geom_type != 'Polygon' or p.area < 0.5: continue
+        p = p.simplify(0.25); ringe = [np.array(p.exterior.coords[:-1])] + [np.array(i.coords[:-1]) for i in p.interiors if len(i.coords) > 3]
+        if len(ringe[0]) < 3: continue
+        v = np.vstack(ringe).astype(np.float64); ix = earcut.triangulate_float64(v, np.cumsum([len(r) for r in ringe]).astype(np.uint32)).reshape(-1, 3)
+        for a, b, c in ix:
+            A, B, C = v[a], v[b], v[c]
+            if (B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0: B, C = C, B
+            out += [round(float(A[0]), 1), round(float(A[1]), 1), round(float(B[0]), 1), round(float(B[1]), 1), round(float(C[0]), 1), round(float(C[1]), 1)]
+    return out
+
+# ---- Flaechen -------------------------------------------------------------------------------------------------------
+FL = {'forest': [], 'green': [], 'water': [], 'plaza': []}
+for art, pts in R['areas']:
+    p = [(gx(x), gz(z)) for x, z in pts]
+    if art == 'river': g = sg.LineString(p).buffer(7 * SC, cap_style='flat'); art = 'water'
+    else:
+        if len(p) < 3: continue
+        g = sg.Polygon(p).buffer(0)
+    g = g.intersection(BOX)
+    if not g.is_empty: FL[art].append(g)
+FL = {k: unary_union(v) if v else sg.Polygon() for k, v in FL.items()}
+FL['forest'] = FL['forest'].difference(FL['water']); FL['green'] = FL['green'].difference(FL['water']).difference(FL['forest'])
+
+# ---- Gebaeude: echte Masse als gedrehtes Rechteck, skaliert; wo die breiteren Strassen im Weg sind, ruecken und schrumpfen sie ----------
+def rechteck(c, w, d, rot): return sa.translate(sa.rotate(sg.box(-w / 2, -d / 2, w / 2, d / 2), -math.degrees(rot), origin=(0, 0)), c[0], c[1])
+G = []; weg = 0; kleiner = 0
+for polys, b in R['geb']:
+    if not drin(b['x'], b['z'], -2): continue
+    ps = [sg.Polygon([(gx(x), gz(z)) for x, z in q]).buffer(0) for q in polys if len(q) >= 3 and abs(q[0][0] - b['x']) < 80 and abs(q[0][1] - b['z']) < 80]
+    ps = [p for p in ps if not p.is_empty]
+    if not ps: continue
+    u = unary_union(ps); mr = u.minimum_rotated_rectangle
+    if mr.geom_type != 'Polygon' or u.area < 12: continue
+    c = list(mr.exterior.coords); e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1]); e2 = (c[2][0] - c[1][0], c[2][1] - c[1][1]); w = math.hypot(*e1); d = math.hypot(*e2)
+    k = math.sqrt(u.area / (w * d)) if w * d > 0 else 1; k = max(k, 0.72); w *= k; d *= k      # L- und U-Formen: Flaeche erhalten statt Huellrechteck
+    rot = math.atan2(-e1[1], e1[0]); ctr = [mr.centroid.x, mr.centroid.y]; s = 1.0
+    rc = rechteck(ctr, w, d, rot)
+    for _ in range(7):      # erst von der Strasse wegruecken
+        if not KP.intersects(rc): break
+        l = autolinien[int(baum.nearest(sg.Point(ctr)))]; q = l.interpolate(l.project(sg.Point(ctr))); dx, dz = ctr[0] - q.x, ctr[1] - q.y; dl = math.hypot(dx, dz) or 1
+        ctr = [ctr[0] + dx / dl * 1.2, ctr[1] + dz / dl * 1.2]; rc = rechteck(ctr, w, d, rot)
+    while KP.intersects(rc) and s > 0.5: s -= 0.07; rc = rechteck(ctr, w * s, d * s, rot)
+    if AP.intersects(rc): weg += 1; continue
+    if s < 1: kleiner += 1
+    if min(w, d) * s < 3.2: continue
+    G.append({'x': round(ctr[0], 1), 'z': round(ctr[1], 1), 'w': round(w * s, 1), 'd': round(d * s, 1), 'r': round(rot, 3), 'h': round(max(4.2, b['h'] * 1.25), 1), 'f': b.get('f', ''), 'a': b.get('a', '')})
+print('Gebaeude', len(G), 'verkleinert', kleiner, 'weggelassen (auf der Fahrbahn)', weg)
+GU = unary_union([rechteck((g['x'], g['z']), g['w'] + 1, g['d'] + 1, g['r']) for g in G]); GP = prep(GU)
+
+# ---- Orte, Baeume, Zebrastreifen, Bahn ------------------------------------------------------------------------------
+P = [{'n': p['n'], 'k': p['k'], 'x': round(gx(p['x']), 1), 'z': round(gz(p['z']), 1), 'big': p.get('big', 0), 'r': p.get('r', '')} for p in R['pois'] if drin(p['x'], p['z'], -3)]
+for g in G:      # Namen von Orten auf das Gebaeude uebertragen, in dem sie liegen
+    rc = rechteck((g['x'], g['z']), g['w'] + 4, g['d'] + 4, g['r'])
+    for p in P:
+        if rc.contains(sg.Point(p['x'], p['z'])) and ('n' not in g or p['big']): g['n'] = p['n']; g['pk'] = p['k']
+T = []
+def baum_ok(x, z): return 6 < x < SX - 6 and 6 < z < SZ - 6 and not KP.contains(sg.Point(x, z)) and not GP.contains(sg.Point(x, z))
+for t in R['trees']:
+    x, z = gx(t[0]), gz(t[1])
+    if drin(t[0], t[1]) and baum_ok(x, z): T.append([round(x, 1), round(z, 1), 0])
+def streuen(geom, dichte, art, mx):
+    n = 0
+    for p in (geom.geoms if hasattr(geom, 'geoms') else [geom]):
+        if p.geom_type != 'Polygon' or p.is_empty: continue
+        x0, z0, x1, z1 = p.bounds; pp = prep(p)
+        for _ in range(int(p.area * dichte)):
+            x, z = rnd.uniform(x0, x1), rnd.uniform(z0, z1)
+            if pp.contains(sg.Point(x, z)) and baum_ok(x, z) and not FL['water'].contains(sg.Point(x, z)): T.append([round(x, 1), round(z, 1), art if rnd.random() > 0.28 else 1 - art]); n += 1
+            if n >= mx: return
+streuen(FL['forest'], 1 / 48, 0, 9000); streuen(FL['green'], 1 / 300, 0, 1200)
+Z = [[round(gx(x), 1), round(gz(z), 1)] for x, z in R['zebra'] if drin(x, z, -4)]
+B = []
+for pts in R['rails']:
+    g = sg.LineString([(gx(x), gz(z)) for x, z in pts]).intersection(BOX)
+    for l in (g.geoms if hasattr(g, 'geoms') else [g]):
+        if l.geom_type == 'LineString' and l.length > 8: B.append([[round(x, 1), round(z, 1)] for x, z in l.simplify(0.6).coords])
+
+# ---- Tueren: die Hausseite, die der naechsten Strasse/Gasse zugewandt und frei ist -------------------------------------
+GR = [rechteck((g['x'], g['z']), g['w'], g['d'], g['r']) for g in G]; gbaum = STRtree(GR); lbaum = STRtree(L)
+def tuerpunkt(g, t, aus):
+    c, s_ = math.cos(g['r']), math.sin(g['r']); lx, lz = [(0, g['d'] / 2 + aus), (g['w'] / 2 + aus, 0), (0, -g['d'] / 2 - aus), (-g['w'] / 2 - aus, 0)][t]
+    return g['x'] + lx * c + lz * s_, g['z'] - lx * s_ + lz * c
+for i, g in enumerate(G):
+    best = None
+    for t in range(4):
+        breit = g['w'] if t % 2 == 0 else g['d']
+        if breit < 3.0: continue
+        p = sg.Point(tuerpunkt(g, t, 1.5)); zu = any(j != i and GR[j].distance(p) < 0.7 for j in gbaum.query(p.buffer(1.0)))
+        j = int(lbaum.nearest(p)); d = L[j].distance(p) + (0 if E[j][2] in AUTO or E[j][2] == 'pedestrian' else 5) + (60 if zu else 0) + (500 if not BOX.contains(p) else 0)
+        if best is None or d < best[0]: best = (d, t)
+    g['t'] = best[1] if best else 0
+
+# ---- Gelaende: das Spiel bleibt flach, aber Haenge werden als Schattierung sichtbar und Steilwaende als Fels -------------------------
+import tifffile, cv2
+CX, CN, DD = 379500, 5506950, '/home/claude/mh/daten'
+e0, e1, n0, n1 = int(CX + X0), int(CX + X1), int(CN - Z1), int(CN - Z0); dgm = np.zeros((n1 - n0, e1 - e0), np.float32)
+for te in range(e0 // 1000, (e1 - 1) // 1000 + 1):
+    for tn in range(n0 // 1000, (n1 - 1) // 1000 + 1):
+        a = tifffile.imread(f'{DD}/dgm1_{te}_{tn}.tif'); ca, cb = max(e0, te * 1000), min(e1, te * 1000 + 1000); ra, rb = max(n0, tn * 1000), min(n1, tn * 1000 + 1000)
+        dgm[n1 - rb:n1 - ra, ca - e0:cb - e0] = a[(tn + 1) * 1000 - rb:(tn + 1) * 1000 - ra, ca - te * 1000:cb - te * 1000]
+assert (dgm > 0).all()
+gl = cv2.GaussianBlur(dgm, (0, 0), 1.5); gy_, gx_ = np.gradient(gl); neig = np.degrees(np.arctan(np.hypot(gx_, gy_)))
+lx_, ly_, lz_ = -0.5, -0.5, 0.707; ueb = 1.6; nrm = np.sqrt((gx_ * ueb) ** 2 + (gy_ * ueb) ** 2 + 1); hs = (-gx_ * ueb * lx_ - gy_ * ueb * ly_ + lz_) / nrm      # Licht aus Nordwest
+bild = np.clip(0.5 + (hs - lz_) * 0.62, 0.14, 0.95); bild = np.where(neig > 36, bild * 0.86, bild)
+hoch = (gl - gl.min()) / (gl.max() - gl.min()); bild = np.clip(bild * (0.93 + 0.14 * hoch), 0, 1)
+RELIEF = OUT.replace('stadt.json', 'relief.jpg'); cv2.imwrite(RELIEF, (bild * 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 80])
+GP6 = prep(unary_union([rechteck((g['x'], g['z']), g['w'] + 9, g['d'] + 9, g['r']) for g in G])); ALLE = prep(unary_union([l.buffer(e[3] / 2 + 1.6) for l, e in zip(L, E)])); FELS = []; zelle = 4
+rel = cv2.dilate(gl, np.ones((17, 17))) - cv2.erode(gl, np.ones((17, 17)))
+for r in range(0, dgm.shape[0] - zelle, zelle):
+    for c in range(0, dgm.shape[1] - zelle, zelle):
+        if neig[r:r + zelle, c:c + zelle].mean() < 40: continue
+        x = (c + zelle / 2 + rnd.uniform(-.8, .8)) * SC; z = (r + zelle / 2 + rnd.uniform(-.8, .8)) * SC; p = sg.Point(x, z); gr = zelle * SC * rnd.uniform(0.72, 0.98)
+        if not (4 < x < SX - 4 and 4 < z < SZ - 4) or ALLE.intersects(p.buffer(gr * 0.6)) or GP6.intersects(p.buffer(gr * 0.5)): continue
+        FELS.append([round(x, 1), round(z, 1), round(gr, 1), round(min(5.5, max(1.0, float(rel[r + 2, c + 2]) * 0.2)) * rnd.uniform(0.75, 1.15), 1), round(rnd.uniform(0, 1.57), 2)])
+print('Tueren gesetzt, Relief', RELIEF, 'Felsbloecke', len(FELS), 'Hoehe', float(dgm.min()), float(dgm.max()))
+namen = sorted(set(e[4] for e in E if e[4])); arten = sorted(set(e[2] for e in E))
+json.dump({'sx': SX, 'sz': SZ, 'sc': SC, 'x0': X0, 'z0': Z0, 'knoten': N, 'namen': namen, 'arten': arten,
+           'kanten': [[e[0], e[1], arten.index(e[2]), e[3], namen.index(e[4]) if e[4] else -1, e[5], 1 if e[6] == 'B' else 2 if e[6] == 'T' else 0, e[7]] for e in E],
+           'asph': dreiecke(ASPH), 'geh': dreiecke(GEH), 'zone': dreiecke(ZONE.union(FL['plaza'].difference(ASPH))), 'weg': dreiecke(WEG),
+           'wald': dreiecke(FL['forest'].difference(ASPH)), 'gruen': dreiecke(FL['green'].difference(ASPH)), 'wasser': dreiecke(FL['water']),
+           'geb': G, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
+import os; print('fertig', OUT, round(os.path.getsize(OUT) / 1e6, 2), 'MB', 'Baeume', len(T), 'Orte', len(P), 'Groesse', SX, SZ)

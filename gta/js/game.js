@@ -1,5 +1,6 @@
 // TEHRAN 1405 – Spielsysteme: Missionen, €-Wirtschaft, Marker, HUD, Minimap, Speichern
 import { THREE, G, clamp, fmtT, In } from './core.js';
+import { Innen, hausName } from './innen.js';
 import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors } from './world.js';
 import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate } from './actors.js';
 import { FX, Sfx } from './fx.js';
@@ -157,7 +158,7 @@ export function initGame() {
   mini.addEventListener('pointerdown', e => { e.stopPropagation(); In.press.map = true; }); $('mapov').addEventListener('pointerdown', () => { In.press.map = true; });
 }
 let strT = 0, strN = '';
-export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Testausschnitt Oberstein: lauf und fahr herum. Die Aufträge kommen im nächsten Schritt.', 7); lastDist = districtAt(G.player.x, G.player.z); }
+export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Testausschnitt Oberstein: Jedes Haus ist offen – lauf einfach in die Tür unter dem farbigen Vordach.', 8); lastDist = districtAt(G.player.x, G.player.z); }
 function drawBlip(c, x, y, col, ch, r = 5) { c.fillStyle = '#000'; c.beginPath(); c.arc(x, y, r + 1.5, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (ch) { c.fillStyle = '#000'; c.font = `700 ${r * 1.5}px Rubik,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, x, y + 0.5); } }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function drawMini() {
@@ -166,6 +167,9 @@ function drawMini() {
   const put = (x, z) => { let dx = (x - p.x) * k, dz = (z - p.z) * k; const m = sz / 2 - 9, l = Math.max(Math.abs(dx), Math.abs(dz)); if (l > m) { dx *= m / l; dz *= m / l; } return [sz / 2 + dx, sz / 2 + dz]; };
   for (const m of markers) { if (!m.blip || (!m.big && Math.hypot(m.x - p.x, m.z - p.z) > R * 1.4)) continue; const [x, y] = put(m.x, m.z); drawBlip(c, x, y, hex(m.color), m.blip === '●' ? '' : m.blip, m.big ? 7 : 6); }
   if (G.wanted) for (const v of G.vehicles) if (v.driver === 'cop') { const [x, y] = put(v.x, v.z); drawBlip(c, x, y, Math.floor(G.t * 6) % 2 ? '#ff3030' : '#3a7bff', '', 4.5); }
+  c.font = '700 15px Rubik, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3.5; c.strokeStyle = 'rgba(10,12,18,.9)';
+  for (const m of W.marken || []) { if (Math.abs(m.x - p.x) > R * 0.95 || Math.abs(m.z - p.z) > R * 0.95) continue; const x = sz / 2 + (m.x - p.x) * k, y = sz / 2 + (m.z - p.z) * k; c.fillStyle = '#ffd98a'; c.beginPath(); c.arc(x, y, 4, 0, 6.3); c.fill(); c.strokeText(m.n, clamp(x, 60, sz - 60), y - 12, 170); c.fillText(m.n, clamp(x, 60, sz - 60), y - 12, 170); }
+  c.fillStyle = '#fff'; c.font = '800 17px Rubik, sans-serif'; c.strokeText('N', sz / 2, 13); c.fillText('N', sz / 2, 13); c.beginPath(); c.moveTo(sz / 2 - 6, 26); c.lineTo(sz / 2, 20); c.lineTo(sz / 2 + 6, 26); c.fill();
   c.save(); c.translate(sz / 2, sz / 2); c.rotate(p.h + Math.PI / 2); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -11); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.stroke(); c.fill(); c.restore();
 }
 function drawMap() {
@@ -186,6 +190,13 @@ export function updateGame(dt) {
   // Marker-Animation
   for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; m.g.position.set(m.x, 0.3, m.z); } const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
 }
+const PFEIL = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗']; let ortN = '';
+/** "wo bin ich": Stadtteil und das nächste Wahrzeichen mit Richtung (Norden ist oben) und Entfernung in echten Metern */
+function ortsZeile(p, viertel) {
+  let b = null, bd = 1e18; for (const m of W.marken || []) { const d = (m.x - p.x) ** 2 + (m.z - p.z) ** 2; if (d < bd) { bd = d; b = m; } }
+  if (!b) return viertel; const d = Math.sqrt(bd), m = Math.round(d / (W.data.sc || 1) / 10) * 10;
+  return viertel + ' · ' + (d < 45 ? 'an: ' + b.n : PFEIL[Math.round(Math.atan2(b.z - p.z, b.x - p.x) / (Math.PI / 4) + 8) % 8] + ' ' + b.n + ' ' + m + ' m');
+}
 export function updateHud(dt) {
   const p = G.player, v = p.inVeh;
   // Geld
@@ -199,7 +210,7 @@ export function updateHud(dt) {
   if (bigT > 0) { bigT -= dt; if (bigT <= 0) $('big').className = ''; } if (subT > 0) { subT -= dt; if (subT <= 0) $('sub').classList.remove('on'); }
   // Viertel & Straße
   const d = districtAt(clamp(p.x, 1, W.sx - 1), clamp(p.z, 1, W.sz - 1)); if (d && d !== lastDist) { lastDist = d; $('distn').textContent = d; $('distf').textContent = FA[d] || ''; $('dist').classList.add('on'); distT = 3.2; } if (distT > 0) { distT -= dt; if (distT <= 0) $('dist').classList.remove('on'); }
-  strT -= dt; if (strT <= 0) { strT = 0.4; strN = streetAt(p.x, p.z); } const sn = strN, se = $('street'); if (se.textContent !== sn) se.textContent = sn;
+  strT -= dt; if (strT <= 0) { strT = 0.4; strN = Innen.b ? hausName(Innen.b) : streetAt(p.x, p.z); ortN = ortsZeile(p, d); } const sn = strN, se = $('street'); if (se.textContent !== sn) se.textContent = sn; const oe = $('wo'); if (oe && oe.textContent !== ortN) oe.textContent = ortN;
   const hh = Math.floor(G.tod), mm = Math.floor((G.tod % 1) * 60); $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   // Zielpfeil
   const tgt = (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');

@@ -1,6 +1,7 @@
 // TEHRAN 1405 – Fahrzeuge, Fahrphysik, Verkehrs-KI, Passanten, Polizei, Spielerfigur
 import { THREE, G, GeoB, C, clamp, angDiff, hash, pick, In } from './core.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
+import { Innen } from './innen.js';
 import { FX, Sfx } from './fx.js';
 
 export const SPECS = {
@@ -243,6 +244,7 @@ function updatePeds(dt) {
   const P = G.player;
   for (let i = G.peds.length - 1; i >= 0; i--) {
     const q = G.peds[i]; if (q.isPlayer) continue;
+    if (q.innen) { if (q.state === 'down') { q.t -= dt; if (q.t <= 0) q.state = 'walk'; } q.sp = 0; continue; }
     if (Math.hypot(q.x - P.x, q.z - P.z) > 150) { G.peds.splice(i, 1); continue; }
     if (q.state === 'down') { q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-4 * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } continue; }
     let sp = q.ws;
@@ -285,6 +287,7 @@ function tryEnterExit() {
     const ch = Math.cos(v.h), sh = Math.sin(v.h), o = v.spec.Wd / 2 + 0.95; let x = v.x + sh * o, z = v.z - ch * o; if (blockedPoint(x, z)) { x = v.x - sh * o; z = v.z + ch * o; }
     v.driver = null; v.throttle = 0; v.steerIn = 0; p.inVeh = null; p.onFoot = true; p.x = x; p.z = z; p.vx = p.vz = 0; Sfx.play('door'); G.ev.exit(v); return;
   }
+  if (Innen.b) return;
   let best = null, bd = 1e9;
   for (const v of G.vehicles) { if (v.wreck || v.burn > 0) continue; const dx = p.x - v.x, dz = p.z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h), lx = clamp(dx * ch + dz * sh, -v.spec.L / 2, v.spec.L / 2), d = Math.hypot(dx - ch * lx, dz - sh * lx) - v.spec.Wd / 2; if (d < 2.3 && d < bd) { bd = d; best = v; } }
   if (!best) return; const v = best;
@@ -320,8 +323,8 @@ function updatePlayer(dt) {
     let mx = In.jOn ? In.jx : In.kx, mz = In.jOn ? -In.jy : -In.ky; const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
     if (p.stun > 0) { p.stun -= dt; p.x += p.kx * dt; p.z += p.kz * dt; p.kx *= 0.9; p.kz *= 0.9; mx = mz = 0; }
     const sp = 6.2; p.vx = mx * sp; p.vz = mz * sp; p.sp = Math.hypot(p.vx, p.vz); if (p.sp > 0.3) p.h = Math.atan2(mz, mx); p.ph += p.sp * dt * 3.2; p.state = p.stun > 0.3 ? 'down' : 'walk';
-    p.x += p.vx * dt; p.z += p.vz * dt; if (collideCircle(p.x, p.z, 0.45, out)) { p.x = out.x; p.z = out.z; } p.x = clamp(p.x, -9.5, W.sx + 9.5); p.z = clamp(p.z, -9.5, W.sz + 9.5);
-    p.shootT -= dt; if ((In.press.act || ((In.kAct || In.act) && p.shootT <= 0)) && p.shootT <= 0) shoot();
+    p.x += p.vx * dt; p.z += p.vz * dt; if (Innen.b) Innen.schritt(p); else { if (collideCircle(p.x, p.z, 0.45, out)) { p.x = out.x; p.z = out.z; } if (p.stun <= 0) Innen.tuer(p, dt); } p.x = clamp(p.x, -9.5, W.sx + 9.5); p.z = clamp(p.z, -9.5, W.sz + 9.5);
+    p.shootT -= dt; if (!Innen.b && (In.press.act || ((In.kAct || In.act) && p.shootT <= 0)) && p.shootT <= 0) shoot();
     if (p.health < 100 && G.wanted === 0) p.health = Math.min(100, p.health + dt * 1.5);
   }
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>myhood – Idar-Oberstein im GTA1-Stil</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="description" content="myhood – Open-World-Actionspiel aus der Vogelperspektive im Stil der 90er im echten Idar-Oberstein: echte Straßen und Gebäude, Autos, Verkehr und Polizei. Spielbar am PC und auf dem Handy.">
+<meta name="description" content="myhood – Open-World-Actionspiel aus der Vogelperspektive im Stil der 90er im echten Idar-Oberstein: echte Straßen mit Straßenschildern, jedes Haus betretbar und eingerichtet, Autos, Verkehr und Polizei. Spielbar am PC und auf dem Handy.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;700&family=Vazirmatn:wght@600;700&display=swap" rel="stylesheet">
@@ -21,7 +21,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:var(--cr
 #mini{width:132px;height:132px;border-radius:14px;border:3px solid rgba(244,234,210,.85);box-shadow:0 4px 18px rgba(0,0,0,.6);pointer-events:auto;background:#12151b}
 #clock{position:absolute;left:8px;top:6px;font:700 12px Rubik,sans-serif;background:rgba(0,0,0,.55);padding:1px 6px;border-radius:6px}
 #street{font:600 12px Rubik,sans-serif;background:rgba(11,16,32,.72);padding:2px 8px;border-radius:6px;max-width:190px;text-shadow:none}
-#street:empty{display:none}
+#street:empty,#wo:empty{display:none}#street{font-size:13px;max-width:240px}#wo{font:600 11.5px Rubik,sans-serif;background:rgba(11,16,32,.72);color:#ffd98a;padding:2px 8px;border-radius:6px;max-width:240px;text-shadow:none}
 #tr{position:absolute;right:var(--pad-r);top:var(--pad-t);text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
 #money{font-family:Bungee,Impact,sans-serif;font-size:clamp(20px,3.4vw,34px);color:var(--saf);line-height:1;-webkit-text-stroke:.09em #2a1c00;paint-order:stroke fill}
 #money small{font-size:.42em;margin-left:6px;color:var(--cream);-webkit-text-stroke:0}
@@ -111,7 +111,7 @@ body.portrait #obj{top:calc(var(--pad-t) + 150px);width:calc(100% - 20px)}
 <div id="vig"></div>
 <div id="hurt"></div>
 <div id="hud" class="hide">
-  <div id="tl"><canvas id="mini" width="264" height="264" aria-label="Minikarte – antippen für Stadtplan"></canvas><div id="clock"></div><div id="street"></div></div>
+  <div id="tl"><canvas id="mini" width="264" height="264" aria-label="Minikarte – antippen für Stadtplan"></canvas><div id="clock"></div><div id="street"></div><div id="wo"></div></div>
   <div id="tr">
     <div id="money"><span id="moneyv">0</span><small>€</small></div>
     <div id="gain"></div>
