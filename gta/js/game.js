@@ -5,20 +5,22 @@ import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors } from './w
 import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate } from './actors.js';
 import { FX, Sfx } from './fx.js';
 import { Auftrag } from './auftrag.js';
+import { Leben } from './leben.js';
 
 const $ = id => document.getElementById(id);
 const FA = { 'Tajrish': 'تجریش', 'Niavaran': 'نیاوران', 'Saadat Abad': 'سعادت‌آباد', 'Ekbatan': 'اکباتان', 'Vanak': 'ونک', 'Tehranpars': 'تهرانپارس', 'Azadi': 'آزادی', 'Enghelab': 'انقلاب', 'Piroozi': 'پیروزی', 'Rah-Ahan': 'راه‌آهن', 'Bazaar': 'بازار', 'Shush': 'شوش' };
 const SAVE = 'myhood_gta_v2';
-export const S = { mission: 0, coins: [], best: 0, done: {} };
+export const S = { mission: 0, coins: [], best: 0, done: {}, bank: 0, steine: { roh: 0, schliff: 0 }, haus: null, garage: null };
+export function speichern() { save(); }
 export function auftragFertig(id) { S.done[id] = (S.done[id] || 0) + 1; save(); }
 const M = { active: null, step: -1, timer: null, marker: null, veh: null, target: null, waitT: 0, def: null };
 const TX = { on: false, stage: '', marker: null, fare: 0, timer: 0, streak: 0, dist: 0 };
 const markers = []; let phoneM = null, hot = 'alborz', sellLock = false, sellT = 0, sprayCd = 0, ringT = 0, lastDist = '', distT = 0, bigT = 0, subT = 0, shownMoney = 0, gainT = 0, frozen = 0, frozenFn = null, mapOpen = false, vehT = 0;
 
 /* ---------------- Speichern ---------------- */
-export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; G.money = +d.money || 0; return true; } } catch (e) { } return false; }
-function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done })); } catch (e) { } }
-export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = {}; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
+export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; S.bank = d.bank | 0; S.steine = d.steine || { roh: 0, schliff: 0 }; S.haus = d.haus ?? null; S.garage = d.garage || null; G.money = +d.money || 0; return true; } } catch (e) { } return false; }
+function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done, bank: S.bank, steine: S.steine, haus: S.haus, garage: S.garage })); } catch (e) { } }
+export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = {}; S.bank = 0; S.steine = { roh: 0, schliff: 0 }; S.haus = null; S.garage = null; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
 
 /* ---------------- Marker ---------------- */
 export function addMarker(x, z, color, r = 4, o = {}) {
@@ -122,7 +124,7 @@ function setupWorldMarkers() {
   sprayM = W.poi.sprays.map(p => addMarker(p.x, p.z, 0x30ff80, 4, { blip: 'L' }));
   garageM = addMarker(W.poi.garage.x, W.poi.garage.z, 0xff4fb0, 4.5, { blip: 'G' });
   gunM = W.poi.guns.map(p => Object.assign(addMarker(p.x, p.z, 0xff3040, 1.3, { blip: '' }), { cd: 0 }));
-  coinM = W.poi.coins.map((p, i) => S.coins.includes(i) ? null : Object.assign(addMarker(p.x, p.z, 0xffc21e, 1.1, { blip: '' }), { i }));
+  coinM = W.poi.coins.map((p, i) => S.coins.includes(i) ? null : Object.assign(addMarker(p.x, p.z, 0xb565ff, 1.0, { blip: '' }), { i }));
 }
 function updateWorld(dt) {
   const p = G.player, v = p.inVeh, sp = Math.hypot(p.vx, p.vz); sprayCd -= dt;
@@ -139,7 +141,7 @@ function updateWorld(dt) {
     }
   } else sellT = 0;
   for (const m of gunM) { if (m.cd > 0) { m.cd -= dt; m.g.visible = m.cd <= 0; continue; } if (p.onFoot && inM(m, 0.6)) { p.ammo += 24; m.cd = 90; m.g.visible = false; Sfx.play('coin'); say('Pistole aufgehoben (+24 Schuss). Schießen: Leertaste bzw. Aktionstaste.', 3.5); } }
-  for (let k = 0; k < coinM.length; k++) { const m = coinM[k]; if (m && p.onFoot && inM(m, 0.7)) { S.coins.push(m.i); delMarker(m); coinM[k] = null; FX.glint(m.x, m.z); Sfx.play('coin'); addMoney(5e6); say(`Goldmünze (Sekke) gefunden! ${S.coins.length} von ${W.poi.coins.length}`, 3); if (S.coins.length === W.poi.coins.length) { addMoney(100e6); big('ALLE SEKKE GEFUNDEN', '+100.000.000 € Bonus', 'gold'); } } }
+  for (let k = 0; k < coinM.length; k++) { const m = coinM[k]; if (m && p.onFoot && inM(m, 0.7)) { S.coins.push(m.i); delMarker(m); coinM[k] = null; FX.glint(m.x, m.z); Sfx.play('coin'); S.steine.roh++; save(); say(`Rohachat gefunden (${S.coins.length} von ${W.poi.coins.length})! Lass ihn im Edelsteinladen schleifen und verkauf ihn an der Börse.`, 4.5); if (S.coins.length === W.poi.coins.length) { addMoney(2000e4); big('ALLE ROHSTEINE GEFUNDEN', '+2.000 € Finderlohn', 'gold'); } } }
 }
 
 /* ---------------- Ereignisse ---------------- */
@@ -156,7 +158,7 @@ export const isFrozen = () => frozen > 0;
 /* ---------------- HUD ---------------- */
 let mini, mctx, mapc;
 export function initGame() {
-  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); Auftrag.init(); shownMoney = G.money;
+  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); Auftrag.init(); Leben.init(); shownMoney = G.money;
   mini.addEventListener('pointerdown', e => { e.stopPropagation(); In.press.map = true; }); $('mapov').addEventListener('pointerdown', () => { In.press.map = true; });
 }
 let strT = 0, strN = '';
@@ -188,7 +190,7 @@ export const isMapOpen = () => mapOpen;
 
 export function updateGame(dt) {
   if (frozen > 0) { frozen -= dt; if (frozen <= 0.6 && frozenFn) { frozenFn(); frozenFn = null; } if (frozen <= 0) $('fade').classList.remove('on'); }
-  else { updateMission(dt); updateTaxi(dt); updateWorld(dt); Auftrag.update(dt); }
+  else { updateMission(dt); updateTaxi(dt); updateWorld(dt); Auftrag.update(dt); Leben.update(dt); }
   // Marker-Animation
   for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; m.g.position.set(m.x, 0.3, m.z); } const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
 }

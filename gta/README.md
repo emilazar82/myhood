@@ -8,3 +8,5 @@ Stand 2: Orientierung (Straßennamen auf der Fahrbahn, Ortstafeln, Hausnummern, 
 und Innenräume (`js/innen.js`): jedes Haus hat eine Tür zur Straße; wer hineinläuft, sieht den Grundriss in echter Größe, eingerichtet nach Zweck.
 
 Stand 3: ganze Stadt (6 × 4 km, `python3 tools/gta_stadt.py stadt.json -4500 1500 -2050 1950`), Welt in Kacheln gezeichnet, 13 Aufträge in `js/auftrag.js`.
+
+Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar, Einkaufen an der Theke, Bank, eigenes Zuhause, Edelsteine (finden, schleifen, an der Börse verkaufen), Regen, Zeugen, Zug, Fußballspiel in Hammerstein; Fahndung in fünf Stufen bis zum Hubschrauber; Geschichte in sechs Kapiteln plus Nebenjobs.

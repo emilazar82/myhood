@@ -99,8 +99,8 @@ export const Sfx = {
     else if (n === 'ped') { this.tone(200, 0.12, 'sine', 0.4, 80); this.burst(0.08, 0.2, 'lowpass', 700); }
   },
   radio() {
-    const c = this.ctx, E = 0.192; while (this.rT < c.currentTime + 0.25) {
-      const s = this.rStep % 6, bar = Math.floor(this.rStep / 6), w = this.rT - c.currentTime, B = this.rbus, base = 220;
+    const c = this.ctx, E = [0.192, 0.27, 0.145][this.sender || 0]; while (this.rT < c.currentTime + 0.25) {
+      const s = this.rStep % 6, bar = Math.floor(this.rStep / 6), w = this.rT - c.currentTime, B = this.rbus, base = [220, 174.6, 261.6][this.sender || 0];
       if (s === 0 || s === 3) this.tone(98, 0.2, 'sine', s ? 0.5 : 0.7, 55, w, B); else this.burst(0.05, s === 1 ? 0.07 : 0.16, 'bandpass', 3200, w, B);
       if (s === 0) { const root = [0, 0, 3, 0, 4, 3, 1, 0][bar % 8]; this.tone(base / 2 * Math.pow(2, CENTS[root] / 1200), E * 5.5, 'triangle', 0.3, 0, w, B); }
       const mask = [[1, 0, 1, 1, 0, 1], [1, 1, 0, 1, 0, 1], [1, 0, 0, 1, 1, 1], [1, 0, 1, 0, 0, 0]][(bar * 7 + Math.floor(bar / 4)) % 4];

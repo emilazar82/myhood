@@ -233,11 +233,21 @@ for e_ in json.load(open(DD + '/osm.json'))['elements']:
         else: w *= 0.96; d *= 0.96
     if KP.intersects(rechteck(ctr, w, d, rot_)) and _ >= 39: continue
     PLATZ.append([round(ctr[0], 1), round(ctr[1], 1), round(w, 1), round(d, 1), round(rot_, 3)])
-print('Sportplaetze', len(PLATZ))
+HALT = []
+for e_ in json.load(open(DD + '/osm.json'))['elements']:
+    t_ = e_.get('tags') or {}
+    if e_['type'] != 'node' or 'lat' not in e_: continue
+    x_, z_ = _utm(e_['lon'], e_['lat'])
+    if not drin(x_, z_, -8): continue
+    if t_.get('railway') in ('station', 'halt') and not any(p['n'] == 'Bahnhof' for p in P): P.append({'n': 'Bahnhof', 'k': 'station', 'x': round(gx(x_), 1), 'z': round(gz(z_), 1), 'big': 1, 'r': ''})
+    if t_.get('highway') == 'bus_stop' and t_.get('name') and all(math.hypot(h[0] - gx(x_), h[1] - gz(z_)) > 40 for h in HALT): HALT.append([round(gx(x_), 1), round(gz(z_), 1), t_['name']])
+for p in P:
+    if 'rse' in p['n'] and 'Edelstein' in p['n']: p['big'] = 1
+print('Sportplaetze', len(PLATZ), 'Haltestellen', len(HALT))
 namen = sorted(set(e[4] for e in E if e[4])); arten = sorted(set(e[2] for e in E))
 json.dump({'sx': SX, 'sz': SZ, 'sc': SC, 'x0': X0, 'z0': Z0, 'knoten': N, 'namen': namen, 'arten': arten,
            'kanten': [[e[0], e[1], arten.index(e[2]), e[3], namen.index(e[4]) if e[4] else -1, e[5], 1 if e[6] == 'B' else 2 if e[6] == 'T' else 0, e[7]] for e in E],
            'asph': dreiecke(ASPH), 'geh': dreiecke(GEH), 'zone': dreiecke(ZONE.union(FL['plaza'].difference(ASPH))), 'weg': dreiecke(WEG),
            'wald': dreiecke(FL['forest'].difference(ASPH)), 'gruen': dreiecke(FL['green'].difference(ASPH)), 'wasser': dreiecke(FL['water']),
-           'viertel': [[n, round(gx(x), 1), round(gz(z), 1)] for n, x, z in [('Oberstein', 0, -150), ('Idar', -1350, -1400), ('Enzweiler', -2120, 1040), ('Hammerstein', -2500, 1326)] if drin(x, z)], 'geb': G, 'platz': PLATZ, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
+           'viertel': [[n, round(gx(x), 1), round(gz(z), 1)] for n, x, z in [('Oberstein', 0, -150), ('Idar', -1350, -1400), ('Enzweiler', -2120, 1040), ('Hammerstein', -2500, 1326)] if drin(x, z)], 'geb': G, 'platz': PLATZ, 'halt': HALT, 'fels': FELS, 'orte': P, 'baeume': T, 'zebra': Z, 'bahn': B, 'start': [round(gx(3.6), 1), round(gz(-206.1), 1)]}, open(OUT, 'w'), separators=(',', ':'))
 import os; print('fertig', OUT, round(os.path.getsize(OUT) / 1e6, 2), 'MB', 'Baeume', len(T), 'Orte', len(P), 'Groesse', SX, SZ)

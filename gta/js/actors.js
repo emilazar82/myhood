@@ -150,7 +150,7 @@ function stepVehicle(v, dt) {
   if (brk > 0) { const d = 20 * brk * dt; vf = Math.abs(vf) < d ? 0 : vf - Math.sign(vf) * d; }
   const roll = (0.5 + (thr === 0 ? 1.6 : 0)) * dt; vf = Math.abs(vf) < roll ? 0 : vf - Math.sign(vf) * roll;
   if (hb) { const d = 9 * dt; vf = Math.abs(vf) < d ? 0 : vf - Math.sign(vf) * d; }
-  const slide = Math.abs(vr), gl = (hb ? s.grip * 0.26 : s.grip + 3) * dt, sp0 = Math.hypot(vf, vr); vr = slide < gl ? 0 : vr - Math.sign(vr) * gl;
+  const slide = Math.abs(vr), gl = (hb ? s.grip * 0.26 : (s.grip + 3) * (G.nass || 1)) * dt, sp0 = Math.hypot(vf, vr); vr = slide < gl ? 0 : vr - Math.sign(vr) * gl;
   if (slide > 0.01 && Math.abs(vf) > 1) { const sp1 = Math.hypot(vf, vr), want = sp1 + (sp0 - sp1) * (hb ? 0.45 : 0.72); vf = Math.sign(vf) * Math.sqrt(Math.max(0, want * want - vr * vr)); }
   const sf = clamp(Math.abs(vf) / 5, 0, 1), rate = s.steer / (1 + Math.abs(vf) / 17);
   v.h += v.steer * rate * sf * (vf < 0 ? -1 : 1) * dt * (hb ? 1.45 : 1) + v.av * dt; v.av *= Math.exp(-3.2 * dt);
@@ -278,7 +278,7 @@ function pedSnap(q) { const n = nearestAny(q.x, q.z); q.na = n; q.nb = n; if (!q
 function pedGoal(q) { const B = nodePos(q.nb); if (q.na === q.nb) return [B.x, B.z]; const A = nodePos(q.na), e = B.em.get(q.na), dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, o = (e ? (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) : 1) * q.side; return [B.x - dz / l * o, B.z + dx / l * o]; }
 export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.2 + Math.random() * 0.7, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
 export function knock(q, vx, vz, t = 7) { if (q.isPlayer) return; q.state = 'down'; q.t = t; q.vx = vx; q.vz = vz; }
-export function scare(x, z, r) { for (const q of G.peds) if (!q.isPlayer && q.state !== 'down') { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
+export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down') { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
 function updatePeds(dt) {
   const P = G.player;
   for (let i = G.peds.length - 1; i >= 0; i--) {
@@ -396,12 +396,12 @@ function spawnPeds(force) {
   const A = nodePos(e.a), t = Math.random(), side = Math.random() < 0.5 ? 1 : -1, o = (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) * side, x = A.x + e.dx * e.len * t - e.dz * o, z = A.z + e.dz * e.len * t + e.dx * o, d = Math.hypot(x - p.x, z - p.z);
   if (d > 130 || (!force && d < G.viewR + 4) || d < 6 || blockedPoint(x, z)) return; const q = spawnPed(x, z); q.side = side; q.na = e.a; q.nb = e.b; if (Math.random() < 0.5) { q.na = e.b; q.nb = e.a; q.side = -side; }
 }
-export function populate() { for (let i = 0; i < 80; i++) { if (G.vehicles.filter(v => v.driver === 'ai').length < G.q.traffic) spawnTraffic(true); if (G.peds.length < G.q.peds) spawnPeds(true); } updateParked(true); }
+export function populate() { for (let i = 0; i < 80; i++) { if (G.vehicles.filter(v => v.driver === 'ai').length < G.q.traffic * (G.dichte || 1)) spawnTraffic(true); if (G.peds.length < G.q.peds * (G.dichte || 1)) spawnPeds(true); } updateParked(true); }
 function updatePopulation(dt) {
   const p = G.player; popT -= dt; parkT -= dt; pedT -= dt;
-  if (popT <= 0) { popT = 0.25; let n = 0; for (const v of G.vehicles) if (v.driver === 'ai') n++; if (n < G.q.traffic) spawnTraffic(false); }
+  if (popT <= 0) { popT = 0.25; let n = 0; for (const v of G.vehicles) if (v.driver === 'ai') n++; if (n < G.q.traffic * (G.dichte || 1)) spawnTraffic(false); }
   if (parkT <= 0) { parkT = 1.2; updateParked(false); }
-  if (pedT <= 0) { pedT = 0.2; if (G.peds.length < G.q.peds) spawnPeds(false); }
+  if (pedT <= 0) { pedT = 0.2; if (G.peds.length < G.q.peds * (G.dichte || 1)) spawnPeds(false); }
   for (let i = G.vehicles.length - 1; i >= 0; i--) {
     const v = G.vehicles[i]; if (v.driver === 'player' || v.mission) continue; const d = Math.hypot(v.x - p.x, v.z - p.z);
     const lim = v === G.lastCar ? 320 : v.driver === 'cop' ? 240 : v.wreck ? 150 : 200; if (d > lim || (v.ai && v.ai.stuckN > 3 && d > G.viewR + 10)) removeVehicle(v);

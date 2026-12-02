@@ -88,7 +88,7 @@ function frame(now) {
   if (G.started) {
     if (In.press.pause) { if (isMapOpen()) toggleMap(false); else if (G.paused) { G.paused = false; $('menu').classList.add('hide'); } else pause(); }
     if (In.press.map && !G.paused) toggleMap();
-    if (In.press.radio) { Sfx.radioOn = !Sfx.radioOn; say(Sfx.radioOn ? 'Radio Nahe: an' : 'Radio: aus', 1.5); }
+    if (In.press.radio) { const n = Sfx.radioOn ? (Sfx.sender || 0) + 1 : 0; if (n > 2) Sfx.radioOn = false; else { Sfx.radioOn = true; Sfx.sender = n; } say(Sfx.radioOn ? 'Radio: ' + ['Radio Nahe', 'Hunsrück Welle (gemütlich)', 'Edelstein FM (schnell)'][Sfx.sender] : 'Radio: aus', 1.8); }
     if (In.press.cam) zoom = zoom === 1 ? 1.3 : zoom > 1 ? 0.82 : 1;
   }
   const run = !G.started || (!G.paused && !isMapOpen());

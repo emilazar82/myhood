@@ -5,6 +5,7 @@ import { Innen, hausName, typVon, istDoener } from './innen.js';
 import { spawnVehicle, clearAround, setWanted, spawnPed, knock, hurt } from './actors.js';
 import { addMarker, delMarker, objective, say, big, addMoney, S, auftragFertig } from './game.js';
 import { FX, Sfx } from './fx.js';
+import { sprich } from './leben.js';
 
 const A = { akt: null, i: -1, s: null, m: null, im: null, haus: null, timer: null, d: null, geber: [], frei: false, altV: null, altH: 0, aktAlt: false };
 export const Auftrag = A;
@@ -107,36 +108,57 @@ const DEF = [
     schritte: [['Christuskirche', /Christuskirche/], ['Stadttheater', /Stadttheater/], ['Industriedenkmal Jakob Bengel', /Jakob Bengel/], ['Felsenkirche', /Felsenkirche/], ['Schloss Oberstein', /Schloss Oberstein/]].map(([n, re], k) => ({ text: d => !P().inVeh && d.o && dist(P(), d.o) < d.nah ? `Motiv ${k + 1} von 5: ${n} – schau hin und drück ${G.isTouch ? 'FOTO' : 'die Aktionstaste (Leertaste)'}` : `Motiv ${k + 1} von 5: ${n} – geh zu Fuß nah heran.`, foto: 1, start: d => { d.o = haus(re); d.nah = Math.max(d.o.Wc, d.o.Dc) / 2 + 34; }, ziel: d => ({ ...tuer(d.o), r: 3.5 }),
       tick: d => { const p = P(); if (p.inVeh || !A.druck || dist(p, d.o) > d.nah) return 0; if (Math.abs(angDiff(p.h, Math.atan2(d.o.z - p.z, d.o.x - p.x))) > 0.75) { say('Du schaust am Motiv vorbei – dreh dich hin.', 2); return 0; } blitz(); say(`Klick! ${n} ist im Kasten.`, 3); return 'ok'; } })),
     lohn: () => 250, ende: () => 'Schöne Bilder – die kommen in den Prospekt.' },
+  { id: 'boerse', titel: 'Das große Ding', geber: 'Der Hehler an der Börse', at: () => haus(/b(ö|oe)rse/i), brief: '„Im Schalterraum der Börse steht ein Koffer mit Diamanten. Du holst ihn, die ganze Stadt wird dich jagen – und in Hammerstein auf dem Sportplatz wartet der Alte auf dich.“',
+    vor: d => { d.b = haus(/b(ö|oe)rse/i); const kh = haus(/Kulturhaus Hammerstein/); let b = null, bd = 1e18; for (const q of W.data.platz || []) { if (Math.max(q[2], q[3]) < 120 || !kh) continue; const e = (q[0] - kh.x) ** 2 + (q[1] - kh.z) ** 2; if (e < bd) { bd = e; b = q; } } d.platz = b; return !!d.b && !!b; },
+    schritte: [{ text: 'Geh in die Börse und nimm den Koffer am Schalter.', haus: d => d.b, punkt: 'theke', nimm: () => { setWanted(4); G.wantedLock = 4; say('ALARM in der Börse! Raus hier – der Hubschrauber ist schon in der Luft.', 5); } },
+      { text: 'Bring die Diamanten nach Hammerstein auf den Sportplatz!', start: () => { G.wantedLock = 4; }, ziel: d => ({ x: d.platz[0], z: d.platz[1], r: 9, farbe: 0x35e06a }) }],
+    lohn: () => 5000, ende: () => { G.wantedLock = 0; setWanted(0); return 'Der Alte grinst: „Hab ich doch gesagt, Junge – daheim ist daheim.“'; }, aus: () => { G.wantedLock = 0; } },
+  { id: 'bus', titel: 'Linienbus', geber: 'Fahrdienstleiter am Bahnhof', at: () => (W.marken || []).find(m => m.n === 'Bahnhof') || welt(-200, 380), brief: '„Der Fahrer ist krank. Sechs Haltestellen, die Leute warten – fahr vorsichtig und pünktlich.“',
+    vor: d => { d.h = []; let c = d.geber; const H = (W.data.halt || []).map(h => ({ x: h[0], z: h[1], n: h[2] })); for (let k = 0; k < 6; k++) { let b = null, bd = 1e18; for (const h of H) { if (d.h.includes(h)) continue; const e = dist(h, c); if (e > 150 && e < 900 && e < bd) { bd = e; b = h; } } if (!b) break; d.h.push(b); c = b; } d.geld = 0; return d.h.length >= 4; },
+    schritte: [{ text: 'Steig in den Linienbus.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.9, 9); clearAround(c.x, c.z, 12); d.v = spawnVehicle('bus', c.x, c.z, c.h || 0); d.v.mission = true; d.schaden = 0; }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 5, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
+      ...[0, 1, 2, 3, 4, 5].map(k => ({ text: d => d.h[k] ? `Haltestelle ${k + 1} von ${d.h.length}: ${d.h[k].n}` : '', behalte: 1, auto: 1, halt: 1, ziel: d => d.h[k] ? { ...curbNear(d.h[k].x, d.h[k].z, 1.9, 9), r: 6 } : null, tick: d => d.h[k] ? 0 : 'ok', zeit: k ? 0 : d => dist(d.geber, d.h[0]) / 8 + 45, plusZeit: k ? d => d.h[k] ? dist(d.h[k - 1], d.h[k]) / 8 + 22 : 0 : 0, nimm: d => { d.geld += 35; say('Fahrgäste steigen ein und aus. +35 €', 2.5); } }))],
+    lohn: d => d.geld + Math.max(0, 80 - d.schaden * 4), ende: d => d.schaden < 3 ? 'Pünktlich und ohne Kratzer – 80 € Prämie.' : 'Linie geschafft.' },
+  { id: 'muell', titel: 'Müllabfuhr', geber: 'Vorarbeiter vom Bauhof', at: [-640, -40], brief: '„Sechs Tonnen stehen noch draußen. Halt bei jeder Adresse an, den Rest machen die Jungs hinten drauf.“',
+    vor: d => { d.h = haeuser(d.geber, 6, 60, 800, o => o.a && typVon(o) === 'wohnung', 80); d.geld = 0; return d.h.length === 6; },
+    schritte: [{ text: 'Steig in den Müllwagen.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.9, 9); clearAround(c.x, c.z, 10); d.v = spawnVehicle('khavar', c.x, c.z, c.h || 0, { col: 0xe07b2a }); d.v.mission = true; }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 5, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
+      ...[0, 1, 2, 3, 4, 5].map(k => ({ text: d => `Tonne ${k + 1} von 6: ${d.h[k].a}`, behalte: 1, auto: 1, halt: 1, ziel: d => ({ ...beiHaus(d.h[k], 1.9), r: 6 }), nimm: d => { d.geld += 30; Sfx.play('crash', 0.25); say('Rumms – Tonne geleert. +30 €', 2); } }))],
+    lohn: d => d.geld + 60, ende: () => 'Feierabend. Die Straße ist sauber.' },
+  { id: 'fahrschule', titel: 'Fahrstunde', geber: 'Fahrlehrer am Stadttheater', at: [215, -150], brief: '„Prüfungsfahrt! Höchstens 50, kein Kratzer, und halt an jedem Punkt ordentlich an. Dreimal geblitzt und du bist durchgefallen.“',
+    schritte: [{ text: 'Steig in den Fahrschulwagen.', start: d => { const c = curbNear(d.geber.x, d.geber.z, 1.8, 9); clearAround(c.x, c.z, 9); d.v = spawnVehicle('saba', c.x, c.z, c.h || 0, { col: 0xf4f4f0 }); d.v.mission = true; d.schaden = 0; d.blitz = 0; d.fehler = 0; d.c = [P()]; for (let k = 0; k < 5; k++) d.c.push(fern(d.c[k], 200, 420)); }, ziel: d => ({ x: d.v.x, z: d.v.z, r: 4, follow: d.v }), tick: d => P().inVeh === d.v ? 'ok' : 0 },
+      ...[1, 2, 3, 4, 5].map(k => ({ text: d => `Prüfungspunkt ${k} von 5 – höchstens 50 km/h! Fehler: ${d.fehler} von 3`, behalte: 1, auto: 1, halt: 1, ziel: d => d.c[k], tick: d => { const v = P().inVeh; if (d.schaden > 5) return 'fail:Kratzer am Fahrschulwagen – durchgefallen.'; if (v === d.v && Math.hypot(v.vx, v.vz) > 14.6) { d.blitz += G.dt; if (d.blitz > 1.6) { d.blitz = -2; d.fehler++; blitz(); say('Geblitzt! „Fuß vom Gas, das sind hier 50!“', 3); if (d.fehler >= 3) return 'fail:Dreimal zu schnell – durchgefallen.'; } } else if (d.blitz > 0) d.blitz = 0; return 0; } }))],
+    lohn: d => 220 - d.fehler * 50, ende: d => d.fehler ? 'Bestanden, aber knapp.' : 'Fehlerfrei bestanden!' },
 ];
 function rauch(v) { if (Math.random() < G.dt * 14) FX.fire(v.x + (Math.random() - 0.5) * 2, 1.4, v.z + (Math.random() - 0.5) * 2); }
 function blitz() { Sfx.play('coin'); const e = document.getElementById('hurt'); if (e) { e.style.transition = 'none'; e.style.background = '#fff'; e.style.opacity = '0.85'; setTimeout(() => { e.style.transition = 'opacity .5s'; e.style.opacity = '0'; setTimeout(() => { e.style.background = ''; e.style.transition = ''; e.style.opacity = ''; }, 600); }, 60); } }
 
 /* ---------------- Ablauf ---------------- */
-const gesperrt = g => g.d.id !== 'hammerstein' && !(S.done && S.done.hammerstein);      // erst der Hammerstein-Auftrag, dann öffnet sich der Rest
+const STORY = ['hammerstein', 'kasse', 'kurier', 'achat', 'raub', 'boerse'];      // die Geschichte: ein Kapitel öffnet das nächste; alles andere sind Nebenjobs
+const gesperrt = g => { const k = STORY.indexOf(g.d.id), D = S.done || {}; return k > 0 ? !D[STORY[k - 1]] : k < 0 && !D.hammerstein; };
+const naechstes = () => { const D = S.done || {}, id = STORY.find(i => !D[i]); return id ? A.geber.find(g => g.d.id === id) : null; };      // erst der Hammerstein-Auftrag, dann öffnet sich der Rest
 function geberZeigen(an) { for (const g of A.geber) { const z = an && !gesperrt(g); g.m.g.visible = z; g.m.blip = z ? 'A' : ''; } }
 A.init = function () {
-  for (const d of DEF) { const c = gehweg(d.at[0], d.at[1]), fertig = S.done && S.done[d.id]; const m = addMarker(c.x, c.z, fertig ? 0x6fae9e : 0x19f5d5, 2.6, { blip: 'A' }); A.geber.push({ d, m, x: c.x, z: c.z }); }
+  for (const d of DEF) { const q = typeof d.at === 'function' ? d.at() : null, c = q ? curbNear(q.x, q.z, -1.3, 6) : gehweg(d.at[0], d.at[1]), fertig = S.done && S.done[d.id]; const m = addMarker(c.x, c.z, fertig ? 0x6fae9e : 0x19f5d5, 2.6, { blip: 'A' }); A.geber.push({ d, m, x: c.x, z: c.z }); }
   geberZeigen(true);
 };
 function start(g) {
   const d = { geber: { x: g.x, z: g.z, r: 3 } }; if (g.d.vor && !g.d.vor(d)) { say('Dieser Auftrag ist gerade nicht möglich.', 3); A.frei = false; return; }
-  A.akt = g.d; A.g = g; A.d = d; A.i = -1; A.timer = null; A.altV = null; geberZeigen(false); big(g.d.titel, g.d.geber, 'gold'); say(g.d.geber + ': ' + g.d.brief, 7); Sfx.play('coin'); weiter();
+  A.akt = g.d; A.g = g; A.d = d; A.i = -1; A.timer = null; A.altV = null; geberZeigen(false); big(g.d.titel, g.d.geber, 'gold'); say(g.d.geber + ': ' + g.d.brief, 7); sprich(g.d.brief); Sfx.play('coin'); weiter();
 }
 function aufraeumen() { delMarker(A.m); delMarker(A.im); A.m = A.im = null; const d = A.d; if (d) { for (const m of d.mm || []) delMarker(m); if (d.v) d.v.mission = false; if (A.akt.aus) A.akt.aus(d); } A.akt = null; A.s = null; A.haus = null; A.timer = null; A.d = null; A.frei = false; G.keinSchuss = false; G.aktLabel = ''; objective(''); geberZeigen(true); }
 function weiter() {
   delMarker(A.m); delMarker(A.im); A.m = A.im = null; A.haus = null; A.i++; const def = A.akt, d = A.d;
-  if (A.i >= def.schritte.length) { const lohn = Math.max(0, Math.round(def.lohn(d))), txt = def.ende ? def.ende(d) : ''; auftragFertig(def.id); A.g.m.g.traverse(o => { if (o.material) o.material.color.set(0x6fae9e); }); A.g.m.color = 0x6fae9e; aufraeumen(); addMoney(EUR(lohn), true); Sfx.play('pass'); big('AUFTRAG ERLEDIGT', '+' + lohn + ' €', 'gold'); if (txt) say(txt + (def.id === 'hammerstein' && S.done.hammerstein === 1 ? ' Jetzt warten überall in der Stadt weitere Aufträge (Karte: „A“).' : ''), 7); return; }
+  if (A.i >= def.schritte.length) { const lohn = Math.max(0, Math.round(def.lohn(d))), txt = def.ende ? def.ende(d) : ''; auftragFertig(def.id); A.g.m.g.traverse(o => { if (o.material) o.material.color.set(0x6fae9e); }); A.g.m.color = 0x6fae9e; aufraeumen(); addMoney(EUR(lohn), true); Sfx.play('pass'); big('AUFTRAG ERLEDIGT', '+' + lohn + ' €', 'gold'); { const n = STORY.includes(def.id) ? naechstes() : null; A.weise = !!n; if (def.id === 'boerse') setTimeout(() => big('DIE STADT GEHÖRT DIR', 'Geschichte geschafft – Nebenjobs, Edelsteine und dein Zuhause bleiben.', 'gold'), 4200); say((txt || '') + (n ? ` Nächstes Kapitel: ${n.d.geber} – folge dem Pfeil.` : '') + (def.id === 'hammerstein' && S.done.hammerstein === 1 ? ' Nebenjobs findest du überall (Karte: „A“).' : ''), 8); } return; }
   const s = A.s = def.schritte[A.i]; if (s.start) s.start(d);
   if (s.haus) { A.haus = s.haus(d); if (!A.haus) { if (s.tick && s.tick(d) === 'ok') return weiter(); return A.abbruch('Das Ziel gibt es hier nicht.'); } const t = tuer(A.haus); A.m = addMarker(t.x, t.z, 0xffd21e, 2.2, { big: true }); }
-  else if (s.ziel) { const z = s.ziel(d); A.m = addMarker(z.x, z.z, z.farbe || (s.cp ? 0xff9a1e : 0xffd21e), z.r || 5, { big: true, follow: z.follow }); }
-  const zt = typeof s.zeit === 'function' ? s.zeit(d) : s.zeit, pz = typeof s.plusZeit === 'function' ? s.plusZeit(d) : s.plusZeit;
+  else if (s.ziel) { const z = s.ziel(d); if (z) A.m = addMarker(z.x, z.z, z.farbe || (s.cp ? 0xff9a1e : 0xffd21e), z.r || 5, { big: true, follow: z.follow }); }
+  const zt = (typeof s.zeit === 'function' ? s.zeit(d) : s.zeit) * 1.25, pz = (typeof s.plusZeit === 'function' ? s.plusZeit(d) : s.plusZeit) * 1.25;
   if (zt) A.timer = zt; else if (pz) A.timer = (A.timer || 0) + pz; else if (!s.behalteZeit) A.timer = null;
   G.keinSchuss = !!s.foto; G.aktLabel = s.foto ? 'FOTO' : '';
 }
 A.abbruch = function (warum) { if (!A.akt) return; aufraeumen(); if (warum) { Sfx.play('fail'); big('AUFTRAG GESCHEITERT', warum, 'red'); } };
-A.zielMarke = () => A.akt ? (A.im || A.m) : (A.geber.length && !(S.done && S.done.hammerstein) ? A.geber[0].m : null);      // Neulinge führt der Pfeil zum ersten Auftrag
+A.zielMarke = () => { if (A.akt) return A.im || A.m; const n = A.geber.length ? naechstes() : null; return n && (n.d.id === 'hammerstein' || A.weise) ? n.m : null; };      // Neulinge führt der Pfeil zum ersten Auftrag
 A.update = function (dt) {
-  G.dt = dt; const p = P(); if (!p || p.dead) return; const jetzt = !!(In.press.act || In.act || In.kAct); A.druck = jetzt && !A.aktAlt; A.aktAlt = jetzt;
+  G.dt = dt; G.auftragAn = !!A.akt; const p = P(); if (!p || p.dead) return; const jetzt = !!(In.press.act || In.act || In.kAct); A.druck = jetzt && !A.aktAlt; A.aktAlt = jetzt;
   if (!A.akt) {
     let nah = null; for (const g of A.geber) if (!gesperrt(g) && Math.hypot(p.x - g.x, p.z - g.z) < 3.2) nah = g;
     if (!nah) A.frei = true; else if (A.frei && !Innen.b && Math.hypot(p.vx, p.vz) < 9) start(nah);

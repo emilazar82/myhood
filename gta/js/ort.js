@@ -47,7 +47,7 @@ function flach(e, x, y, z, dx, dz, h, maxLen = 1e9, drehen = true) {
 }
 
 export function ortBauen(X) {
-  const { g, NO, ED, addCircle, obox } = X, D = W.data, grau = C(0x596069);
+  const { g, NO, ED, addCircle, addOBB, obox } = X, D = W.data, grau = C(0x596069);
   const strasse = e => e.name && e.st !== 2 && (e.auto || e.art === 'pedestrian') && e.w >= 8;
   /* ---- Straßennamen auf der Fahrbahn: lange Stücke zuerst, je Straße etwa alle 110 Einheiten ---- */
   const gesetzt = new Map(); let nNamen = 0;
@@ -75,6 +75,20 @@ export function ortBauen(X) {
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = sx * hw, cz = sz * hd; obox(gr, o, cx - 2.3, cz - 2.3, cx + 2.3, cz + 2.3, 0, th, stein, steinD); for (const [ax, az] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) obox(gr, o, cx + ax * 1.85 - 0.45, cz + az * 1.85 - 0.45, cx + ax * 1.85 + 0.45, cz + az * 1.85 + 0.45, th, th + 1.1, stein, stein); }
     for (let x = -hw + 3.4; x < hw - 3; x += 2.2) for (const s of [-1, 1]) obox(gr, o, x, s * hd - 0.4, x + 1.1, s * hd + 0.4, o.h, o.h + 1.0, stein, stein);
     o.rr.push([gr, v0, gr.v]);
+  }
+  for (const o of W.buildings) if (/Felsenkirche/i.test(o.n)) {      // die Kirche steht in der Felswand: Fels an Rückseite und Flanken, höher als das Dach
+    const hw = o.Wc / 2, hd = o.Dc / 2, fels = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62];
+    for (let k = 0; k < 26; k++) { const r1 = hash(k, 3), r2 = hash(k, 7), r3 = hash(k, 11), seite = k % 3, gr = 4 + r1 * 5, x = seite === 0 ? (r2 - 0.5) * (o.Wc + 14) : (seite === 1 ? -1 : 1) * (hw + 2 + r2 * 6), z = seite === 0 ? -hd - 2 - r3 * 9 : -hd + r3 * (o.Dc * 0.75), h = o.h + 4 + r1 * 14 - (seite ? r3 * 8 : 0);
+      obox(g.misc, o, x - gr / 2, z - gr / 2, x + gr / 2, z + gr / 2, 0, h, C(fels[k % 4]), C(fels[(k + 1) % 4])); addOBB(o.x + x * o.cR + z * o.sR, o.z - x * o.sR + z * o.cR, gr, gr, o.R); }
+  }
+  { // Wochenmarkt auf dem Marktplatz: Stände mit gestreiften Dächern
+    const ms = ED.filter(e => e.name === 'Marktplatz'); if (ms.length) { let mx = 0, mz = 0; for (const e of ms) { const A = NO[e.a]; mx += A.x + e.dx * e.len / 2; mz += A.z + e.dz * e.len / 2; } mx /= ms.length; mz /= ms.length;
+      const FB = [[0xc8203a, 0xf4ead2], [0x2e7d4f, 0xf4ead2], [0x1f5fa8, 0xf4ead2], [0xd9a21e, 0xf4ead2]], WA = [0xd9342b, 0xf2b01e, 0x6fbf3a, 0xe07b2a, 0x8e44ad, 0xf4f1e6]; let n = 0;
+      for (let k = 0; k < 14 && n < 8; k++) { const a = k * 2.4, r = 9 + (k % 4) * 5, x = mx + Math.cos(a) * r, z = mz + Math.sin(a) * r * 0.7; if (blockedPoint(x, z) || blockedPoint(x + 2, z + 1.5) || blockedPoint(x - 2, z - 1.5)) continue; const f = FB[n % 4]; n++;
+        g.misc.box(x - 1.9, 0, z - 1.0, x + 1.9, 1.3, z + 1.0, C(0x7a5a3c), 1, C(0x9a7a55)); for (let i = 0; i < 6; i++) g.misc.box(x - 1.7 + i * 0.58, 1.3, z - 0.7, x - 1.2 + i * 0.58, 1.55, z + 0.7, C(WA[(i + n) % 6]));
+        for (let i = 0; i < 6; i++) g.misc.box(x - 2.2 + i * 0.74, 2.9, z - 1.5, x - 2.2 + (i + 1) * 0.74, 3.05, z + 1.5, C(f[i % 2])); for (const [px, pz] of [[-2.1, -1.4], [2.1, -1.4], [-2.1, 1.4], [2.1, 1.4]]) g.misc.box(x + px - 0.06, 0, z + pz - 0.06, x + px + 0.06, 2.9, z + pz + 0.06, grau);
+        addOBB(x, z, 3.8, 2.0, 0); }
+      W.markt = { x: mx, z: mz }; }
   }
   for (const p of D.orte) {
     if (!p.big || hatGross.has(p.n)) continue;

@@ -177,6 +177,7 @@ export function buildWorld(scene) {
     const A = NO[e.a], mx = A.x + e.dx * e.len / 2, mz = A.z + e.dz * e.len / 2;
     if (e.auto && !e.ow && e.w >= 11) { const a0 = setback(e.a, e.len) + 1.5, a1 = e.len - setback(e.b, e.len) - 1.5; for (let u = a0; u + 3 < a1; u += 7) strip(g.mark, A.x + e.dx * (u + 1.5), A.z + e.dz * (u + 1.5), e.dx, e.dz, 3, 0.16, Y, wh); }
     if (e.auto && e.w >= 14) for (const s of [-1, 1]) strip(g.mark, mx - e.dz * s * (e.w / 2 - 0.5), mz + e.dx * s * (e.w / 2 - 0.5), e.dx, e.dz, e.len, 0.14, Y, wh);
+    if (e.st === 1 && e.len > 6) for (let u = 4; u < e.len - 2; u += 16) for (const s of [-1, 1]) { const o = s * (e.w / 2 + 1.3), x = A.x + e.dx * u - e.dz * o, z = A.z + e.dz * u + e.dx * o; g.misc.box(x - 0.8, 0, z - 0.8, x + 0.8, 0.7, z + 0.8, C(0x8f8d86), 1, C(0xa9a79f)); }
     if (e.st === 1 && e.len > 6) for (const s of [-1, 1]) { const o = s * (e.w / 2 + 0.25); wall(A.x - e.dz * o, A.z + e.dx * o, A.x + e.dx * e.len - e.dz * o, A.z + e.dz * e.len + e.dx * o, 1.1, C(0xb9b7b0)); }
     if (e.auto && e.w >= 11 && !e.st) for (let u = 12 + (lampN % 2) * 19; u < e.len - 10; u += 38) { const s = lampN++ % 2 ? 1 : -1, o = s * (e.w / 2 + 0.9), x = A.x + e.dx * u - e.dz * o, z = A.z + e.dz * u + e.dx * o; if (!blockedPoint(x, z)) lamp(x, z, e.dz * s, -e.dx * s); }
   }
@@ -199,7 +200,7 @@ export function buildWorld(scene) {
     if (!kirche && !klein && ((b.pk && SHOP.test(b.pk)) || (f === '2000' && a < 600 && R() < 0.4))) { shop = 1; lit = 0.7; }
     const t = b.t || 0, RR = b.r + t * Math.PI / 2;
     const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [] };
-    if (/Felsenkirche/i.test(o.n)) o.col = 0xf3efe4; if (/theater/i.test(o.n)) { o.style = 1; }
+    if (/Felsenkirche/i.test(o.n)) o.col = 0xf3efe4; if (/b(ö|oe)rse/i.test(o.n)) { o.h = 78; o.style = 0; o.col = 0x8fa6b8; o.lit = 0.85; } if (/theater/i.test(o.n)) { o.style = 1; }
     W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r);
     { const c = Math.cos(b.r), s = Math.sin(b.r), hw = b.w / 2 + 3.0, hd = b.d / 2 + 3.0, P = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); g.side.q(p0[0], 0.035, p0[1], p1[0], 0.035, p1[1], p2[0], 0.035, p2[1], p3[0], 0.035, p3[1], [0.9, 0.9, 0.88], 3); }
     const rgb = g.roof.at(o.x, o.z), rv = rgb.v; if (kirche && a > 150) steeple(o, rgb); else if (style === 3) { if (!klein && R() < 0.7) chimney(o, rgb); } else if (!klein) flatRoof(o, rgb);
@@ -243,7 +244,7 @@ export function buildWorld(scene) {
     start: curbNear(D.start[0], D.start[1], -1.2, 6), startCar: curbNear(D.start[0] + 14, D.start[1] + 6, 1.4, 10), hospital: bei(/Apotheke|Arzt|Klinik|Praxis/i, -1.2), police: bei(/Polizei|Amtsgericht|Rathaus|Stadtverwaltung/i, -1.2), garage: bei(/Autohaus|Werkstatt|Tankstelle|Aral|Garage/i, 1.6),
     phones: Array.from({ length: 7 }, () => rc(-1.2)), sprays: [rc(1.6), rc(1.6), rc(1.6)], guns: [rc(-1.2), rc(-1.2), rc(-1.2)],
     bazaarLoad: rc(1.6), tajrishDrop: rc(1.6), debtStart: rc(1.6), raceCar: rc(1.6), jeweler: bei(/Edelstein|Juwel|Schmuck|Mineralien/i, 1.6), finalCar: rc(1.6), azadiEnd: rc(1.6),
-    taxi: Array.from({ length: 6 }, () => rc(1.6)), race: Array.from({ length: 6 }, () => rc(3)), final: Array.from({ length: 4 }, () => rc(3)), coins: Array.from({ length: 14 }, () => rc(-1.4)),
+    taxi: Array.from({ length: 6 }, () => rc(1.6)), race: Array.from({ length: 6 }, () => rc(3)), final: Array.from({ length: 4 }, () => rc(3)), coins: (() => { const F = D.fels || [], out = []; for (let i = 0; i < 4000 && out.length < 40 && F.length; i++) { const f = F[Math.floor(fest() * F.length)], a = fest() * 6.28, x = f[0] + Math.cos(a) * (f[2] * 0.5 + 1.6), z = f[1] + Math.sin(a) * (f[2] * 0.5 + 1.6); if (!blockedPoint(x, z) && out.every(q => Math.hypot(q.x - x, q.z - z) > 160)) out.push({ x, z }); } while (out.length < 14) out.push(rc(-1.4)); return out; })(),
   });
   P.azadi = P.milad = P.stadium = P.start;
   for (const p of D.orte) if (p.big) W.labels.push([p.n, p.x, p.z]);
