@@ -55,6 +55,7 @@ body.touch #dist{left:50%;bottom:auto;top:calc(var(--pad-t) + 58px);text-align:c
 #sub{position:absolute;left:50%;bottom:calc(var(--pad-b) + 14px);transform:translateX(-50%);max-width:min(680px,calc(100% - 28px));text-align:center;background:rgba(0,0,0,.66);padding:7px 14px;border-radius:10px;font:600 clamp(12px,1.8vw,16px)/1.35 Rubik,sans-serif;opacity:0;transition:opacity .3s;text-shadow:none}
 #sub.on{opacity:1}
 body.touch #sub{max-width:calc(100% - 440px);bottom:calc(var(--pad-b) + 6px)}
+body.touch.lenk:not(.portrait) #sub{left:calc(var(--pad-l) + 326px);right:calc(var(--pad-r) + 192px);transform:none;max-width:none}
 body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 232px);left:12px;right:12px;transform:none;max-width:none;font-size:12.5px}
 #arrow{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .25s}
 #arrow.on{opacity:1}
@@ -92,6 +93,27 @@ body.lenk #stick{width:160px;height:76px;margin:-38px 0 0 -80px;border-radius:38
 #bRadio{right:calc(var(--pad-r) + 140px);bottom:calc(var(--pad-b) + 88px);width:46px;height:46px;font-size:18px!important}
 #bPause{left:calc(var(--pad-l) + 142px);top:var(--pad-t);width:40px;height:40px;border-radius:10px!important}
 #bNavi{left:calc(var(--pad-l) + 188px);top:var(--pad-t);width:46px;height:40px;border-radius:10px!important;font-size:10px!important;border-color:#4fc3ff!important}body.touch #bNavi{left:calc(var(--pad-l) + 168px)}
+/* ---- Handy: einheitliches Tastenraster. Unten vier große Tasten (84 px), darüber kleine (56 px) mittig über den großen; oben drei gleiche Tasten neben der Minikarte ---- */
+body.touch{--B:84px;--K:56px;--r1:calc(var(--pad-b) + 10px);--r2:calc(var(--pad-b) + 104px);--r3:calc(var(--pad-b) + 168px);--c2:calc(var(--B) + 8px);--m:14px}
+body.touch #touch button{font-size:13px!important}
+body.touch #bAct,body.touch #bGas,body.touch #bBrems,body.touch #bLinks,body.touch #bRechts,body.touch:not(.lenk) #bEnter{width:var(--B)!important;height:var(--B)!important;bottom:var(--r1)!important}
+body.touch #bHorn,body.touch #bRadio,body.touch #bWaffe,body.touch #bTempo,body.touch #bTaxi,body.touch.lenk #bEnter{width:var(--K)!important;height:var(--K)!important;border-radius:50%!important;font-size:10px!important;left:auto;right:auto}
+body.touch #touch #bAct,body.touch #touch #bGas,body.touch #touch #bBrems,body.touch:not(.lenk) #touch #bEnter{font-size:13px!important}body.touch #touch #bLinks,body.touch #touch #bRechts{font-size:28px!important}
+body.touch #touch #bHorn,body.touch #touch #bWaffe,body.touch #touch #bTempo,body.touch #touch #bTaxi,body.touch.lenk #touch #bEnter{font-size:10px!important;letter-spacing:0!important}body.touch #touch #bRadio{font-size:18px!important}
+/* zu Fuß: rechts REIN und Aktion, darüber Radio und Waffe */
+body.touch:not(.lenk) #bAct{right:var(--pad-r)!important}body.touch:not(.lenk) #bEnter{right:calc(var(--pad-r) + var(--c2))!important}
+body.touch:not(.lenk) #bWaffe{right:calc(var(--pad-r) + var(--m))!important;bottom:var(--r2)!important}body.touch:not(.lenk) #bRadio{right:calc(var(--pad-r) + var(--c2) + var(--m))!important;bottom:var(--r2)!important}
+/* im Fahrzeug: links ◀ ▶, rechts BREMSE und GAS; darüber Schnellfahrt, Radio, Hupe, Raus */
+body.touch.lenk #bGas{right:var(--pad-r)!important}body.touch.lenk #bBrems{right:calc(var(--pad-r) + var(--c2))!important}
+body.touch.lenk #bLinks{left:var(--pad-l)!important}body.touch.lenk #bRechts{left:calc(var(--pad-l) + var(--c2))!important}
+body.touch.lenk #bEnter{right:calc(var(--pad-r) + var(--m))!important;bottom:var(--r2)!important}body.touch.lenk #bHorn{right:calc(var(--pad-r) + var(--c2) + var(--m))!important;bottom:var(--r2)!important}
+body.touch.lenk #bTempo{left:calc(var(--pad-l) + var(--m))!important;bottom:var(--r2)!important}body.touch.lenk #bRadio{left:calc(var(--pad-l) + var(--c2) + var(--m))!important;right:auto!important;bottom:var(--r2)!important}
+body.touch.lenk:not(.dreh) #bTempo{left:calc(var(--pad-l) + var(--m))!important;bottom:var(--r2)!important}body.touch.lenk:not(.dreh) #bRadio{left:calc(var(--pad-l) + var(--c2) + var(--m))!important}
+body.touch.lenk #bTaxi{right:calc(var(--pad-r) + var(--m))!important;bottom:var(--r3)!important}
+/* Querformat: die zwei linken kleinen Tasten neben statt über ◀ ▶, damit oben nichts verdeckt wird */
+body.touch.lenk:not(.portrait) #bTempo{left:calc(var(--pad-l) + var(--c2)*2 + 4px)!important;bottom:calc(var(--r1) + 14px)!important}body.touch.lenk:not(.portrait) #bRadio{left:calc(var(--pad-l) + var(--c2)*2 + 68px)!important;bottom:calc(var(--r1) + 14px)!important}
+body.touch #bPause,body.touch #bNavi,body.touch #bCam{left:calc(var(--pad-l) + 120px)!important;width:46px!important;height:34px!important;border-radius:9px!important;font-size:11px!important}
+body.touch #bPause{top:var(--pad-t)!important}body.touch #bNavi{top:calc(var(--pad-t) + 39px)!important}body.touch #bCam{top:calc(var(--pad-t) + 78px)!important;font-size:15px!important}
 #navov{position:fixed;inset:0;background:rgba(6,9,18,.9);z-index:6;display:flex;justify-content:center;align-items:flex-start;padding:max(12px,env(safe-area-inset-top)) 12px 12px}
 #navbox{width:min(520px,100%);max-height:100%;display:flex;flex-direction:column;gap:8px}#navbox h2{margin:0;font-size:17px;color:#f4ead2}
 #navin{font:inherit;font-size:17px;padding:11px 12px;border-radius:10px;border:2px solid #4fc3ff;background:#101827;color:#fff;outline:none;width:100%;box-sizing:border-box}
