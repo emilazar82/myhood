@@ -204,7 +204,7 @@ export function updateHud(dt) {
   // Geld
   if (shownMoney !== G.money) { const d = G.money - shownMoney; shownMoney = Math.abs(d) < 1000 ? G.money : shownMoney + d * Math.min(1, dt * 6); $('moneyv').textContent = fmtT(shownMoney); }
   if (gainT > 0) { gainT -= dt; if (gainT <= 0) $('gain').className = ''; }
-  const st = $('stars'); if (st.dataset.n != G.wanted) { st.dataset.n = G.wanted; st.innerHTML = [0, 1, 2, 3].map(i => `<b class="${i < G.wanted ? 'on' : ''}">★</b>`).join(''); } st.classList.toggle('blink', G.wanted > 0 && G.wantedT > 6);
+  const st = $('stars'); if (st.dataset.n != G.wanted) { st.dataset.n = G.wanted; st.innerHTML = [0, 1, 2, 3, 4].map(i => `<b class="${i < G.wanted ? 'on' : ''}">★</b>`).join(''); } st.classList.toggle('blink', G.wanted > 0 && G.wantedT > 6);
   $('hpb').style.width = p.health + '%'; $('hp').classList.toggle('low', p.health < 35);
   const ve = $('veh'); ve.classList.toggle('on', !!v); if (v) $('vdb').style.width = clamp(v.health, 0, 100) + '%'; if (vehT > 0) { vehT -= dt; } $('vname').classList.toggle('show', vehT > 0 || !!v);
   $('ammo').textContent = p.ammo > 0 ? '⦿ ' + p.ammo : '';

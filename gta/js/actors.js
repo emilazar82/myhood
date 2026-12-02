@@ -25,6 +25,7 @@ export const SPECS = {
   roller: { name: 'Roller', kind: 'bike', sub: 'roller', L: 1.8, Wd: 0.7, mass: 130, max: 24, acc: 8, grip: 15, steer: 3.4, val: 5, zaeh: 2.2, cols: [0x9fd3c7, 0xe9dfb0, 0xc21d2b, 0xf4f4f0, 0x6fa8dc] },
   fahrrad: { name: 'Fahrrad', kind: 'bike', sub: 'rad', L: 1.8, Wd: 0.6, mass: 90, max: 14, acc: 5.5, grip: 14, steer: 3.6, val: 1, zaeh: 2.5, still: 1, cols: [0x2f6fd0, 0xc21d2b, 0x2e7d32, 0xf2b01e, 0x16171a, 0xf4f4f0] },
   escooter: { name: 'E-Scooter', kind: 'bike', sub: 'scooter', L: 1.25, Wd: 0.55, mass: 80, max: 11, acc: 6, grip: 13, steer: 3.8, val: 1, zaeh: 2.5, still: 1, cols: [0x35e06a, 0xf4f4f0, 0xff5fa2] },
+  polis2: { name: 'Autobahnpolizei', kind: 'police', L: 4.6, Wd: 1.8, mass: 1400, max: 57, acc: 15.5, grip: 21, steer: 2.9, val: 0, cols: [0xc9ced2] },
   polis: { name: 'Streifenwagen', kind: 'police', L: 4.5, Wd: 1.74, mass: 1300, max: 45, acc: 12, grip: 18, steer: 2.8, val: 0, cols: [0xf7f7f5] },
 };
 const TR_N = ['alborz', 'gt', 'parsa', 'soren', 'cabrio', 'taxi', 'saba', 'alborz', 'parsa', 'motorrad', 'kombi'], TR_S = ['paykar', 'mini', 'vanet', 'saba', 'taxi', 'van', 'khavar', 'saba', 'paykar', 'oldi', 'roller'], TR_M = ['saba', 'soren', 'parsa', 'paykar', 'taxi', 'kombi', 'vanet', 'soren', 'alborz', 'bus', 'khavar', 'mini', 'polis', 'van', 'motorrad', 'roller'];
@@ -123,9 +124,10 @@ export function recolor(v) { let c = v.col, k = 0; const pal = [0xc21d2b, 0x1f2f
 export function clearAround(x, z, r) { for (const v of G.vehicles.slice()) if (v.driver !== 'player' && !v.mission && Math.hypot(v.x - x, v.z - z) < r) removeVehicle(v); }
 
 /* ---------------- Fahndung ---------------- */
-const CR = [0, 7, 22, 50, 95];
-export function addCrime(p) { G.crime += p; const s = G.crime >= CR[4] ? 4 : G.crime >= CR[3] ? 3 : G.crime >= CR[2] ? 2 : G.crime >= CR[1] ? 1 : 0; if (s > G.wanted) { G.wanted = s; G.wantedT = 0; Sfx.play('star'); } }
-export function setWanted(n) { if (n > G.wanted) Sfx.play('star'); G.wanted = n; G.crime = CR[n]; G.wantedT = 0; }
+const CR = [0, 7, 22, 50, 95, 170], FUNK = ['', '', 'Verstärkung rückt an – sie schießen, wenn du zu Fuß bist.', 'Straßensperren werden aufgebaut!', 'Der Polizeihubschrauber steigt auf! In einem Haus sieht er dich nicht.', 'Höchste Fahndungsstufe: Der Hubschrauber eröffnet das Feuer!'];
+function stufe(n) { if (n > G.wanted) { Sfx.play('star'); if (FUNK[n] && G.started) G.ev.say(FUNK[n], 4); } G.wanted = n; G.wantedT = 0; G.jagdT = 0; }
+export function addCrime(p) { G.crime += p; let s = 0; for (let i = 1; i < CR.length; i++) if (G.crime >= CR[i]) s = i; if (s > G.wanted) stufe(s); }
+export function setWanted(n) { stufe(n); G.crime = CR[n]; }
 
 /* ---------------- Physik ---------------- */
 export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; d *= v.spec.zaeh || 1; v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
@@ -241,7 +243,7 @@ function aiCop(v, dt) {
   if (ai.stuck > 1.2) { ai.rev = 1.0; ai.revS = -(Math.sign(ang) || 1); ai.stuck = 0; }
   // Schüsse ab 2 Sternen (zu Fuß) bzw. 3 Sternen (im Auto)
   ai.shot = (ai.shot || 1) - dt;
-  if (ai.shot <= 0 && d < 30 && G.wanted >= (p.onFoot ? 2 : 3) && losClear(v.x, v.z, p.x, p.z)) {
+  if (ai.shot <= 0 && d < 30 && !Innen.b && G.wanted >= (p.onFoot ? 2 : 3) && losClear(v.x, v.z, p.x, p.z)) {
     ai.shot = 0.7 + Math.random() * 0.8; const hit = Math.random() < (p.onFoot ? 0.4 : 0.55), mx = hit ? 0 : (Math.random() - 0.5) * 6; FX.tracer(v.x, v.z, p.x + mx, p.z + mx); Sfx.play('shot', 0.6);
     if (hit) { if (p.onFoot) hurtPlayer(9); else { hurt(p.inVeh, 5); FX.sparks(p.x, 1, p.z, 3); } }
   }
@@ -407,11 +409,43 @@ function updatePopulation(dt) {
 }
 
 /* ---------------- Polizei ---------------- */
+/* ---------------- Polizeihubschrauber: ab vier Sternen in der Luft, ab fünf schießt er ---------------- */
+let sperrT = 0;
+const _up = new THREE.Vector3(0, 1, 0), _v3 = new THREE.Vector3();
+function heliBau() {
+  const g = new THREE.Group(), M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.3, ...o }), box = (w, h, d, m, x, y, z, par = g) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; par.add(b); return b; };
+  const blau = M(0x1f4f9c), weiss = M(0xeef1f3), dunkel = M(0x1a1c20);
+  box(5.2, 1.9, 2.1, blau, 0, 0, 0); box(1.7, 1.3, 1.9, M(0x0d1620, { roughness: 0.15 }), 2.3, 0.15, 0); box(3.0, 0.5, 2.14, weiss, -0.3, -0.3, 0); box(4.6, 0.5, 0.5, blau, -4.7, 0.35, 0); box(0.9, 1.5, 0.16, weiss, -6.8, 0.9, 0); box(1.3, 0.14, 1.6, blau, -6.6, 0.4, 0);
+  for (const z of [-1.25, 1.25]) { box(4.6, 0.12, 0.14, dunkel, 0.2, -1.5, z); for (const x of [-1.2, 1.5]) box(0.1, 0.6, 0.1, dunkel, x, -1.2, z); } box(0.5, 0.5, 0.5, dunkel, 0.2, 1.15, 0);
+  const rotor = new THREE.Group(); rotor.position.y = 1.5; g.add(rotor); for (const r of [0, Math.PI / 2]) { const b = box(11.5, 0.06, 0.42, dunkel, 0, 0, 0, rotor); b.rotation.y = r; b.castShadow = false; }
+  const scheibe = new THREE.Mesh(new THREE.CircleGeometry(5.8, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9aa4ad, transparent: true, opacity: 0.16, depthWrite: false })); scheibe.position.y = 1.52; g.add(scheibe);
+  const heck = box(0.08, 1.7, 0.2, dunkel, -6.85, 0.9, 0.2);
+  const bl = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), new THREE.MeshBasicMaterial({ color: 0x3070ff, toneMapped: false })); bl.position.set(-1.2, -1.05, 0); g.add(bl);
+  const kegel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 9.5, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xdfeaff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  const fleck = new THREE.Mesh(new THREE.CircleGeometry(9.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xeaf2ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); fleck.renderOrder = 3;
+  G.scene.add(g, kegel, fleck); return { g, rotor, heck, bl, kegel, fleck, x: 0, z: 0, vx: 0, vz: 0, h: 0, y: 44, lx: 0, lz: 0, t: 0, schuss: 1, ton: 0, sieht: false, weg: false };
+}
+function heliUpdate(dt) {
+  const p = G.player; let H = G.heli;
+  if (G.wanted >= 4 && !H) { H = G.heli = heliBau(); const a = Math.random() * 6.28; H.x = p.x + Math.cos(a) * 190; H.z = p.z + Math.sin(a) * 190; H.lx = H.x; H.lz = H.z; }
+  if (!H) return; H.weg = G.wanted < 4; H.t += dt;
+  const zx = H.weg ? H.x + Math.cos(H.h) * 80 : p.x + p.vx * 0.9 + Math.cos(H.t * 0.55) * 7, zz = H.weg ? H.z + Math.sin(H.h) * 80 : p.z + p.vz * 0.9 + Math.sin(H.t * 0.55) * 7, dx = zx - H.x, dz = zz - H.z, d = Math.hypot(dx, dz) || 1, vmax = 38, soll = Math.min(vmax, d * 1.4);
+  H.vx += (dx / d * soll - H.vx) * Math.min(1, dt * 1.6); H.vz += (dz / d * soll - H.vz) * Math.min(1, dt * 1.6); H.x += H.vx * dt; H.z += H.vz * dt;
+  const sp = Math.hypot(H.vx, H.vz); if (sp > 1.5) H.h += angDiff(H.h, Math.atan2(H.vz, H.vx)) * Math.min(1, dt * 2.5); else if (!H.weg) H.h += angDiff(H.h, Math.atan2(p.z - H.z, p.x - H.x)) * Math.min(1, dt * 2);
+  H.lx += (p.x - H.lx) * Math.min(1, dt * 2.4); H.lz += (p.z - H.lz) * Math.min(1, dt * 2.4); const pd = Math.hypot(p.x - H.x, p.z - H.z), ld = Math.hypot(p.x - H.lx, p.z - H.lz);
+  H.sieht = !H.weg && pd < 60 && ld < 9 && !Innen.b;
+  H.g.position.set(H.x, H.y + Math.sin(H.t * 1.3) * 0.6, H.z); H.g.rotation.set(0, -H.h, 0); H.g.rotateZ(-clamp(sp / vmax, 0, 1) * 0.22); H.rotor.rotation.y += dt * 32; H.heck.rotation.z += dt * 40; H.bl.material.color.setHex(Math.floor(H.t * 6) % 2 ? 0x3070ff : 0x0a1840);
+  const an = !H.weg && pd < 90; H.kegel.visible = H.fleck.visible = an;
+  if (an) { const mx = (H.x + H.lx) / 2, mz = (H.z + H.lz) / 2, hx = H.lx - H.x, hz = H.lz - H.z, len = Math.hypot(hx, H.y, hz); H.fleck.position.set(H.lx, 0.5, H.lz); H.fleck.material.opacity = 0.16 + G.night * 0.3; H.kegel.position.set(mx, H.y / 2, mz); H.kegel.scale.set(1, len, 1); H.kegel.quaternion.setFromUnitVectors(_up, _v3.set(-hx, H.y, -hz).normalize()); H.kegel.material.opacity = 0.04 + G.night * 0.08; }
+  H.ton -= dt; if (H.ton <= 0 && pd < 160) { H.ton = 0.1; Sfx.tone(58, 0.07, 'sawtooth', clamp(0.07 - pd / 2600, 0.008, 0.07), 40); }
+  if (G.wanted >= 5 && H.sieht) { H.schuss -= dt; if (H.schuss <= 0) { H.schuss = 0.22 + (Math.random() < 0.2 ? 1.1 : 0); const treffer = Math.random() < (p.onFoot ? 0.22 : 0.3), mx = treffer ? 0 : (Math.random() - 0.5) * 7, mz = treffer ? 0 : (Math.random() - 0.5) * 7; FX.tracer(H.x, H.z, p.x + mx, p.z + mz); FX.sparks(p.x + mx, 0.6, p.z + mz, 2); Sfx.play('shot', 0.45); if (treffer) { if (p.onFoot) hurtPlayer(5); else hurt(p.inVeh, 3.5); } } }
+  if (H.weg && pd > 300) { G.scene.remove(H.g, H.kegel, H.fleck); H.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); H.kegel.geometry.dispose(); H.fleck.geometry.dispose(); G.heli = null; }
+}
 let copT = 0, bustT = 0;
 function updatePolice(dt) {
-  const p = G.player, want = [0, 1, 2, 3, 5][G.wanted]; let cops = 0, near = 1e9, seen = false; const ps = Math.hypot(p.vx, p.vz); let bust = false;
+  const p = G.player, want = [0, 1, 2, 4, 6, 7][G.wanted]; let cops = 0, near = 1e9, seen = false, sperren = 0; const ps = Math.hypot(p.vx, p.vz); let bust = false;
   for (const v of G.vehicles) {
-    if (v.type !== 'polis' || v.wreck) continue; const d = Math.hypot(v.x - p.x, v.z - p.z);
+    if (v.spec.kind !== 'police' || v.wreck) continue; const d = Math.hypot(v.x - p.x, v.z - p.z); if (v.sperre) { sperren++; if (G.wanted === 0) v.sperre = false; else if (d < 40) seen = true; continue; }
     if (v.driver === 'ai' && G.wanted > 0 && d < 80) { v.driver = 'cop'; v.ai = { mode: 'cop', rt: 0, stuck: 0, rev: 0 }; }
     if (v.driver !== 'cop') continue;
     if (G.wanted === 0) { const a = nearestNode(v.x, v.z), nb = neighbors(a[0], a[1]); if (!nb.length) { v.driver = null; v.ai = null; continue; } v.driver = 'ai'; v.ai = trafficAI(a, nb[Math.floor(Math.random() * nb.length)], 0); v.hb = false; continue; }
@@ -420,9 +454,18 @@ function updatePolice(dt) {
   copT -= dt;
   if (cops < want && copT <= 0) {
     copT = 2.2; const a = Math.random() * 6.283, d = G.viewR + 25 + Math.random() * 40, n = nearestNode(p.x + p.vx * 2 + Math.cos(a) * d, p.z + p.vz * 2 + Math.sin(a) * d), x = nodeX(n), z = nodeZ(n), pd = Math.hypot(x - p.x, z - p.z);
-    if (pd > G.viewR + 10 && pd < 230 && freeSpot(x, z, 8)) spawnVehicle('polis', x, z, Math.atan2(p.z - z, p.x - x), { driver: 'cop', ai: { mode: 'cop', rt: 0, stuck: 0, rev: 0 } });
+    if (pd > G.viewR + 10 && pd < 230 && freeSpot(x, z, 8)) spawnVehicle(G.wanted >= 4 && Math.random() < 0.5 ? 'polis2' : 'polis', x, z, Math.atan2(p.z - z, p.x - x), { driver: 'cop', ai: { mode: 'cop', rt: 0, stuck: 0, rev: 0 } });
   }
+  // Straßensperre ab drei Sternen: zwei Streifenwagen quer auf der Straße, auf die der Spieler zufährt
+  sperrT -= dt;
+  if (G.wanted >= 3 && sperrT <= 0 && p.inVeh && ps > 12 && sperren < 4) {
+    sperrT = G.wanted >= 5 ? 7 : 11; const n = nearestNode(p.x + p.vx * 4.2, p.z + p.vz * 4.2), nb = neighbors(n[0], n[1]), x = nodeX(n), z = nodeZ(n), pd = Math.hypot(x - p.x, z - p.z);
+    if (nb.length && pd > G.viewR + 12 && pd < 260) { const a = Math.atan2(nodeZ(nb[0]) - z, nodeX(nb[0]) - x), ux = Math.cos(a), uz = Math.sin(a); for (const k of [-1, 1]) { const sx = x + ux * 9 - uz * k * 2.5, sz = z + uz * 9 + ux * k * 2.5; if (freeSpot(sx, sz, 3) && !blockedPoint(sx, sz)) { const v = spawnVehicle('polis', sx, sz, a + Math.PI / 2 + k * 0.25); v.sperre = true; v.pristine = false; } } }
+  }
+  heliUpdate(dt); if (G.heli && G.heli.sieht) seen = true; if (Innen.b) seen = false;
   if (G.wanted > 0) {
+    // wer sich lange jagen lässt, bekommt es mit immer mehr Polizei zu tun
+    if (seen) { G.jagdT = (G.jagdT || 0) + dt; if (G.jagdT > 45 && G.wanted < 5) { G.crime = CR[G.wanted + 1]; stufe(G.wanted + 1); } }
     if (!seen) G.wantedT += dt; else G.wantedT = 0;
     if (G.wantedT > 12 && G.wanted > G.wantedLock) { setWanted(G.wanted - 1); G.ev.say(G.wanted ? 'Die Polizei verliert deine Spur …' : 'Abgehängt! Fahndung aufgehoben.', 2.5); }
     bustT = bust ? bustT + dt : Math.max(0, bustT - dt * 2); if (bustT > (p.onFoot ? 1.2 : 2.4) && !p.dead) { bustT = 0; G.ev.busted(); }
@@ -442,7 +485,7 @@ export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2;
   for (const v of G.vehicles) {
     v.grp.position.set(v.x, 0, v.z); v.grp.rotation.y = -v.h; v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck; v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
-    if (v.bar && !v.wreck) { const on = v.driver === 'cop'; v.bar[0].material.color.setHex(on && fl ? 0xff2020 : 0x551010); v.bar[1].material.color.setHex(on && !fl ? 0x3070ff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(fl ? 0xff2020 : 0x2050ff); v.glow.material.opacity = 0.25 + G.night * 0.6; } }
+    if (v.bar && !v.wreck) { const on = v.driver === 'cop' || v.sperre; v.bar[0].material.color.setHex(on && fl ? 0xff2020 : 0x551010); v.bar[1].material.color.setHex(on && !fl ? 0x3070ff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(fl ? 0xff2020 : 0x2050ff); v.glow.material.opacity = 0.25 + G.night * 0.6; } }
   }
   renderPeds();
 }
