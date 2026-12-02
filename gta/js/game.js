@@ -202,7 +202,7 @@ function ortsZeile(p, viertel) {
   if (!b) return viertel; const d = Math.sqrt(bd), m = Math.round(d / (W.data.sc || 1) / 10) * 10;
   return viertel + ' · ' + (d < 45 ? 'an: ' + b.n : PFEIL[Math.round(Math.atan2(b.z - p.z, b.x - p.x) / (Math.PI / 4) + 8) % 8] + ' ' + b.n + ' ' + m + ' m');
 }
-let fuT = 0, fuZ = null, fuP = null, fuF = false, routeM = null, routeP = null;
+let fu2T = 0, fuT = 0, fuZ = null, fuP = null, fuF = false, routeM = null, routeP = null;
 // Routenlinie wie beim Navi: blaues Band auf dem Weg, den die Führung berechnet hat
 function routeZeigen(pfad) {
   routeP = pfad; if (!routeM) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(160 * 6 * 3), 3)); routeM = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2f9bff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide })); routeM.frustumCulled = false; routeM.renderOrder = 3; G.scene.add(routeM); }
@@ -229,7 +229,9 @@ export function updateHud(dt) {
   const hh = Math.floor(G.tod), mm = Math.floor((G.tod % 1) * 60); $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   // Zielpfeil
   if (G.navUpd) G.navUpd();
-  const tgt = G.nav ? G.nav : Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');
+  const tgtA = Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, tgt = G.nav ? G.nav : tgtA, ar = $('arrow');
+  // läuft eine eigene Navigation, steht die Entfernung zum Auftrag klein darunter – nach der Navigation führt der Pfeil wieder dorthin
+  { const e2 = $('zielkm2'); if (G.nav && tgtA && !Innen.b) { fu2T -= dt; if (fu2T <= 0) { fu2T = 3; const luft2 = Math.hypot(tgtA.x - p.x, tgtA.z - p.z), f2 = luft2 > 26 ? fuehrung(p.x, p.z, tgtA.x, tgtA.z, 60, G.imWasser, !!p.onFoot) : null, m = (f2 ? Math.max(luft2, f2.ges) : luft2) / 1.8, t = (Auftrag.akt ? 'Auftrag: ' : 'Nächster Auftrag: ') + (m >= 950 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m'); if (e2.textContent !== t) e2.textContent = t; fuT = 0; } } else if (e2.textContent) { e2.textContent = ''; fu2T = 0; } }
   if (tgt && !Innen.b) {
     let dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); const luft = dd, fuss = !!p.onFoot;
     fuT -= dt; if (fuT <= 0 || fuZ !== tgt || fuF !== fuss) { fuT = 0.3; fuZ = tgt; fuF = fuss; fuP = dd > 26 ? fuehrung(p.x, p.z, tgt.x, tgt.z, fuss ? 34 : 60, G.imWasser, fuss) : null; routeZeigen(fuP && fuP.ges >= 140 ? fuP.pfad : null); }
