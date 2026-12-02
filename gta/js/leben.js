@@ -69,8 +69,21 @@ function zuhause(p) {
 function hausAus() { if (Leben.bm && !Innen.b) { delMarker(Leben.bm); Leben.bm = null; Leben.bettHaus = null; if (!Auftrag.akt && !Leben.angebot) { objective(''); G.aktLabel = ''; } } }
 
 /* ---------------- Wetter: Regen macht die Straße rutschig; nachts ist weniger los ---------------- */
+// Regen von oben gesehen: kurze, unregelmäßige Fäden und Tropfenringe auf dem Boden (kein Streifenmuster)
+const RG = { a: 0, ringe: [], cv: null };
+function regenBild(dt) {
+  const cv = RG.cv || (RG.cv = document.getElementById('regen')); if (!cv || !cv.getContext) return;
+  RG.a += ((Leben.regen && !Innen.b ? 1 : 0) - RG.a) * Math.min(1, dt * 0.8); cv.style.opacity = RG.a < 0.02 ? 0 : 1; if (RG.a < 0.02) return;
+  const w = Math.ceil(innerWidth / 2), h = Math.ceil(innerHeight / 2); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const c = cv.getContext('2d'); c.clearRect(0, 0, w, h); c.fillStyle = `rgba(30,40,62,${0.14 * RG.a})`; c.fillRect(0, 0, w, h);
+  const n = Math.round(w * h / 1800 * RG.a); c.lineWidth = 1; c.strokeStyle = `rgba(205,222,245,${0.3 * RG.a})`; c.beginPath();
+  for (let i = 0; i < n; i++) { const x = Math.random() * w, y = Math.random() * h, l = 3 + Math.random() * 6; c.moveTo(x, y); c.lineTo(x - l * 0.22, y + l); } c.stroke();
+  for (let i = Math.round(n * dt * 3.5 + Math.random()); i > 0; i--) RG.ringe.push([Math.random() * w, Math.random() * h, 0, 0.25 + Math.random() * 0.2]);
+  for (let i = RG.ringe.length - 1; i >= 0; i--) { const r = RG.ringe[i]; r[2] += dt; const k = r[2] / r[3]; if (k >= 1) { RG.ringe.splice(i, 1); continue; } c.strokeStyle = `rgba(215,230,250,${0.3 * (1 - k) * RG.a})`; c.beginPath(); c.ellipse(r[0], r[1], 0.6 + k * 2.6, 0.5 + k * 2, 0, 0, 6.3); c.stroke(); }
+}
 function wetter(dt) {
   Leben.wT -= dt; if (Leben.wT <= 0) { const war = Leben.regen; Leben.regen = !Leben.regen && Math.random() < 0.35; if (war && !Leben.regen) Leben.nachRegen = G.t + 90; Leben.wT = Leben.regen ? 50 + Math.random() * 70 : 90 + Math.random() * 150; const e = document.getElementById('regen'); if (e) e.classList.toggle('an', Leben.regen); if (G.started) say(Leben.regen ? 'Es fängt an zu regnen – die Straße wird rutschig.' : (G.nass < 1 ? 'Der Regen lässt nach.' : ''), 3); }
+  regenBild(dt);
   G.nass = Leben.regen ? 0.68 : 1; G.dichte = G.night > 0.6 ? 0.4 : Leben.regen ? 0.7 : 1;
 }
 
@@ -189,3 +202,4 @@ function klang(dt) {
 }
 const upd1 = Leben.update;
 Leben.update = function (dt) { upd1(dt); klang(dt); };
+if (typeof window !== 'undefined') window.__Leben = Leben;
