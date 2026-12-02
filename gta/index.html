@@ -58,10 +58,10 @@ body.touch #sub{max-width:calc(100% - 440px);bottom:calc(var(--pad-b) + 6px)}
 body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 232px);left:12px;right:12px;transform:none;max-width:none;font-size:12.5px}
 #arrow{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .25s}
 #arrow.on{opacity:1}
-#arrow{filter:drop-shadow(0 2px 5px rgba(0,0,0,.75))}
-#arrow::before,#arrow::after{content:"";position:absolute;clip-path:polygon(0 32%,52% 32%,52% 0,100% 50%,52% 100%,52% 68%,0 68%)}
-#arrow::before{left:-34px;top:-23px;width:68px;height:46px;background:#141006}
-#arrow::after{left:-29px;top:-17px;width:58px;height:34px;background:linear-gradient(90deg,#f2a81e,#ffe14a)}
+#arrow{filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}#arrow.on{opacity:.85}
+#arrow::before,#arrow::after{content:"";position:absolute;top:-15px;width:22px;height:30px;clip-path:polygon(0 0,38% 0,100% 50%,38% 100%,0 100%,62% 50%);background:linear-gradient(90deg,rgba(255,236,150,.55),#ffe680);animation:pf 1.3s ease-in-out infinite}
+#arrow::before{left:-20px;opacity:.55}#arrow::after{left:-4px;animation-delay:.16s}
+@keyframes pf{0%,100%{transform:translateX(-3px)}50%{transform:translateX(4px)}}
 #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(8,10,22,.42) 100%)}
 #hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,20,40,.9) 100%)}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .9s}#fade.on{opacity:1;transition:opacity 1.8s .7s}
