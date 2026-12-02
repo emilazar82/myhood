@@ -11,13 +11,24 @@ export const SPECS = {
   parsa: { name: 'Achat 405', kind: 'sedan', L: 4.45, Wd: 1.72, mass: 1150, max: 40, acc: 9.5, grip: 17, steer: 2.6, val: 14, cols: [0xf4f4f0, 0xa9b0b6, 0x2a2c31, 0x7b1c24, 0x3a4d3f] },
   taxi: { name: 'Taxi', kind: 'taxi', L: 4.5, Wd: 1.74, mass: 1200, max: 36, acc: 8.5, grip: 16, steer: 2.7, val: 8, cols: [0xe9dfb0, 0xe9dfb0, 0xe9dfb0] },
   vanet: { name: 'Pritsche', kind: 'pickup', L: 4.8, Wd: 1.72, mass: 1500, max: 27, acc: 6, grip: 13, steer: 2.3, val: 9, cols: [0x2767b0, 0x2767b0, 0x2f77c4] },
-  alborz: { name: 'Felsen X7', kind: 'suv', L: 4.8, Wd: 1.95, mass: 1900, max: 42, acc: 10.5, grip: 16, steer: 2.4, val: 45, cols: [0x16171a, 0xf1f1ee, 0x5a1220, 0x39424e, 0x2f4a3a] },
+  alborz: { name: 'Felsen X7', kind: 'suv', zaeh: 0.8, L: 4.8, Wd: 1.95, mass: 1900, max: 42, acc: 10.5, grip: 16, steer: 2.4, val: 45, cols: [0x16171a, 0xf1f1ee, 0x5a1220, 0x39424e, 0x2f4a3a] },
   gt: { name: 'Jaspis GT', kind: 'sport', L: 4.45, Wd: 1.9, mass: 1300, max: 54, acc: 15, grip: 22, steer: 2.9, val: 90, cols: [0xd4a017, 0xc21d2b, 0x1b1b1f, 0xf5f5f5, 0x0d7a6f] },
-  bus: { name: 'Linienbus', kind: 'bus', L: 11, Wd: 2.5, mass: 9000, max: 21, acc: 3.6, grip: 11, steer: 1.5, val: 20, cols: [0xc22a2a] },
-  khavar: { name: 'Laster', kind: 'truck', L: 7.2, Wd: 2.3, mass: 6000, max: 23, acc: 4, grip: 11, steer: 1.7, val: 18, cols: [0x2f6f4f, 0xb5572a, 0x3b5f8f] },
+  bus: { name: 'Linienbus', kind: 'bus', zaeh: 0.5, L: 11, Wd: 2.5, mass: 9000, max: 21, acc: 3.6, grip: 11, steer: 1.5, val: 20, cols: [0xc22a2a] },
+  khavar: { name: 'Laster', kind: 'truck', zaeh: 0.5, L: 7.2, Wd: 2.3, mass: 6000, max: 23, acc: 4, grip: 11, steer: 1.7, val: 18, cols: [0x2f6f4f, 0xb5572a, 0x3b5f8f] },
+  mini: { name: 'Knirps', kind: 'hatch', L: 3.3, Wd: 1.5, mass: 700, max: 27, acc: 8.5, grip: 16, steer: 3.3, val: 4, cols: [0xe2574c, 0xf2b01e, 0x4c9be2, 0xf4f4f0, 0x58b368] },
+  kombi: { name: 'Hunsrück Kombi', kind: 'hatch', L: 4.7, Wd: 1.76, mass: 1350, max: 36, acc: 8, grip: 15, steer: 2.4, val: 11, cols: [0x39424e, 0xbfc5cb, 0x1f2f4f, 0x6d2f2f, 0xf4f4f0] },
+  van: { name: 'Transporter', kind: 'van', L: 5.2, Wd: 1.95, mass: 2100, max: 30, acc: 6, grip: 13, steer: 2.1, val: 13, zaeh: 0.7, cols: [0xf4f4f0, 0xf4f4f0, 0xd9a21e, 0x2f6fd0, 0x8b9097] },
+  cabrio: { name: 'Nahe Cabrio', kind: 'cabrio', L: 4.2, Wd: 1.72, mass: 1050, max: 46, acc: 12, grip: 19, steer: 2.9, val: 38, cols: [0xc21d2b, 0xf5f5f5, 0x1b1b1f, 0x1f5fa8, 0xd4a017] },
+  oldi: { name: 'Oldtimer', kind: 'sedan', L: 4.6, Wd: 1.7, mass: 1300, max: 24, acc: 4.5, grip: 12, steer: 2.2, val: 55, cols: [0x7fb7a8, 0xe9d9a6, 0x8a1f1f, 0x1c1c1f, 0xd7b9c4] },
+  traktor: { name: 'Traktor', kind: 'tractor', L: 3.8, Wd: 1.9, mass: 3200, max: 13, acc: 5, grip: 14, steer: 2.4, val: 16, zaeh: 0.4, cols: [0x2e7d32, 0xc62828, 0x1f5fa8] },
+  motorrad: { name: 'Motorrad', kind: 'bike', sub: 'motorrad', L: 2.15, Wd: 0.75, mass: 240, max: 60, acc: 19, grip: 20, steer: 3.1, val: 22, zaeh: 2.2, cols: [0x16171a, 0xc21d2b, 0x1f5fa8, 0xf2b01e, 0x2e7d32] },
+  roller: { name: 'Roller', kind: 'bike', sub: 'roller', L: 1.8, Wd: 0.7, mass: 130, max: 24, acc: 8, grip: 15, steer: 3.4, val: 5, zaeh: 2.2, cols: [0x9fd3c7, 0xe9dfb0, 0xc21d2b, 0xf4f4f0, 0x6fa8dc] },
+  fahrrad: { name: 'Fahrrad', kind: 'bike', sub: 'rad', L: 1.8, Wd: 0.6, mass: 90, max: 14, acc: 5.5, grip: 14, steer: 3.6, val: 1, zaeh: 2.5, still: 1, cols: [0x2f6fd0, 0xc21d2b, 0x2e7d32, 0xf2b01e, 0x16171a, 0xf4f4f0] },
+  escooter: { name: 'E-Scooter', kind: 'bike', sub: 'scooter', L: 1.25, Wd: 0.55, mass: 80, max: 11, acc: 6, grip: 13, steer: 3.8, val: 1, zaeh: 2.5, still: 1, cols: [0x35e06a, 0xf4f4f0, 0xff5fa2] },
   polis: { name: 'Streifenwagen', kind: 'police', L: 4.5, Wd: 1.74, mass: 1300, max: 45, acc: 12, grip: 18, steer: 2.8, val: 0, cols: [0xf7f7f5] },
 };
-const TR_N = ['alborz', 'gt', 'parsa', 'soren', 'soren', 'taxi', 'saba', 'alborz', 'parsa'], TR_S = ['paykar', 'paykar', 'vanet', 'saba', 'taxi', 'vanet', 'khavar', 'saba', 'paykar'], TR_M = ['saba', 'soren', 'parsa', 'paykar', 'taxi', 'taxi', 'vanet', 'soren', 'alborz', 'bus', 'khavar', 'saba', 'polis'];
+const TR_N = ['alborz', 'gt', 'parsa', 'soren', 'cabrio', 'taxi', 'saba', 'alborz', 'parsa', 'motorrad', 'kombi'], TR_S = ['paykar', 'mini', 'vanet', 'saba', 'taxi', 'van', 'khavar', 'saba', 'paykar', 'oldi', 'roller'], TR_M = ['saba', 'soren', 'parsa', 'paykar', 'taxi', 'kombi', 'vanet', 'soren', 'alborz', 'bus', 'khavar', 'mini', 'polis', 'van', 'motorrad', 'roller'];
+const ZWEI = ['fahrrad', 'fahrrad', 'escooter', 'roller', 'motorrad', 'fahrrad', 'traktor', 'oldi', 'cabrio', 'escooter', 'mini'];      // was zusätzlich am Straßenrand steht
 const out = { x: 0, z: 0, nx: 0, nz: 0 };
 
 /* ---------------- Fahrzeugmodelle ---------------- */
@@ -35,6 +46,26 @@ function carGeo(type, hex) {
     b.tbox(L / 2 - 0.95, 1.4, 0, 1.9, 2.0, Wd * 0.95, bc, 0.9, 0.94); b.tbox(L / 2 - 0.3, 1.95, 0, 0.5, 0.7, Wd * 0.84, gl, 0.5, 0.92);
     b.tbox(-0.85, 1.9, 0, L - 2.3, 2.6, Wd, C(0xd9d4c8), 1, 0.98, 0, C(0xbdb7aa)); for (let x = -L / 2 + 0.9; x < L / 2 - 2.6; x += 1.2) b.tbox(x, 3.21, 0, 0.08, 0.03, Wd * 0.96, C(0xa49d8f));
     wheels([L * 0.34, -L * 0.18, -L * 0.36], 0.46); for (const z of [-1, 1]) { l.tbox(L / 2 + 0.01, 0.8, z * Wd * 0.36, 0.08, 0.2, 0.36, hl); l.tbox(-L / 2 - 0.01, 0.9, z * Wd * 0.4, 0.08, 0.2, 0.3, tl); } roofY = 3.2;
+  } else if (k === 'bike') {
+    const u = s.sub, r = u === 'scooter' ? 0.14 : u === 'roller' ? 0.24 : 0.33, wx = L / 2 - r, rw = u === 'motorrad' ? 0.2 : u === 'roller' ? 0.16 : 0.07, al = C(0x9aa0a6);
+    for (const x of [wx, -wx]) b.tbox(x, r, 0, r * 2, r * 2, rw, dk);
+    if (u === 'motorrad') { b.tbox(0.05, 0.62, 0, L * 0.5, 0.34, 0.3, dk); b.tbox(0.2, 0.86, 0, 0.62, 0.26, 0.4, bc, 0.8, 0.8); b.tbox(-0.42, 0.84, 0, 0.6, 0.12, 0.3, C(0x2a2320)); b.tbox(-0.7, 0.5, 0.2, 0.7, 0.1, 0.1, al); b.tbox(wx - 0.1, 0.85, 0, 0.12, 0.5, 0.12, al); b.tbox(wx - 0.22, 1.1, 0, 0.08, 0.06, Wd, dk); b.tbox(wx + 0.02, 0.72, 0, 0.3, 0.1, 0.24, bc); }
+    else if (u === 'roller') { b.tbox(-0.05, 0.3, 0, L * 0.5, 0.1, 0.42, bc); b.tbox(-0.5, 0.52, 0, 0.75, 0.4, 0.44, bc, 0.85, 0.85); b.tbox(-0.45, 0.76, 0, 0.62, 0.1, 0.34, C(0x2a2320)); b.tbox(wx - 0.12, 0.62, 0, 0.14, 0.8, 0.4, bc, 0.7, 0.7); b.tbox(wx - 0.16, 1.04, 0, 0.08, 0.06, Wd, dk); }
+    else if (u === 'rad') { b.tbox(0, 0.62, 0, L * 0.56, 0.07, 0.07, bc); b.tbox(-0.28, 0.5, 0, 0.07, 0.5, 0.07, bc); b.tbox(-0.3, 0.9, 0, 0.3, 0.07, 0.16, C(0x2a2320)); b.tbox(wx - 0.14, 0.7, 0, 0.07, 0.7, 0.07, al); b.tbox(wx - 0.16, 1.05, 0, 0.07, 0.05, Wd, dk); }
+    else { b.tbox(-0.05, 0.16, 0, L * 0.62, 0.07, 0.2, bc); b.tbox(wx - 0.08, 0.62, 0, 0.07, 1.0, 0.07, al); b.tbox(wx - 0.1, 1.12, 0, 0.07, 0.05, Wd, dk); }
+    l.tbox(wx + (u === 'scooter' ? 0 : 0.12), u === 'scooter' ? 0.9 : 0.86, 0, 0.08, 0.12, 0.14, hl); l.tbox(-L / 2 + 0.05, 0.5, 0, 0.06, 0.08, 0.1, tl); roofY = 1.2;
+  } else if (k === 'tractor') {
+    for (const z of [-1, 1]) { b.tbox(-L * 0.24, 0.75, z * (Wd / 2 - 0.2), 1.5, 1.5, 0.42, dk); b.tbox(L * 0.34, 0.4, z * (Wd / 2 - 0.3), 0.8, 0.8, 0.26, dk); b.tbox(-L * 0.24, 1.55, z * (Wd / 2 - 0.2), 1.2, 0.08, 0.5, bc); }
+    b.tbox(L * 0.18, 0.95, 0, L * 0.52, 0.6, 0.72, bc, 0.92, 0.9); b.tbox(-L * 0.2, 0.8, 0, 1.3, 0.5, 0.9, dk); b.tbox(-L * 0.2, 1.75, 0, 1.25, 1.3, 1.05, gl, 0.9, 0.9, 0, C(0xe9e6df)); b.tbox(L * 0.3, 1.6, 0.24, 0.1, 0.7, 0.1, dk);
+    for (const z of [-1, 1]) { l.tbox(L / 2 - 0.04, 1.0, z * 0.24, 0.08, 0.14, 0.16, hl); l.tbox(-L / 2 + 0.3, 1.5, z * 0.5, 0.06, 0.1, 0.14, tl); } roofY = 2.4; cabX = -L * 0.2;
+  } else if (k === 'van') {
+    b.tbox(-0.3, 1.2, 0, L - 0.6, 1.8, Wd, bc, 1, 0.95, 0, C(0xdfe2e4)); b.tbox(L / 2 - 0.5, 0.75, 0, 1.0, 0.9, Wd * 0.98, bc, 0.9, 0.95); b.tbox(L / 2 - 0.62, 1.55, 0, 0.5, 0.75, Wd * 0.88, gl, 0.4, 0.92);
+    b.tbox(L / 2 - 0.03, 0.42, 0, 0.16, 0.24, Wd * 0.96, dk); b.tbox(-L / 2 + 0.03, 0.42, 0, 0.16, 0.24, Wd * 0.96, dk); wheels([L * 0.32, -L * 0.3], 0.36);
+    for (const z of [-1, 1]) { l.tbox(L / 2 - 0.01, 0.75, z * Wd * 0.36, 0.1, 0.16, 0.34, hl); l.tbox(-L / 2 + 0.01, 1.0, z * Wd * 0.42, 0.1, 0.4, 0.14, tl); } roofY = 2.1;
+  } else if (k === 'cabrio') {
+    const bh = 0.5, top = 0.28 + bh; b.tbox(0, 0.28 + bh / 2, 0, L, bh, Wd, bc, 0.965, 0.93); b.tbox(L / 2 - 0.03, 0.42, 0, 0.16, 0.24, Wd * 0.96, dk); b.tbox(-L / 2 + 0.03, 0.42, 0, 0.16, 0.24, Wd * 0.96, dk);
+    b.tbox(-0.25, top + 0.01, 0, L * 0.4, 0.04, Wd * 0.78, C(0x2a2320)); for (const z of [-0.36, 0.36]) b.tbox(-0.3, top + 0.2, z, 0.5, 0.4, 0.5, C(0x8a5a3a)); b.tbox(L * 0.14, top + 0.2, 0, 0.1, 0.4, Wd * 0.86, gl, 0.3, 0.9); b.tbox(-L * 0.36, top + 0.06, 0, 0.5, 0.12, Wd * 0.8, C(0x1c1c1f));
+    wheels([L * 0.3, -L * 0.3]); for (const z of [-1, 1]) { l.tbox(L / 2 - 0.01, 0.3 + bh * 0.62, z * Wd * 0.33, 0.1, 0.14, 0.34, hl); l.tbox(-L / 2 + 0.01, 0.3 + bh * 0.62, z * Wd * 0.33, 0.1, 0.14, 0.34, tl); } roofY = top + 0.4;
   } else {
     const bh = k === 'suv' ? 0.72 : k === 'sport' ? 0.46 : 0.56, top = 0.28 + bh;
     b.tbox(0, 0.28 + bh / 2, 0, L, bh, Wd, bc, 0.965, 0.93);
@@ -70,6 +101,12 @@ export function spawnVehicle(type, x, z, h, o = {}) {
   const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone);
   const n = spec.L > 6 ? 5 : 3, r = spec.Wd * 0.54, offs = []; for (let i = 0; i < n; i++) offs.push(-(spec.L / 2 - r) + (spec.L - 2 * r) * i / (n - 1));
   const v = { type, spec, col, x, z, h, vx: 0, vz: 0, av: 0, steer: 0, steerIn: 0, throttle: 0, brake: 0, hb: false, health: 100, driver: o.driver || null, ai: o.ai || null, grp, body, lights, cone, offs, cr: r, pristine: true, wreck: false, burn: 0, hitT: 9, sk: null, horn: false, roll: 0 };
+  if (spec.kind === 'bike') {      // Fahrer sitzt sichtbar drauf, sobald jemand fährt
+    const rd = new THREE.Group(), jc = pick([0x2f3b55, 0x8a3b3b, 0x1c1c1f, 0xd9a21e, 0x4a7a4a, 0xf4f4f0], Math.random()), steh = spec.sub === 'scooter', sx = spec.sub === 'scooter' ? 0 : -0.25;
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, steh ? 0.8 : 0.62, 0.52), new THREE.MeshStandardMaterial({ color: jc, roughness: 0.8 })); t1.position.set(sx + 0.08, steh ? 1.0 : 1.2, 0); t1.rotation.z = steh ? 0 : -0.25;
+    const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.32), new THREE.MeshStandardMaterial({ color: spec.still ? 0xd9a47a : 0x15171b, roughness: 0.5 })); t2.position.set(sx + 0.2, steh ? 1.56 : 1.66, 0);
+    t1.castShadow = true; rd.add(t1, t2); rd.visible = false; body.add(rd); v.rider = rd;
+  }
   if (spec.kind === 'police') {
     v.bar = [0xff2020, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
     v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(22, 1, 22); v.glow.position.y = 0.3; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
@@ -91,7 +128,7 @@ export function addCrime(p) { G.crime += p; const s = G.crime >= CR[4] ? 4 : G.c
 export function setWanted(n) { if (n > G.wanted) Sfx.play('star'); G.wanted = n; G.crime = CR[n]; G.wantedT = 0; }
 
 /* ---------------- Physik ---------------- */
-export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say('Der Wagen brennt – raus hier! (F)', 3); } }
+export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; d *= v.spec.zaeh || 1; v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
 function explode(v) {
   v.wreck = true; v.burn = 0; v.body.material = wreckMat; v.lights.visible = false; v.cone.visible = false; if (v.bar) { v.bar.forEach(m => m.visible = false); v.glow.visible = false; }
   FX.boom(v.x, v.z); const p = G.player, d = Math.hypot(p.x - v.x, p.z - v.z); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.4 - d / 40, 0, 1));
@@ -347,7 +384,7 @@ function updateParked(force) {
       const key = e.a + '_' + e.b + '_' + k + sd; if (slotState.has(key) || hash(e.a * 37 + e.b, k, sd + 5) > G.q.park * 2.2) continue;
       const u = 7 + k * 6.5, x = A.x + e.dx * u - e.dz * sd * po, z = A.z + e.dz * u + e.dx * sd * po, d = Math.hypot(x - p.x, z - p.z);
       if (d > 125 || (!force && d < G.viewR + 6) || !freeSpot(x, z, 5) || blockedPoint(x, z)) continue;
-      const hsh = hash(e.a, e.b * 13 + k, sd + 2); let t = pick(hsh < 0.3 ? TR_N : TR_M, hsh); if (t === 'bus' || t === 'khavar' || t === 'polis' || (t === 'taxi' && hsh > 0.5)) t = 'saba';
+      const hsh = hash(e.a, e.b * 13 + k, sd + 2); let t = pick(hsh < 0.3 ? TR_N : TR_M, hsh); if (t === 'bus' || t === 'khavar' || t === 'polis' || (t === 'taxi' && hsh > 0.5)) t = 'saba'; { const h2 = hash(e.a * 3 + 1, e.b + k * 7, sd + 9); if (h2 < 0.26) t = pick(ZWEI, h2 / 0.26); }
       const v = spawnVehicle(t, x, z, Math.atan2(e.dz, e.dx) + (sd > 0 ? 0 : Math.PI) + (hsh - 0.5) * 0.06, { col: pick(SPECS[t].cols, hash(k, e.a, e.b)) }); v.slot = key; slotState.set(key, 1);
     }
   }
@@ -399,12 +436,12 @@ export function stepAll(dt) {
   for (const v of G.vehicles) { if (v.wreck) continue; if (v.driver === 'ai' && v.ai) aiTraffic(v, dt); else if (v.driver === 'cop') aiCop(v, dt); if (v.hornT > 0) { v.hornT -= dt; if (v.hornT <= 0 && Math.hypot(v.x - G.player.x, v.z - G.player.z) < 45) Sfx.tone(380 + hash(v.col, 1) * 120, 0.22, 'square', 0.04); } }
   for (const v of G.vehicles) stepVehicle(v, dt);
   collideVehicles(); updatePeds(dt); updatePolice(dt); updatePopulation(dt);
-  const p = G.player, pv_ = p.inVeh, S = G.snd; S.inCar = !!pv_ && !pv_.wreck; if (pv_) { S.frac = Math.abs(pv_.vf || 0) / pv_.spec.max; S.thr = Math.abs(pv_.throttle); S.slide = clamp(((pv_.slide || 0) - 4) / 8, 0, 1) + (pv_.hb && Math.abs(pv_.vf) > 6 ? 0.5 : 0); S.horn = pv_.horn; S.pitch = pv_.spec.kind === 'bus' || pv_.spec.kind === 'truck' ? 0.6 : pv_.spec.kind === 'sport' ? 1.25 : 1; } else { S.slide = 0; S.horn = false; }
+  const p = G.player, pv_ = p.inVeh, S = G.snd; S.inCar = !!pv_ && !pv_.wreck && !pv_.spec.still; if (pv_) { S.frac = Math.abs(pv_.vf || 0) / pv_.spec.max; S.thr = Math.abs(pv_.throttle); S.slide = clamp(((pv_.slide || 0) - 4) / 8, 0, 1) + (pv_.hb && Math.abs(pv_.vf) > 6 ? 0.5 : 0); S.horn = pv_.horn; S.pitch = pv_.spec.kind === 'bus' || pv_.spec.kind === 'truck' ? 0.6 : pv_.spec.kind === 'sport' ? 1.25 : pv_.spec.sub === 'motorrad' ? 1.5 : pv_.spec.sub === 'roller' ? 1.7 : pv_.spec.kind === 'tractor' ? 0.5 : 1; } else { S.slide = 0; S.horn = false; }
 }
 export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2;
   for (const v of G.vehicles) {
-    v.grp.position.set(v.x, 0, v.z); v.grp.rotation.y = -v.h; v.body.rotation.x = v.roll; v.cone.visible = night && !!v.driver && !v.wreck;
+    v.grp.position.set(v.x, 0, v.z); v.grp.rotation.y = -v.h; v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck; v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
     if (v.bar && !v.wreck) { const on = v.driver === 'cop'; v.bar[0].material.color.setHex(on && fl ? 0xff2020 : 0x551010); v.bar[1].material.color.setHex(on && !fl ? 0x3070ff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(fl ? 0xff2020 : 0x2050ff); v.glow.material.opacity = 0.25 + G.night * 0.6; } }
   }
   renderPeds();
