@@ -1,7 +1,7 @@
 // TEHRAN 1405 – Start, Renderer, Tag/Nacht-Licht, Kamera, Hauptschleife
 import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff } from './core.js';
 import { W, buildWorld } from './world.js';
-import { FX, Sfx } from './fx.js';
+import { FX, Sfx, Radio } from './fx.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle } from './actors.js';
 import { Auftrag } from './auftrag.js';
 import { Innen } from './innen.js';
@@ -38,7 +38,7 @@ function init() {
   start.textContent = hasSave && (S.mission > 0 || G.money > 0) ? 'WEITERSPIELEN' : 'SPIEL STARTEN'; fresh.classList.toggle('hide', !(hasSave && (S.mission > 0 || G.money > 0)));
   $('load').classList.add('hide'); start.disabled = false;
   const go = () => {
-    Sfx.init(); if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume();
+    Sfx.init(); if (Sfx.ctx && Sfx.ctx.state === 'suspended') Sfx.ctx.resume(); Radio.init(); Radio.melde = t => say(t, 3); Radio.entsperren();
     if (!G.started) { G.started = true; welcome(); $('hud').classList.remove('hide'); document.body.classList.toggle('touch', G.isTouch); start.textContent = 'WEITER'; fresh.classList.add('hide'); }
     G.paused = false; $('menu').classList.add('hide');
     if (G.isTouch) { const el = document.documentElement; try { (el.requestFullscreen || el.webkitRequestFullscreen || (() => { })).call(el)?.catch?.(() => { }); } catch (e) { } }
@@ -92,7 +92,7 @@ function frame(now) {
     if (In.press.pause) { if (isMapOpen()) toggleMap(false); else if (G.paused) { G.paused = false; $('menu').classList.add('hide'); } else pause(); }
     if (In.press.map && !G.paused) toggleMap();
     if (In.press.navi && G.started && !G.paused && !Navi.offen) { toggleMap(false); Navi.auf(); }
-    if (In.press.radio) { const n = Sfx.radioOn ? (Sfx.sender || 0) + 1 : 0; if (n > 2) Sfx.radioOn = false; else { Sfx.radioOn = true; Sfx.sender = n; } say(Sfx.radioOn ? 'Radio: ' + ['Radio Nahe', 'Hunsrück Welle (gemütlich)', 'Edelstein FM (schnell)'][Sfx.sender] : 'Radio: aus', 1.8); }
+    if (In.press.radio) { const n = Radio.weiter(); say(n ? 'Radio: ' + n : 'Radio: aus', 2); }
     if (In.press.cam) { zoom = zoom < 1.2 ? 1.5 : zoom < 1.8 ? 2.1 : 1; say(zoom === 1 ? 'Kamera: nah' : zoom < 1.8 ? 'Kamera: weiter weg' : 'Kamera: ganz weit weg', 1.3); }
   }
   const run = !G.started || (!G.paused && !isMapOpen() && !Navi.offen);

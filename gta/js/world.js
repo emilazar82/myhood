@@ -100,16 +100,22 @@ function fuehrBaum(zi, fuss) {
 }
 function zielKnoten(tx, tz, fuss) { if (!fuss) return nearestNode(tx, tz)[0]; let b = -1, bd = 1e18; for (const n of NO) { if (!n.all.length) continue; const d = (n.x - tx) ** 2 + (n.z - tz) ** 2; if (d < bd) { bd = d; b = n.i; } } return b; }
 let ZK = { x: NaN, z: NaN, f: -1, i: -1 };
-export function fuehrung(x, z, tx, tz, voraus, nass, fuss) {
+let LK = null;
+export function fuehrung(x, z, tx, tz, voraus, nass, fuss, kurs) {
   fuss = fuss ? 1 : 0; if (ZK.x !== tx || ZK.z !== tz || ZK.f !== fuss) ZK = { x: tx, z: tz, f: fuss, i: zielKnoten(tx, tz, fuss) };
   const zi = ZK.i, B = FB[fuss]; if (zi < 0) return null; if (zi !== B.z) fuehrBaum(zi, fuss); const FD = B.D, FN = B.N;
   // Einstieg: nächstgelegene Stelle AUF einer Straße (Lot auf die Kante), von dort der Fahrbahn entlang – nie quer durchs Gelände
-  let bk = 1e18, bc = -1, bx = 0, bz = 0, bd = 0;
+  let bk = 1e18, bc = -1, bx = 0, bz = 0, bd = 0, be = null, bee = null;
   for (const e of ED) { if (!fuss && !e.auto) continue; const A = NO[e.a], ax = x - A.x, az = z - A.z; if (ax > 90 + e.len || ax < -90 - e.len || az > 90 + e.len || az < -90 - e.len) continue; const t = Math.max(0, Math.min(e.len, ax * e.dx + az * e.dz)), qx = A.x + e.dx * t, qz = A.z + e.dz * t, d = Math.hypot(x - qx, z - qz); if (d > 90) continue;
-    const kb = (fuss || e.ow >= 0) && FD[e.b] < 1e17 ? d * 3 + (e.len - t) + FD[e.b] : 1e18, ka = (fuss || e.ow <= 0) && FD[e.a] < 1e17 ? d * 3 + t + FD[e.a] : 1e18, k = Math.min(ka, kb); if (k >= bk) continue;
+    let kb = (fuss || e.ow >= 0) && FD[e.b] < 1e17 ? d * 3 + (e.len - t) + FD[e.b] : 1e18, ka = (fuss || e.ow <= 0) && FD[e.a] < 1e17 ? d * 3 + t + FD[e.a] : 1e18;
+    // nicht zwischen benachbarten Straßen hin- und herspringen: die Straße, auf der man fährt (Fahrtrichtung passt), und die zuletzt gewählte bekommen Vorrang
+    if (kurs) { const al = kurs.c * e.dx + kurs.s * e.dz; ka += (1 - Math.abs(al)) * 70; kb += (1 - Math.abs(al)) * 70; if (al < -0.3) kb += 150; if (al > 0.3) ka += 150; }
+    if (LK && LK.e === e) { if (LK.c === e.b) kb -= 60; else ka -= 60; }
+    const k = Math.min(ka, kb); if (k >= bk) continue; be = e;
     if (nass && d > 6) { let ok = true; for (let u = 6; u < d; u += 6) if (nass(x + (qx - x) * u / d, z + (qz - z) * u / d)) { ok = false; break; } if (!ok) continue; }
-    bk = k; bc = kb <= ka ? e.b : e.a; bx = qx; bz = qz; bd = d; }
+    bk = k; bc = kb <= ka ? e.b : e.a; bx = qx; bz = qz; bd = d; bee = e; }
   let c, pfad, weg, ab;
+  LK = bc >= 0 ? { e: bee, c: bc } : null;
   if (bc >= 0) { c = bc; ab = bd; pfad = [[bx, bz], [NO[c].x, NO[c].z]]; weg = Math.hypot(NO[c].x - bx, NO[c].z - bz); }
   else { let st = null, sb = 1e18; for (const n of (fuss ? NO : CARN)) { const dx = n.x - x, dz = n.z - z; if (dx > 260 || dx < -260 || dz > 260 || dz < -260 || FD[n.i] > 1e17) continue; const w = Math.hypot(dx, dz) * 1.6 + FD[n.i]; if (w < sb) { sb = w; st = n; } } if (!st) return null; c = st.i; ab = Math.hypot(st.x - x, st.z - z); pfad = [[st.x, st.z]]; weg = 0; }
   const ges = ab + weg + FD[c];

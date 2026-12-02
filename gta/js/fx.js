@@ -64,8 +64,14 @@ export const Sfx = {
     const nb = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const G_ = (v = 0) => { const g = c.createGain(); g.gain.value = v; return g; }, O = (type, f) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
     // Motor
-    this.e1 = O('sawtooth', 60); this.e2 = O('square', 30); this.ef = c.createBiquadFilter(); this.ef.type = 'lowpass'; this.ef.frequency.value = 500; this.eg = G_(); const e2g = G_(0.5);
-    this.e1.connect(this.ef); this.e2.connect(e2g); e2g.connect(this.ef); this.ef.connect(this.eg); this.eg.connect(M);
+    // Motor: Grundton mit motorähnlichem Obertonspektrum, tiefer Unterton, unrunder Lauf (Zündfolge) und Ansaug-/Auspuffrauschen
+    { const N = 16, re = new Float32Array(N), im = new Float32Array(N), H = [0, 1, 0.72, 0.5, 0.42, 0.26, 0.3, 0.16, 0.18, 0.1, 0.12, 0.07, 0.08, 0.05, 0.05, 0.03]; for (let i = 1; i < N; i++) im[i] = H[i]; const pw = c.createPeriodicWave(re, im);
+      this.e1 = c.createOscillator(); this.e1.setPeriodicWave(pw); this.e1.frequency.value = 45; this.e1.start(); this.e2 = O('sine', 22); this.e3 = c.createOscillator(); this.e3.setPeriodicWave(pw); this.e3.frequency.value = 45.6; this.e3.start();
+      this.ef = c.createBiquadFilter(); this.ef.type = 'lowpass'; this.ef.frequency.value = 500; this.ef.Q.value = 0.9; this.eg = G_(); const e2g = G_(0.6), e3g = G_(0.45), am = G_(0.8), lfg = G_(0.22); this.elf = O('sine', 11); this.elf.connect(lfg); lfg.connect(am.gain);
+      this.e1.connect(am); this.e3.connect(e3g); e3g.connect(am); this.e2.connect(e2g); e2g.connect(am); am.connect(this.ef); this.ef.connect(this.eg);
+      const en = c.createBufferSource(); en.buffer = nb; en.loop = true; en.start(); this.enf = c.createBiquadFilter(); this.enf.type = 'bandpass'; this.enf.frequency.value = 300; this.enf.Q.value = 0.8; this.eng = G_(); en.connect(this.enf); this.enf.connect(this.eng); this.eng.connect(this.eg); this.eg.connect(M);
+      // Fahrtwind und Abrollgeräusch
+      const wn = c.createBufferSource(); wn.buffer = nb; wn.loop = true; wn.start(0, 0.7); this.wf = c.createBiquadFilter(); this.wf.type = 'lowpass'; this.wf.frequency.value = 500; this.wg = G_(); wn.connect(this.wf); this.wf.connect(this.wg); this.wg.connect(M); this.rpm = 0.15; this.gang = 0; }
     // Reifen
     const ns = c.createBufferSource(); ns.buffer = nb; ns.loop = true; ns.start(); const bf = c.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 1150; bf.Q.value = 2.2; this.sg = G_(); ns.connect(bf); bf.connect(this.sg); this.sg.connect(M);
     // Sirene, Hupe
@@ -116,12 +122,32 @@ export const Sfx = {
   frame(dt, s) {
     const c = this.ctx; if (!c) return; const t = c.currentTime, on = this.on && !G.paused ? 1 : 0;
     this.master.gain.setTargetAtTime(on * 0.75, t, 0.05);
-    if (s.inCar) { const gears = 4, x = clamp(s.frac, 0, 0.999) * gears, rpm = 0.25 + 0.75 * (x - Math.floor(x)) * (0.7 + 0.3 * Math.floor(x) / gears) + Math.floor(x) * 0.04, f = 48 + rpm * 105 * s.pitch; this.e1.frequency.setTargetAtTime(f, t, 0.05); this.e2.frequency.setTargetAtTime(f / 2, t, 0.05); this.ef.frequency.setTargetAtTime(300 + rpm * 900 + s.thr * 500, t, 0.08); this.eg.gain.setTargetAtTime(0.1 + s.thr * 0.07, t, 0.08); }
-    else this.eg.gain.setTargetAtTime(0, t, 0.1);
+    if (s.inCar) {
+      // fünf Gänge: die Drehzahl steigt in jedem Gang und fällt beim Hochschalten ab; beim Gaswegnehmen sackt sie leicht
+      const G5 = [0, 0.2, 0.38, 0.57, 0.78, 1.02], fr = clamp(s.frac, 0, 1); let g = this.gang; while (g < 4 && fr > G5[g + 1] * 0.97) g++; while (g > 0 && fr < G5[g] * 0.8) g--; this.gang = g;
+      const zielRpm = clamp(0.16 + 0.8 * fr / G5[g + 1] + (s.thr > 0.5 ? 0.06 : -0.04), 0.14, 1); this.rpm += (zielRpm - this.rpm) * Math.min(1, dt * (zielRpm > this.rpm ? 4.5 : 7));
+      const f = (30 + this.rpm * 118) * (s.pitch || 1); this.e1.frequency.setTargetAtTime(f, t, 0.03); this.e3.frequency.setTargetAtTime(f * 1.012, t, 0.03); this.e2.frequency.setTargetAtTime(f / 2, t, 0.03); this.elf.frequency.setTargetAtTime(f / 4, t, 0.05);
+      this.ef.frequency.setTargetAtTime(260 + this.rpm * 950 + s.thr * 1100, t, 0.06); this.eg.gain.setTargetAtTime(0.085 + s.thr * 0.075 + this.rpm * 0.03, t, 0.06);
+      this.enf.frequency.setTargetAtTime(f * 5, t, 0.05); this.eng.gain.setTargetAtTime(0.12 + s.thr * 0.5, t, 0.08);
+      this.wf.frequency.setTargetAtTime(350 + fr * 1500, t, 0.2); this.wg.gain.setTargetAtTime(fr * fr * 0.16, t, 0.25);
+    } else { this.eg.gain.setTargetAtTime(0, t, 0.1); this.wg.gain.setTargetAtTime(0, t, 0.2); this.rpm = 0.15; this.gang = 0; }
     this.sg.gain.setTargetAtTime(clamp(s.slide, 0, 1) * 0.3, t, 0.05);
     this.so.frequency.setValueAtTime(640 + 330 * (0.5 + 0.5 * Math.sin(G.t * 4.2)), t); this.sig.gain.setTargetAtTime(s.siren * 0.13, t, 0.1);
     this.hg.gain.setTargetAtTime(s.horn ? 0.12 : 0, t, 0.015);
-    const rOn = this.radioOn && s.inCar && on; this.rg.gain.setTargetAtTime(rOn ? 0.5 : 0, t, 0.25);
-    if (rOn) this.radio(); else this.rT = Math.max(this.rT, t + 0.1);
+    this.rg.gain.setTargetAtTime(0, t, 0.1); Radio.frame(!!s.inCar && !!on);      // Autoradio: echte Sender statt Synthesizer
   },
+};
+
+/* ---------------- Autoradio: echte Radiosender als Livestream ---------------- */
+export const Radio = {
+  SENDER: [['SWR3', 'https://liveradio.swr.de/sw282p3/swr3/play.mp3'], ['SWR1 Rheinland-Pfalz', 'https://liveradio.swr.de/sw282p3/swr1rp/play.mp3'], ['RPR1.', 'https://streams.rpr1.de/rpr-kaiserslautern-128-mp3'], ['bigFM', 'https://streams.bigfm.de/bigfm-deutschland-128-mp3'], ['DASDING', 'https://liveradio.swr.de/sw282p3/dasding/play.mp3'], ['SWR4 Rheinland-Pfalz', 'https://liveradio.swr.de/sw282p3/swr4rp/play.mp3'], ['bigFM Oldschool', 'https://streams.bigfm.de/bigfm-oldschool-128-mp3']],
+  el: null, i: 0, an: true, laeuft: false, aus: 0, frei: false, melde: null,
+  init() { if (this.el) return; try { const d = JSON.parse(localStorage.getItem('myhood_radio') || '{}'); this.i = (d.i | 0) % this.SENDER.length; this.an = d.an !== false; } catch (e) { } const a = this.el = new Audio(); a.preload = 'none'; a.volume = 0.55; a.addEventListener('error', () => { if (this.laeuft && this.melde) this.melde('Radio: ' + this.SENDER[this.i][0] + ' ist gerade nicht erreichbar.'); this.laeuft = false; this.aus = performance.now() + 15000; }); },
+  /** beim ersten Tippen aufrufen: iPhones erlauben Ton nur nach einer Berührung */
+  entsperren() { if (this.frei || !this.el) return; this.frei = true; const a = this.el; a.muted = true; a.src = this.SENDER[this.i][1]; const p = a.play(); const zu = () => { if (!this.laeuft) { a.pause(); a.removeAttribute('src'); a.load(); } a.muted = false; }; if (p && p.then) p.then(zu, zu); else zu(); },
+  merken() { try { localStorage.setItem('myhood_radio', JSON.stringify({ i: this.i, an: this.an })); } catch (e) { } },
+  /** nächster Sender, nach dem letzten: aus */
+  weiter() { if (!this.an) { this.an = true; this.i = 0; } else if (this.i + 1 >= this.SENDER.length) this.an = false; else this.i++; this.stopp(); this.aus = 0; this.merken(); return this.an ? this.SENDER[this.i][0] : ''; },
+  stopp() { const a = this.el; if (!a) return; this.laeuft = false; a.pause(); a.removeAttribute('src'); a.load(); },
+  frame(soll) { const a = this.el; if (!a) return; soll = soll && this.an; if (soll && !this.laeuft && performance.now() > this.aus) { this.laeuft = true; a.muted = false; a.src = this.SENDER[this.i][1]; const p = a.play(); if (p && p.catch) p.catch(() => { this.laeuft = false; this.aus = performance.now() + 4000; }); } else if (!soll && this.laeuft) this.stopp(); },
 };
