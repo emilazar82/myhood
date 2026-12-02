@@ -55,7 +55,7 @@ body.touch #dist{left:50%;bottom:auto;top:calc(var(--pad-t) + 58px);text-align:c
 #sub{position:absolute;left:50%;bottom:calc(var(--pad-b) + 14px);transform:translateX(-50%);max-width:min(680px,calc(100% - 28px));text-align:center;background:rgba(0,0,0,.66);padding:7px 14px;border-radius:10px;font:600 clamp(12px,1.8vw,16px)/1.35 Rubik,sans-serif;opacity:0;transition:opacity .3s;text-shadow:none}
 #sub.on{opacity:1}
 body.touch #sub{max-width:calc(100% - 440px);bottom:calc(var(--pad-b) + 6px)}
-body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 236px);max-width:calc(100% - 24px)}
+body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 232px);left:12px;right:12px;transform:none;max-width:none;font-size:12.5px}
 #arrow{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .25s}
 #arrow.on{opacity:1}
 #arrow::before{content:"";position:absolute;left:-16px;top:-15px;border-left:32px solid #ffd21e;border-top:15px solid transparent;border-bottom:15px solid transparent;filter:drop-shadow(0 0 3px #000) drop-shadow(0 0 6px rgba(0,0,0,.8))}
@@ -79,7 +79,9 @@ body.touch.portrait #sub{bottom:auto;top:calc(var(--pad-t) + 236px);max-width:ca
 #bCam{left:calc(var(--pad-l) + 142px);top:calc(var(--pad-t) + 46px);width:40px;height:40px;border-radius:10px!important;font-size:17px!important}
 body.touch #mini{width:112px;height:112px}body.touch #bPause,body.touch #bCam{left:calc(var(--pad-l) + 122px)}
 body.touch #obj{width:min(440px,calc(100% - 400px))}
-body.portrait #obj{top:calc(var(--pad-t) + 150px);width:calc(100% - 20px)}
+body.portrait #obj{top:calc(var(--pad-t) + 168px);width:calc(100% - 20px)}body.portrait.hatziel #obj{top:calc(var(--pad-t) + 144px)}
+body.portrait #wo,body.portrait #street{max-width:calc(100vw - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.portrait.hatziel #wo{display:none}
+body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{top:calc(var(--pad-t) + 330px)}
 /* Karte */
 #mapov{position:fixed;inset:0;background:rgba(6,9,18,.93);z-index:5}
 #mapc{width:100%;height:100%;display:block}
