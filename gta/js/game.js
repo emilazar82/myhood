@@ -158,7 +158,7 @@ export const isFrozen = () => frozen > 0;
 /* ---------------- HUD ---------------- */
 let mini, mctx, mapc;
 export function initGame() {
-  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); Auftrag.init(); Leben.init(); shownMoney = G.money;
+  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); Auftrag.init(); Leben.init(); shownMoney = G.money; $('moneyv').textContent = fmtT(G.money);
   mini.addEventListener('pointerdown', e => { e.stopPropagation(); In.press.map = true; }); $('mapov').addEventListener('pointerdown', () => { In.press.map = true; });
 }
 let strT = 0, strN = '';
