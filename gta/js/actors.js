@@ -287,9 +287,11 @@ function updatePeds(dt) {
     const q = G.peds[i]; if (q.isPlayer) continue;
     if (q.innen) { if (q.state === 'down') { q.t -= dt; if (q.t <= 0) q.state = 'walk'; } q.sp = 0; continue; }
     if (!q.mis && Math.hypot(q.x - P.x, q.z - P.z) > 150) { G.peds.splice(i, 1); continue; }
-    if (q.state === 'down') { q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-4 * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } continue; }
+    if (q.state === 'down') { q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-4 * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { if (q.wut) { q.state = 'wut'; q.t = 9; } else { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } } continue; }
     let sp = q.ws;
-    if (q.state === 'flee') { q.t -= dt; sp = 5.2; if (q.t <= 0) { q.state = 'walk'; pedSnap(q); } }
+    if (q.state === 'wut') {      // wehrt sich: läuft dir nach und schlägt zurück
+      q.t -= dt; const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz); if (q.t <= 0 || P.inVeh || P.dead || d > 40 || Innen.b) { q.state = 'flee'; q.t = 4; q.wut = false; q.h = Math.atan2(-dz, -dx); sp = 5.2; } else { q.h = Math.atan2(dz, dx); sp = d > 1.1 ? 4.8 : 0; q.hauT = (q.hauT || 0) - dt; if (d < 1.4 && q.hauT <= 0) { q.hauT = 0.9; hurtPlayer(7); Sfx.play('ped'); } }
+    } else if (q.state === 'flee') { q.t -= dt; sp = 5.2; if (q.t <= 0) { q.state = 'walk'; pedSnap(q); } }
     else if (q.wait > 0) { q.wait -= dt; sp = 0; }
     else {
       if (q.nb === undefined) pedSnap(q);
@@ -336,16 +338,38 @@ function tryEnterExit() {
   if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), q = spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; addCrime(v.driver === 'cop' ? 30 : 4); scare(v.x, v.z, 12); G.stats.jacked++; }
   enterVehicle(v);
 }
-function shoot() {
-  const p = G.player; if (p.ammo <= 0) { return; } p.ammo--; p.shootT = 0.26;
-  let h = p.h, bestA = 0.5; for (const v of G.vehicles) if (v.driver === 'cop' || v.target) { const a = angDiff(p.h, Math.atan2(v.z - p.z, v.x - p.x)); if (Math.abs(a) < bestA && Math.hypot(v.x - p.x, v.z - p.z) < 40) { bestA = Math.abs(a); h = p.h + a; } }
-  const dx = Math.cos(h), dz = Math.sin(h); let ex = p.x + dx * 45, ez = p.z + dz * 45;
-  outer: for (let d = 1; d < 45; d += 0.6) {
+/* ---------------- Waffen: Fäuste, Baseballschläger, Pistole, Schrotflinte, Maschinenpistole ---------------- */
+export const WAFFEN = { faust: { name: 'Fäuste', cd: 0.42 }, schlaeger: { name: 'Baseballschläger', cd: 0.55 }, pistole: { name: 'Pistole', cd: 0.26, mun: 1 }, schrot: { name: 'Schrotflinte', cd: 0.85, mun: 1 }, mp: { name: 'Maschinenpistole', cd: 0.085, mun: 1 } };
+const WF = ['faust', 'schlaeger', 'pistole', 'schrot', 'mp'];
+G.ars = G.ars || { wf: {}, mun: { pistole: 0, schrot: 0, mp: 0 }, akt: 'faust' };
+export const waffeHat = k => k === 'faust' || (!!G.ars.wf[k] && (!WAFFEN[k].mun || G.ars.mun[k] > 0));
+export function waffeGeben(k, mun = 0) { const A = G.ars; A.wf[k] = 1; if (WAFFEN[k].mun) A.mun[k] = Math.min(999, (A.mun[k] || 0) + mun); A.akt = k; if (G.ev && G.ev.hud) G.ev.hud(); }
+export function waffeWechsel() { const A = G.ars; let i = WF.indexOf(A.akt); for (let n = 0; n < WF.length; n++) { i = (i + 1) % WF.length; if (waffeHat(WF[i])) break; } if (WF[i] !== A.akt) { A.akt = WF[i]; G.ev.say(WAFFEN[A.akt].name + (WAFFEN[A.akt].mun ? ' · ' + A.mun[A.akt] + ' Schuss' : ''), 1.4); } }
+function strahl(h, reich, k) {
+  const p = G.player, dx = Math.cos(h), dz = Math.sin(h); let ex = p.x + dx * reich, ez = p.z + dz * reich;
+  outer: for (let d = 1; d < reich; d += 0.6) {
     const x = p.x + dx * d, z = p.z + dz * d; if (blockedPoint(x, z)) { ex = x; ez = z; FX.sparks(x, 1.4, z, 3); break; }
-    for (const v of G.vehicles) { const rx = x - v.x, rz = z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h); if (Math.abs(rx * ch + rz * sh) < v.spec.L / 2 && Math.abs(-rx * sh + rz * ch) < v.spec.Wd / 2) { ex = x; ez = z; hurt(v, 15, true); FX.sparks(x, 1.2, z, 5); if (v.ai && v.driver === 'ai') v.ai.flee = 10; if (v.driver === 'cop') addCrime(8); break outer; } }
-    for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && Math.hypot(q.x - x, q.z - z) < 0.6) { ex = x; ez = z; knock(q, dx * 4, dz * 4, 14); addCrime(14); G.stats.hits++; break outer; }
+    for (const v of G.vehicles) { const rx = x - v.x, rz = z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h); if (Math.abs(rx * ch + rz * sh) < v.spec.L / 2 && Math.abs(-rx * sh + rz * ch) < v.spec.Wd / 2) { ex = x; ez = z; hurt(v, k === 'pistole' ? 15 : 9, true); FX.sparks(x, 1.2, z, 5); if (v.ai && v.driver === 'ai') v.ai.flee = 10; if (v.driver === 'cop') addCrime(k === 'pistole' ? 8 : 4); break outer; } }
+    for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && Math.hypot(q.x - x, q.z - z) < 0.6) { ex = x; ez = z; knock(q, dx * (k === 'schrot' ? 7 : 4), dz * (k === 'schrot' ? 7 : 4), 60); q.wut = false; addCrime(14); G.stats.hits++; break outer; }
   }
-  FX.tracer(p.x + dx * 0.6, p.z + dz * 0.6, ex, ez); Sfx.play('shot'); addCrime(3); scare(p.x, p.z, 32); G.ev.hud();
+  FX.tracer(p.x + dx * 0.6, p.z + dz * 0.6, ex, ez);
+}
+function nahkampf(bat) {
+  const p = G.player, r = bat ? 2.4 : 1.7, dx = Math.cos(p.h), dz = Math.sin(p.h); let hit = false;
+  for (const q of G.peds) { if (q.isPlayer || q.state === 'down' || q.innen) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > r || Math.abs(angDiff(p.h, Math.atan2(q.z - p.z, q.x - p.x))) > 1.05) continue; knock(q, dx * (bat ? 6.5 : 3.6), dz * (bat ? 6.5 : 3.6), bat ? 14 : 4.5); q.wut = !bat && !q.mis && Math.random() < 0.35; addCrime(bat ? 6 : 3); G.stats.hits++; hit = true; }
+  const x = p.x + dx * 1.3, z = p.z + dz * 1.3; for (const v of G.vehicles) { const rx = x - v.x, rz = z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h); if (Math.abs(rx * ch + rz * sh) < v.spec.L / 2 + 0.3 && Math.abs(-rx * sh + rz * ch) < v.spec.Wd / 2 + 0.3) { hurt(v, bat ? 10 : 2, true); FX.sparks(x, 1.1, z, bat ? 5 : 2); if (v.ai && v.driver === 'ai') v.ai.flee = 8; if (v.driver === 'cop') addCrime(8); else addCrime(bat ? 2 : 0.5); hit = true; break; } }
+  if (bat) FX.tracer(p.x - dz * 0.9 + dx * 0.9, p.z + dx * 0.9 + dz * 0.9, p.x + dz * 0.9 + dx * 1.5, p.z - dx * 0.9 + dz * 1.5);
+  p.vx += dx * 2; p.vz += dz * 2; if (hit) { Sfx.play(bat ? 'crash' : 'ped'); scare(p.x, p.z, bat ? 16 : 8); FX.dust(x, z, 1); G.shake = Math.max(G.shake || 0, bat ? 0.5 : 0.25); }
+}
+function shoot() {
+  const p = G.player, A = G.ars; let k = A.akt; const w = WAFFEN[k];
+  if (w.mun && A.mun[k] <= 0) { A.akt = A.wf.schlaeger ? 'schlaeger' : 'faust'; p.shootT = 0.4; G.ev.say(w.name + ' ist leer.', 1.6); G.ev.hud(); return; }
+  p.shootT = w.cd; if (!w.mun) { nahkampf(k === 'schlaeger'); return; }
+  A.mun[k]--; const reich = k === 'schrot' ? 24 : 45;
+  let h = p.h, bestA = 0.5; for (const v of G.vehicles) if (v.driver === 'cop' || v.target) { const a = angDiff(p.h, Math.atan2(v.z - p.z, v.x - p.x)); if (Math.abs(a) < bestA && Math.hypot(v.x - p.x, v.z - p.z) < 40) { bestA = Math.abs(a); h = p.h + a; } }
+  if (bestA === 0.5) { let bq = 0.35; for (const q of G.peds) { if (q.isPlayer || q.state === 'down' || q.innen) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > reich * 0.7) continue; const a = angDiff(p.h, Math.atan2(q.z - p.z, q.x - p.x)); if (Math.abs(a) < bq) { bq = Math.abs(a); h = p.h + a; } } }
+  if (k === 'schrot') for (let i = 0; i < 6; i++) strahl(h + (i - 2.5) * 0.07 + (Math.random() - 0.5) * 0.04, reich, k); else strahl(h + (k === 'mp' ? (Math.random() - 0.5) * 0.09 : 0), reich, k);
+  Sfx.play(k === 'schrot' ? 'boom' : 'shot'); addCrime(k === 'mp' ? 1.2 : 3); scare(p.x, p.z, 32); if (k === 'schrot') G.shake = Math.max(G.shake || 0, 0.5); G.ev.hud();
 }
 function updatePlayer(dt) {
   const p = G.player; if (!G.started) return; if (p.dead) { if (p.inVeh) { const w = p.inVeh; w.throttle = 0; w.brake = 1; w.steerIn = 0; w.horn = false; p.x = w.x; p.z = w.z; p.vx = w.vx; p.vz = w.vz; } else p.vx = p.vz = p.sp = 0; return; }
@@ -375,7 +399,8 @@ function updatePlayer(dt) {
     if (p.stun > 0) { p.stun -= dt; p.x += p.kx * dt; p.z += p.kz * dt; p.kx *= 0.9; p.kz *= 0.9; mx = mz = 0; }
     const sp = 6.2; p.vx = mx * sp; p.vz = mz * sp; p.sp = Math.hypot(p.vx, p.vz); if (p.sp > 0.3) p.h = Math.atan2(mz, mx); p.ph += p.sp * dt * 3.2; p.state = p.stun > 0.3 ? 'down' : 'walk';
     p.x += p.vx * dt; p.z += p.vz * dt; if (Innen.b) Innen.schritt(p); else { if (collideCircle(p.x, p.z, 0.45, out)) { p.x = out.x; p.z = out.z; } if (p.stun <= 0) Innen.tuer(p, dt); } p.x = clamp(p.x, -9.5, W.sx + 9.5); p.z = clamp(p.z, -9.5, W.sz + 9.5);
-    p.shootT -= dt; if (!Innen.b && !G.keinSchuss && (In.press.act || ((In.kAct || In.act) && p.shootT <= 0)) && p.shootT <= 0) shoot();
+    if (In.press.waffe && !G.beimHaendler) { In.press.waffe = false; waffeWechsel(); G.ev.hud(); }
+    p.shootT -= dt; if (!Innen.b && !G.keinSchuss && !G.aktLabel && (In.press.act || ((In.kAct || In.act) && p.shootT <= 0)) && p.shootT <= 0) shoot();
     if (p.health < 100 && G.wanted === 0) p.health = Math.min(100, p.health + dt * 1.5);
   }
 }

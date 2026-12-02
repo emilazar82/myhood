@@ -1,10 +1,10 @@
 // myhood – Stadtleben: die Nahe als Hindernis, Einkaufen an der Theke, Bank, eigenes Zuhause, Edelsteine, Wetter, Zeugen, Sprachausgabe
-import { THREE, G, clamp, hash } from './core.js';
+import { THREE, G, clamp, hash, In } from './core.js';
 import { W, curbNear, edgesNear, nodePos } from './world.js';
 import { Innen, typVon, istDoener, hausName } from './innen.js';
 import { say, big, addMoney, addMarker, delMarker, objective, S, speichern } from './game.js';
 import { Auftrag } from './auftrag.js';
-import { hurt, hurtPlayer, setWanted, spawnVehicle, removeVehicle, placePlayer, addCrime } from './actors.js';
+import { hurt, hurtPlayer, setWanted, spawnVehicle, removeVehicle, placePlayer, addCrime, waffeGeben } from './actors.js';
 import { FX, Sfx } from './fx.js';
 
 export const Leben = { trocken: null, angebot: null, hm: [], regen: false, wT: 60, rufT: 0, blasen: [] };
@@ -30,6 +30,14 @@ const EDEL = o => /edelstein|mineral|schleif|juwel|schmuck|achat/i.test(o.n || '
 function angebotFuer(o) {
   const t = typVon(o), n = o.n || '', st = S.steine;
   if (/b(ö|oe)rse/i.test(n)) return st.schliff + st.roh ? { text: `Verkaufen: ${st.schliff} geschliffene (je 180 €), ${st.roh} rohe (je 40 €)`, knopf: 'VERKAUFEN', tun() { const e = st.schliff * 180 + st.roh * 40; st.schliff = st.roh = 0; addMoney(EUR(e)); say(`Makler: „Schöne Ware.“ +${e} €`, 4); } } : { text: 'Börse: Bring Edelsteine mit – rohe findest du an den Felsen, schleifen lässt du sie im Edelsteinladen.', knopf: '' };
+  if (HAENDLER.test(n)) { const A = G.ars, L = [
+    ['Baseballschläger', 80, () => !A.wf.schlaeger, () => waffeGeben('schlaeger')],
+    ['Pistole mit 24 Schuss', 300, () => !A.wf.pistole, () => waffeGeben('pistole', 24)],
+    ['Schrotflinte mit 12 Patronen', 700, () => !A.wf.schrot, () => waffeGeben('schrot', 12)],
+    ['Maschinenpistole mit 60 Schuss', 1400, () => !A.wf.mp, () => waffeGeben('mp', 60)],
+    ['Munition für alles, was du hast', 120, () => A.wf.pistole || A.wf.schrot || A.wf.mp, () => { const k = A.akt; if (A.wf.pistole) waffeGeben('pistole', 24); if (A.wf.schrot) waffeGeben('schrot', 12); if (A.wf.mp) waffeGeben('mp', 60); A.akt = k; }]].filter(e => e[2]());
+    if (!L.length) return { text: 'Händler: „Mehr hab ich nicht.“', knopf: '', haendler: true };
+    const e = L[(Leben.hIdx || 0) % L.length]; return { text: `Unter der Theke: ${e[0]} – ${e[1]} €${L.length > 1 ? ' · anderes Angebot: Q bzw. WAFFE' : ''}`, knopf: 'KAUFEN', preis: e[1], haendler: true, tun() { e[3](); Leben.hIdx = 0; say('Händler: „Von mir hast du das nicht.“', 3); } }; }
   if (o.pk === 'bank') { const g = geld(); return g > 0 ? { text: `Einzahlen: ${g} € aufs Konto (Kontostand ${S.bank} €)`, knopf: 'EINZAHLEN', tun() { S.bank += g; addMoney(-EUR(g), true); say(`Eingezahlt. Auf dem Konto: ${S.bank} € – das nimmt dir keiner weg.`, 4); } } : S.bank > 0 ? { text: `Abheben: ${Math.min(500, S.bank)} € (Kontostand ${S.bank} €)`, knopf: 'ABHEBEN', tun() { const a = Math.min(500, S.bank); S.bank -= a; addMoney(EUR(a)); } } : { text: 'Bank: Hier ist dein Geld sicher vor Krankenhaus und Polizei.', knopf: '' }; }
   if (EDEL(o) && t !== 'museum') return st.roh ? { text: `Schleifen lassen: ${st.roh} Rohsteine für je 20 €`, knopf: 'SCHLEIFEN', preis: st.roh * 20, tun() { st.schliff += st.roh; say(`Schleifer: „${st.roh} Stück, sauber facettiert. An der Börse gibt es dafür gutes Geld.“`, 5); st.roh = 0; } } : { text: st.schliff ? `Du hast ${st.schliff} geschliffene Steine – verkauf sie an der Börse in Idar.` : 'Edelsteinschleifer: Bring Rohsteine – sie liegen an den Felsen der Stadt.', knopf: '' };
   if (o.pk === 'fuel') { const v = G.lastCar; return v && !v.wreck && v.health < 99 ? { text: `Reparatur für ${v.spec.name}: 40 €`, knopf: 'REPARIEREN', preis: 40, tun() { v.health = 100; say('Tankwart: „Läuft wieder wie neu.“', 3); } } : { text: 'Tankstelle: Hier wird dein letztes Fahrzeug repariert, wenn es Beulen hat.', knopf: '' }; }
@@ -38,9 +46,11 @@ function angebotFuer(o) {
   if (t === 'laden' && (o.pk === 'supermarket' || o.pk === 'pharmacy' || o.pk === 'convenience' || o.pk === 'kiosk')) return heil(o.pk === 'pharmacy' ? 'Verbandszeug' : 'Proviant', o.pk === 'pharmacy' ? 10 : 6, '„Macht dann … stimmt so.“');
   return null;
 }
+const HAENDLER = /Secondhandshop Tolstefans|Casino Spielothek|Palacio Granada/;
 function theke(p) {
   const o = Innen.b; let a = null;
   if (o && Innen.merk.theke && !(Auftrag.akt && Auftrag.haus === o)) { const q = Innen.punkt(o, 'theke'); if (Math.hypot(p.x - q.x, p.z - q.z) < 1.8) a = angebotFuer(o); }
+  G.beimHaendler = !!(a && a.haendler); if (G.beimHaendler && In.press.waffe) { In.press.waffe = false; Leben.hIdx = (Leben.hIdx || 0) + 1; a = angebotFuer(o); }
   if (a) { Leben.angebot = a; if (!Auftrag.akt) objective(a.text); G.aktLabel = a.knopf; if (a.knopf && Auftrag.druck) { if (a.preis && geld() < a.preis) { say('Dafür reicht dein Geld nicht.', 2.5); Sfx.play('fail'); } else { if (a.preis) addMoney(-EUR(a.preis), true); a.tun(); Sfx.play('cash'); speichern(); } } }
   else if (Leben.angebot) { Leben.angebot = null; if (!Auftrag.akt) { objective(''); G.aktLabel = ''; } }
 }
@@ -111,7 +121,7 @@ function zeuge(x, z, r) {
 /* ---------------- Sprachausgabe für Auftraggeber (wenn das Gerät Deutsch vorlesen kann) ---------------- */
 export function sprich(t) { try { if (!Sfx.on || !('speechSynthesis' in window) || S.stumm) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[„“"]/g, '')); u.lang = 'de-DE'; u.rate = 1.05; u.volume = 0.9; speechSynthesis.speak(u); } catch (e) { } }
 
-Leben.init = function () { wasserBau(); hausInit(); G.ev.zeuge = zeuge; G.nass = 1; G.dichte = 1; };
+Leben.init = function () { wasserBau(); hausInit(); for (const o of W.buildings) if (HAENDLER.test(o.n || '')) addMarker(o.x + (o.Dc / 2 + 2) * o.sR, o.z + (o.Dc / 2 + 2) * o.cR, 0xff3040, 1.1, { blip: 'W' }); G.ev.zeuge = zeuge; G.nass = 1; G.dichte = 1; };
 Leben.update = function (dt) { const p = G.player; if (!p || p.dead) return; wasser(p); theke(p); zuhause(p); hausAus(); wetter(dt); blasen(dt); };
 
 /* ---------------- Fußballspiel auf dem Hammersteiner Platz ---------------- */

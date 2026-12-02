@@ -2,7 +2,7 @@
 import { THREE, G, clamp, fmtT, In } from './core.js';
 import { Innen, hausName } from './innen.js';
 import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors, fuehrung } from './world.js';
-import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate } from './actors.js';
+import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate, WAFFEN, waffeGeben, waffeHat } from './actors.js';
 import { FX, Sfx } from './fx.js';
 import { Auftrag } from './auftrag.js';
 import { Leben } from './leben.js';
@@ -18,8 +18,8 @@ const TX = { on: false, stage: '', marker: null, fare: 0, timer: 0, streak: 0, d
 const markers = []; let phoneM = null, hot = 'alborz', sellLock = false, sellT = 0, sprayCd = 0, ringT = 0, lastDist = '', distT = 0, bigT = 0, subT = 0, shownMoney = 0, gainT = 0, frozen = 0, frozenFn = null, mapOpen = false, vehT = 0;
 
 /* ---------------- Speichern ---------------- */
-export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; S.bank = d.bank | 0; S.steine = d.steine || { roh: 0, schliff: 0 }; S.haus = d.haus ?? null; S.garage = d.garage || null; G.money = +d.money || 0; return true; } } catch (e) { } return false; }
-function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done, bank: S.bank, steine: S.steine, haus: S.haus, garage: S.garage })); } catch (e) { } }
+export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; S.bank = d.bank | 0; S.steine = d.steine || { roh: 0, schliff: 0 }; S.haus = d.haus ?? null; S.garage = d.garage || null; if (d.ars) { Object.assign(G.ars.wf, d.ars.wf || {}); Object.assign(G.ars.mun, d.ars.mun || {}); G.ars.akt = d.ars.akt || 'faust'; } G.money = +d.money || 0; return true; } } catch (e) { } return false; }
+function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done, bank: S.bank, steine: S.steine, haus: S.haus, garage: S.garage, ars: G.ars })); } catch (e) { } }
 export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = {}; S.bank = 0; S.steine = { roh: 0, schliff: 0 }; S.haus = null; S.garage = null; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
 
 /* ---------------- Marker ---------------- */
@@ -140,7 +140,7 @@ function updateWorld(dt) {
       else { const val = Math.round(v.spec.val * 1e6 * (0.35 + 0.65 * v.health / 100) * (v.type === hot ? 2 : 1) / 1e5) * 1e5, name = v.spec.name, x = garageM.x, z = garageM.z; removeVehicle(v); p.inVeh = null; placePlayer(x, z); p.health = Math.max(p.health, 1); addMoney(val); const ks = ['alborz', 'gt', 'parsa', 'soren', 'vanet', 'bus']; hot = ks[(ks.indexOf(hot) + 1) % ks.length]; say(`Dayi Jamshid: „${name}? Nehm ich.“ Heute doppelt gesucht: ${SPECS[hot].name}.`, 5); }
     }
   } else sellT = 0;
-  for (const m of gunM) { if (m.cd > 0) { m.cd -= dt; m.g.visible = m.cd <= 0; continue; } if (p.onFoot && inM(m, 0.6)) { p.ammo += 24; m.cd = 90; m.g.visible = false; Sfx.play('coin'); say('Pistole aufgehoben (+24 Schuss). Schießen: Leertaste bzw. Aktionstaste.', 3.5); } }
+  for (const m of gunM) { if (m.cd > 0) { m.cd -= dt; m.g.visible = m.cd <= 0; continue; } if (p.onFoot && inM(m, 0.6)) { waffeGeben('pistole', 24); m.cd = 90; m.g.visible = false; Sfx.play('coin'); say('Pistole aufgehoben (+24 Schuss). Schießen: Leertaste bzw. FEUER. Waffe wechseln: Q bzw. WAFFE.', 4); } }
   for (let k = 0; k < coinM.length; k++) { const m = coinM[k]; if (m && p.onFoot && inM(m, 0.7)) { S.coins.push(m.i); delMarker(m); coinM[k] = null; FX.glint(m.x, m.z); Sfx.play('coin'); S.steine.roh++; save(); say(`Rohachat gefunden (${S.coins.length} von ${W.poi.coins.length})! Lass ihn im Edelsteinladen schleifen und verkauf ihn an der Börse.`, 4.5); if (S.coins.length === W.poi.coins.length) { addMoney(2000e4); big('ALLE ROHSTEINE GEFUNDEN', '+2.000 € Finderlohn', 'gold'); } } }
 }
 
@@ -151,7 +151,7 @@ G.ev = {
   enter(v) { G.lastCar = v; $('vname').textContent = v.spec.name; vehT = 3; { const sp = v.spec, pk = (n, m) => '●'.repeat(clamp(Math.round(n / m * 5), 1, 5)) + '○'.repeat(5 - clamp(Math.round(n / m * 5), 1, 5)); if (v.type !== 'taxi' || M.active || TX.on || Auftrag.akt) say(`${sp.name} · ${Math.round(sp.max * 3.6 / 10) * 10} km/h · Antritt ${pk(sp.acc, 17)} · Robust ${pk(1 / (sp.zaeh || 1), 2)}`, 3.2); } if (v.type === 'taxi' && !M.active && !TX.on) say(G.isTouch ? 'Taxi! Tippe TAXI für eine Schicht.' : 'Taxi! Drücke T für eine Taxi-Schicht.', 3.5); },
   exit() { },
   wasted() { const fee = Math.min(G.money, Math.max(2e6, Math.round(G.money * 0.1 / 1e5) * 1e5)); big('ERLEDIGT!', 'Krankenhausrechnung: ' + fmtT(fee) + ' €', 'red'); Sfx.play('fail'); const wasM = M.active; if (wasM) endMission(); Auftrag.abbruch('Du bist im Krankenhaus gelandet.'); endTaxi(''); freeze(2.8, () => { addMoney(-fee, true); setWanted(0); placePlayer(W.poi.hospital.x, W.poi.hospital.z); populate(); if (wasM) say('Mission gescheitert – das Telefon klingelt wieder.', 3); }); },
-  busted() { const fee = Math.min(G.money, Math.max(1e6, Math.round(G.money * 0.15 / 1e5) * 1e5)); big('ERWISCHT!', 'Strafe: ' + fmtT(fee) + ' €', 'red'); Sfx.play('fail'); const wasM = M.active; if (wasM) endMission(); Auftrag.abbruch('Die Polizei hat dich erwischt.'); endTaxi(''); G.player.dead = true; freeze(2.8, () => { addMoney(-fee, true); G.player.ammo = 0; setWanted(0); placePlayer(W.poi.police.x, W.poi.police.z); populate(); if (wasM) say('Mission gescheitert – das Telefon klingelt wieder.', 3); }); },
+  busted() { const fee = Math.min(G.money, Math.max(1e6, Math.round(G.money * 0.15 / 1e5) * 1e5)); big('ERWISCHT!', 'Strafe: ' + fmtT(fee) + ' €', 'red'); Sfx.play('fail'); const wasM = M.active; if (wasM) endMission(); Auftrag.abbruch('Die Polizei hat dich erwischt.'); endTaxi(''); G.player.dead = true; freeze(2.8, () => { addMoney(-fee, true); { const A = G.ars, hatte = A.wf.pistole || A.wf.schrot || A.wf.mp; A.wf.pistole = A.wf.schrot = A.wf.mp = 0; A.mun.pistole = A.mun.schrot = A.mun.mp = 0; A.akt = A.wf.schlaeger ? 'schlaeger' : 'faust'; if (hatte) say('Die Polizei hat deine Schusswaffen einkassiert.', 4); save(); } setWanted(0); placePlayer(W.poi.police.x, W.poi.police.z); populate(); if (wasM) say('Mission gescheitert – das Telefon klingelt wieder.', 3); }); },
 };
 export const isFrozen = () => frozen > 0;
 
@@ -210,7 +210,7 @@ export function updateHud(dt) {
   const st = $('stars'); if (st.dataset.n != G.wanted) { st.dataset.n = G.wanted; st.innerHTML = [0, 1, 2, 3, 4].map(i => `<b class="${i < G.wanted ? 'on' : ''}">★</b>`).join(''); } st.classList.toggle('blink', G.wanted > 0 && G.wantedT > 6);
   $('hpb').style.width = p.health + '%'; $('hp').classList.toggle('low', p.health < 35);
   const ve = $('veh'); ve.classList.toggle('on', !!v); if (v) $('vdb').style.width = clamp(v.health, 0, 100) + '%'; if (vehT > 0) { vehT -= dt; } $('vname').classList.toggle('show', vehT > 0 || !!v);
-  $('ammo').textContent = p.ammo > 0 ? '⦿ ' + p.ammo : '';
+  { const A = G.ars, w = WAFFEN[A.akt]; $('ammo').textContent = p.onFoot ? w.name + (w.mun ? ' · ' + A.mun[A.akt] : '') : ''; }
   const tm = Auftrag.akt && Auftrag.timer != null ? Auftrag.timer : M.active && M.timer != null ? M.timer : TX.on && TX.stage === 'drop' ? TX.timer : null, te = $('timer'); te.textContent = tm == null ? '' : Math.floor(tm / 60) + ':' + String(Math.floor(tm % 60)).padStart(2, '0'); te.classList.toggle('low', tm != null && tm < 15);
   if (bigT > 0) { bigT -= dt; if (bigT <= 0) $('big').className = ''; } if (subT > 0) { subT -= dt; if (subT <= 0) $('sub').classList.remove('on'); }
   // Viertel & Straße
@@ -221,7 +221,7 @@ export function updateHud(dt) {
   const tgt = Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, ar = $('arrow');
   if (tgt) { let dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); if (dd > G.viewR * 0.5) { fuT -= dt; if (fuT <= 0 || fuZ !== tgt) { fuT = 0.35; fuZ = tgt; fuP = dd > 70 ? fuehrung(p.x, p.z, tgt.x, tgt.z, 75, G.imWasser) : null; } if (fuP && !fuP.amZiel) { dx = fuP.x - p.x; dz = fuP.z - p.z; dd = Math.max(dd, fuP.ges); } const a = Math.atan2(dz, dx) - ((G.camA ?? -Math.PI / 2) + Math.PI / 2), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd) + ' m'; } else ar.classList.remove('on'); } else ar.classList.remove('on');
   // Touch-Tasten
-  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (p.ammo > 0 ? 'FEUER' : '·'); $('bEnter').textContent = v ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('dreh', !!v && (G.strg === 'dreh' || G.strg === 'tasten')); document.body.classList.toggle('imauto', !!v); }
+  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (Innen.b ? '·' : WAFFEN[G.ars.akt].mun ? 'FEUER' : 'SCHLAG'); $('bWaffe').classList.toggle('hide', !!v || !!Innen.b || !(waffeHat('schlaeger') || waffeHat('pistole') || waffeHat('schrot') || waffeHat('mp'))); $('bEnter').textContent = v ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('dreh', !!v && (G.strg === 'dreh' || G.strg === 'tasten')); document.body.classList.toggle('imauto', !!v); }
   if (G.hurtFlash > 0) { G.hurtFlash -= dt * 2; $('hurt').style.opacity = clamp(G.hurtFlash, 0, 1) * 0.5; }
   drawMini();
 }
