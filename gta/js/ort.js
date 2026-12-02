@@ -113,11 +113,16 @@ export function ortBauen(X) {
   }
   /* ---- Ortstafeln, wo Straßen in den Ausschnitt hereinkommen ---- */
   let nOrt = 0; 
+  // … und an den Ortsteilgrenzen entlang der größeren Straßen: je Fahrtrichtung eine Tafel mit dem Ortsteil, in den man hineinfährt
+  { const STADT = new Set(['Oberstein', 'Idar', 'Tiefenstein', 'Algenrodt', 'Göttschied', 'Regulshausen', 'Hammerstein', 'Enzweiler', 'Struth-Neuweg', 'Nahbollenbach', 'Mittelbollenbach', 'Kirchenbollenbach', 'Weierbach', 'Georg-Weierbach']), gesetzt = [];
+    for (const e of ED) { if (!e.auto || !/^(primary|secondary|tertiary)$/.test(e.art) || e.st || e.len < 14) continue; const A = NO[e.a], B = NO[e.b], da = districtAt(A.x, A.z), db = districtAt(B.x, B.z); if (da === db) continue;
+      for (const [P, d, s] of [[B, db, 1], [A, da, -1]]) { const x = P.x - e.dz * s * (e.w / 2 + 3.4), z = P.z + e.dx * s * (e.w / 2 + 3.4); if (blockedPoint(x, z) || x < 30 || z < 30 || x > W.sx - 30 || z > W.sz - 30 || gesetzt.some(q => q[2] === d && Math.hypot(q[0] - x, q[1] - z) < 500)) continue; gesetzt.push([x, z, d]);
+        const tafel = ortstafel(d, STADT.has(d) ? 'Stadt Idar-Oberstein' : 'Kreis Birkenfeld'), h = 4.4, len = tafel.asp * h; for (const k of [-1, 1]) g.misc.box(x + k * (len / 2 - 0.6) - 0.14, 0, z - 0.14, x + k * (len / 2 - 0.6) + 0.14, 2.9, z + 0.14, grau); flach(tafel, x, 3.0, z, 1, 0, h); nOrt++; } } }
   for (const n of NO) {
     const nb = [...new Set(n.car.concat(n.carIn))]; if (nb.length !== 1 || (n.x > 45 && n.z > 45 && n.x < W.sx - 45 && n.z < W.sz - 45)) continue;
     const e = n.em.get(nb[0]); if (e.w < 11 || e.st === 2) continue; const s = e.a === n.i ? 1 : -1, dx = e.dx * s, dz = e.dz * s, u = Math.min(e.len * 0.7, 26), x = n.x + dx * u - dz * (e.w / 2 + 3.4), z = n.z + dz * u + dx * (e.w / 2 + 3.4);
     if (blockedPoint(x, z) || x < 6 || z < 6 || x > W.sx - 6 || z > W.sz - 6) continue;
-    const tafel = ortstafel(districtAt(x, z), 'Stadt Idar-Oberstein'), h = 4.4, len = tafel.asp * h; for (const k of [-1, 1]) g.misc.box(x + k * (len / 2 - 0.6) - 0.14, 0, z - 0.14, x + k * (len / 2 - 0.6) + 0.14, 2.9, z + 0.14, grau); flach(tafel, x, 3.0, z, 1, 0, h); nOrt++;
+    const tafel = ortstafel(districtAt(x, z), 'Kreis Birkenfeld'), h = 4.4, len = tafel.asp * h; for (const k of [-1, 1]) g.misc.box(x + k * (len / 2 - 0.6) - 0.14, 0, z - 0.14, x + k * (len / 2 - 0.6) + 0.14, 2.9, z + 0.14, grau); flach(tafel, x, 3.0, z, 1, 0, h); nOrt++;
   }
   /* ---- die Nahe beschriften ---- */
   const wa = D.wasser, nahe = [], aufStr = (x, z) => ED.some(e => { if (!e.auto) return false; const A = NO[e.a], t = clamp((x - A.x) * e.dx + (z - A.z) * e.dz, 0, e.len); return (x - A.x - e.dx * t) ** 2 + (z - A.z - e.dz * t) ** 2 < (e.w / 2 + 2) ** 2; });
