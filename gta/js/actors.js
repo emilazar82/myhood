@@ -384,7 +384,7 @@ function updatePlayer(dt) {
       if (G.strg === 'dreh' || G.strg === 'tasten') {      // Links/Rechts-Tasten: Links/Rechts, Gas von selbst
         const soll = (In.held.rechts ? 1 : 0) - (In.held.links ? 1 : 0); v.lk = (v.lk || 0) + (soll - (v.lk || 0)) * Math.min(1, G.dt * (soll ? 5 : 9) || 0.1); v.steerIn = v.lk * (0.55 + 0.45 * emp);
         if (In.held.gas || In.held.links || In.held.rechts) p.autoGas = true; if (In.held.brems && sp < 1.5 && !In.held.gas) p.autoGas = false;
-        const ziel = v.spec.max * 0.6 * (1 - 0.4 * Math.abs(v.lk)); v.throttle = In.held.brems ? -1 : In.held.gas ? 1 : p.autoGas && vf < ziel ? 0.85 : 0;
+        const ziel = v.spec.max * 0.8 * (1 - 0.45 * Math.abs(v.lk)); v.throttle = In.held.brems ? -1 : In.held.gas ? 1 : p.autoGas && vf < ziel ? 0.85 : 0;
       } else { const roh = Math.abs(In.jx) < 0.1 ? 0 : (In.jx - Math.sign(In.jx) * 0.1) / 0.9; v.steerIn = clamp(roh * Math.abs(roh) * 0.45 + roh * 0.55, -1, 1) * emp * (vf < -0.5 ? -1 : 1) * (vf < -0.5 ? 1 / emp : 1); v.throttle = In.held.gas ? 1 : In.held.brems ? -1 : 0; }
       // festgefahren? Nach kurzer Zeit setzt das Spiel den Wagen zurück auf die nächste Straße
       if (Math.abs(v.throttle) > 0.5 && sp < 1.5) { v.festT = (v.festT || 0) + (G.dt || 0.016); if (v.festX === undefined || Math.hypot(v.x - v.festX, v.z - v.festZ) > 4) { v.festX = v.x; v.festZ = v.z; v.festT = 0; } } else { v.festT = 0; v.festX = undefined; }

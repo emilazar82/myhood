@@ -1,7 +1,9 @@
 // Navigation: Adresse eintippen (mit Vorschlägen), Pfeil führt über die Straßen hin. Auch „Nach Hause“.
 import { G, In } from './core.js';
-import { W } from './world.js';
-import { S, say, addMarker, delMarker } from './game.js';
+import { W, curbNear } from './world.js';
+import { placePlayer, populate } from './actors.js';
+import { Auftrag } from './auftrag.js';
+import { S, say, addMarker, delMarker, addMoney } from './game.js';
 
 export const Navi = { offen: false, m: null };
 const $ = id => document.getElementById(id);
@@ -46,10 +48,21 @@ function liste() {
 Navi.los = function (e) { Navi.aus(true); G.nav = { x: e.x, z: e.z, name: e.t }; Navi.m = addMarker(e.x, e.z, 0x4fc3ff, 2.2, { blip: 'Z', big: true }); Navi.zu(); say('Navigation: ' + e.t + ' – folge dem Pfeil.', 4); };
 Navi.aus = function (still) { if (Navi.m) { delMarker(Navi.m); Navi.m = null; } if (G.nav && !still) say('Navigation beendet.', 2); G.nav = null; };
 Navi.heim = function () { const o = S.haus != null ? W.buildings[S.haus] : null; if (!o) { say('Du hast noch kein Zuhause.', 3); Navi.zu(); return; } const p = tuer(o); Navi.los({ x: p.x, z: p.z, t: 'Zuhause' + (o.a ? ' (' + o.a + ')' : '') }); };
-Navi.auf = function () { if (!IDX) bauen(); Navi.offen = G.navOffen = true; $('navov').classList.remove('hide'); $('navaus').classList.toggle('hide', !G.nav); $('navin').value = ''; liste(); In.press = {}; for (const k in In.held) In.held[k] = false; setTimeout(() => $('navin').focus(), 50); };
+Navi.auf = function () { if (!IDX) bauen(); Navi.offen = G.navOffen = true; $('navov').classList.remove('hide'); $('navaus').classList.toggle('hide', !G.nav); taxiKnoepfe(); $('navin').value = ''; liste(); In.press = {}; for (const k in In.held) In.held[k] = false; setTimeout(() => $('navin').focus(), 50); };
 Navi.zu = function () { Navi.offen = G.navOffen = false; $('navov').classList.add('hide'); $('navin').blur(); };
 Navi.update = function () { const n = G.nav, p = G.player; if (!n || !p) return; if (Math.hypot(n.x - p.x, n.z - p.z) < (p.inVeh ? 16 : 7)) { say('Ziel erreicht: ' + n.name, 4); Navi.aus(true); } };
+/* ---- Taxi: Schnellreise zum Navi-Ziel, zum nächsten Auftraggeber oder nach Hause. 3 € Grundpreis + 1,50 € je km; wer blank ist, fährt auf Kulanz ---- */
+const heimPunkt = () => { const o = S.haus != null ? W.buildings[S.haus] : null; return o ? Object.assign(tuer(o), { name: 'Zuhause' }) : null; };
+const zielPunkt = () => { if (G.nav) return G.nav; const z = !Auftrag.akt && Auftrag.zielMarke(); return z ? { x: z.x, z: z.z, name: 'nächster Auftrag' } : null; };
+const preis = z => { const p = G.player; return Math.round(3 + Math.hypot(z.x - p.x, z.z - p.z) / 1.8 / 1000 * 1.3 * 1.5); };
+const taxiGrund = () => Auftrag.akt ? 'Während eines Auftrags fährt kein Taxi.' : G.wanted > 0 ? 'Solange die Polizei dich sucht, nimmt dich kein Taxi mit.' : G.player.dead ? ' ' : '';
+function taxiKnoepfe() { const z = zielPunkt(), h = heimPunkt(), g = taxiGrund(); for (const [id, q, t] of [['navtaxi', z, z ? 'Taxi: ' + z.name : ''], ['navtaxih', h, 'Taxi nach Hause']]) { const b = $(id), nah = q && Math.hypot(q.x - G.player.x, q.z - G.player.z) < 250; b.classList.toggle('hide', !q || nah || !!g); if (q) b.textContent = `${t} · ${preis(q)} €`; } $('navhinweis').textContent = g.trim(); }
+Navi.taxi = function (z) {
+  if (!z || taxiGrund()) return; const kosten = Math.min(preis(z), Math.floor(G.money / 1e4)), voll = preis(z), c = curbNear(z.x, z.z, -1.3, 6); Navi.zu(); $('fade').classList.add('on'); G.navOffen = true;      // Spiel steht, solange abgeblendet ist
+  setTimeout(() => { placePlayer(c.x, c.z); G.player.h = Math.atan2(z.z - c.z, z.x - c.x); if (kosten) addMoney(-kosten * 1e4, true); populate(); G.navOffen = false; $('fade').classList.remove('on'); say(kosten < voll ? `Taxi Allmang: „${voll} € – hast du nicht? Na gut, gib, was du hast. Beim nächsten Mal zahlst du!“` : `Taxi Allmang: „Macht ${voll} €. Schönen Tag noch!“`, 4.5); }, 2600);
+};
 Navi.init = function () {
+  $('navtaxi').addEventListener('click', () => Navi.taxi(zielPunkt())); $('navtaxih').addEventListener('click', () => Navi.taxi(heimPunkt()));
   const i = $('navin'); for (const t of ['keydown', 'keyup', 'keypress']) i.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Escape') Navi.zu(); if (t === 'keydown' && e.key === 'Enter') { const r = suche(i.value); if (r.length) { const e0 = r.find(x => x.rang === 3) || r[0]; if (e0.rang === 1 && e0.nr.length && r.length > 1 && norm(i.value) !== e0.k) { i.value = e0.t + ' '; liste(); } else Navi.los(e0); } } });
   i.addEventListener('input', liste); $('navheim').addEventListener('click', Navi.heim); $('navaus').addEventListener('click', () => { Navi.aus(); Navi.zu(); }); $('navzu').addEventListener('click', Navi.zu);
   $('navov').addEventListener('pointerdown', e => { e.stopPropagation(); if (e.target.id === 'navov') Navi.zu(); });
