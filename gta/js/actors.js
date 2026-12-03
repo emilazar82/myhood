@@ -536,16 +536,25 @@ function spawnTraffic(force) {
   if ((!force && pd < G.viewR + 8) || pd > 185 || pd < 18 || !freeSpot(x, z, 9)) return;
   const type = typeFor(z, L.av), v = spawnVehicle(type, x, z, Math.atan2(L.dz, L.dx), { driver: 'ai', ai: trafficAI(n, m, lane) }); v.vx = L.dx * 8; v.vz = L.dz * 8;
 }
+/* Abgestellte Wagen stehen nicht mehr am Fahrbahnrand, sondern quer auf einer gepflasterten Einfahrt vor einem Haus – dort kann man sie holen, und die Straße bleibt frei */
+let einfMat = null, einfGeo = null; const einfahrten = new Map();
+function einfahrt(key, x, z, h, lang) { if (einfahrten.has(key) || !G.scene) return; einfMat = einfMat || new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); einfGeo = einfGeo || new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(einfGeo, einfMat); m.scale.set(lang, 1, 3.3); m.position.set(x, 0.045, z); m.rotation.y = -h; m.receiveShadow = true; G.scene.add(m); einfahrten.set(key, m); }
 function updateParked(force) {
   const p = G.player;
   for (const e of edgesNear(p.x, p.z, 125)) {
-    if (!e.auto || e.ow || e.st || e.w < 11 || e.w >= 14 || e.len < 22) continue; const A = nodePos(e.a), n = Math.floor((e.len - 14) / 6.5), po = e.w / 2 - 1.05;
+    if (!e.auto || e.ow || e.st || e.w < 8 || e.w >= 17 || e.len < 22) continue; const A = nodePos(e.a), n = Math.max(1, Math.floor((e.len - 8) / 9));
     for (let k = 0; k < n; k++) for (const sd of [1, -1]) {
-      const key = e.a + '_' + e.b + '_' + k + sd; if (slotState.has(key) || hash(e.a * 37 + e.b, k, sd + 5) > G.q.park * 2.2) continue;
-      const u = 7 + k * 6.5, x = A.x + e.dx * u - e.dz * sd * po, z = A.z + e.dz * u + e.dx * sd * po, d = Math.hypot(x - p.x, z - p.z);
-      if (d > 125 || (!force && d < G.viewR + 6) || !freeSpot(x, z, 5) || blockedPoint(x, z)) continue;
-      const hsh = hash(e.a, e.b * 13 + k, sd + 2); let t = pick(hsh < 0.3 ? TR_N : TR_M, hsh); if (t === 'bus' || t === 'khavar' || t === 'polis' || (t === 'taxi' && hsh > 0.5)) t = 'saba'; { const h2 = hash(e.a * 3 + 1, e.b + k * 7, sd + 9); if (h2 < 0.26) t = pick(ZWEI, h2 / 0.26); }
-      const v = spawnVehicle(t, x, z, Math.atan2(e.dz, e.dx) + (sd > 0 ? 0 : Math.PI) + (hsh - 0.5) * 0.06, { col: pick(SPECS[t].cols, hash(k, e.a, e.b)) }); v.slot = key; slotState.set(key, 1);
+      const key = e.a + '_' + e.b + '_' + k + sd; if (slotState.has(key) || hash(e.a * 37 + e.b, k, sd + 5) > G.q.park * 5) continue;
+      const hsh = hash(e.a, e.b * 13 + k, sd + 2); let t = pick(hsh < 0.3 ? TR_N : TR_M, hsh); if (t === 'bus' || t === 'khavar' || t === 'polis' || (t === 'taxi' && hsh > 0.5)) t = 'saba'; { const h2 = hash(e.a * 3 + 1, e.b + k * 7, sd + 9); if (h2 < 0.2) t = pick(ZWEI, h2 / 0.2); }
+      const L = SPECS[t].L, nx = -e.dz * sd, nz = e.dx * sd, u = Math.min(e.len - 5, 6 + k * 9), rand = e.w / 2 + 2.7, po = rand + L / 2 + 0.5, bx = A.x + e.dx * u, bz = A.z + e.dz * u, x = bx + nx * po, z = bz + nz * po, d = Math.hypot(x - p.x, z - p.z);
+      if (d > 125 || (!force && d < G.viewR + 6) || !freeSpot(x, z, 4)) continue;
+      let frei = true; for (let a = rand - 0.6; a <= po + L / 2 + 0.8 && frei; a += 1.1) for (const q of [-1.3, 0, 1.3]) if (blockedPoint(bx + nx * a + e.dx * q, bz + nz * a + e.dz * q)) { frei = false; break; }
+      if (!frei || W.aufFahrbahn(x, z, L / 2 + 1.5)) { slotState.set(key, 0); continue; }
+      let haus = false; for (let a = po + L / 2 + 1.5; a <= po + L / 2 + 26 && !haus; a += 2) for (const q of [0, -5, 5]) if (blockedPoint(bx + nx * a + e.dx * q, bz + nz * a + e.dz * q)) { haus = true; break; }
+      if (!haus) { slotState.set(key, 0); continue; }      // nur wo wirklich ein Haus dahinter steht
+      const h = Math.atan2(nz, nx) + (hsh > 0.45 ? Math.PI : 0); einfahrt(key, bx + nx * (rand + (L + 1.6) / 2 - 0.5), bz + nz * (rand + (L + 1.6) / 2 - 0.5), Math.atan2(nz, nx), L + 1.6);
+      const v = spawnVehicle(t, x, z, h + (hsh - 0.5) * 0.05, { col: pick(SPECS[t].cols, hash(k, e.a, e.b)) }); v.slot = key; slotState.set(key, 1);
     }
   }
 }
