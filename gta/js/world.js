@@ -188,7 +188,7 @@ const TG = 24, tgrid = new Map();
 W.tuerenBei = (x, z) => tgrid.get(Math.floor(x / TG) * 4096 + Math.floor(z / TG));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 /** Haus samt Dachaufbauten aus- und wieder einblenden (beim Betreten hebt das Dach ab) */
-/** Dachwerte eines Hauses oder Hausteils: Art (1 Sattel, 2 Walm, 3 Pult, 4 Zelt), Höhe, Drehung und Maße längs/quer zum First.
+/** Dachwerte eines Hauses oder Hausteils: Art (1 Sattel, 2 Walm, 3 Pult, 4 Zelt, 5 Krüppelwalm, 6 Mansard-Sattel, 7 Mansard-Walm), Höhe, Drehung und Maße längs/quer zum First.
     Grundlage sind die Vermessungsdaten (dx = [Art, Achse, Höhe in m, Walmanteil]); fehlen sie, wird ein Satteldach längs der langen Seite geschätzt. */
 function dachWerte(b) {
   const x = b.dx;
@@ -196,6 +196,7 @@ function dachWerte(b) {
     if (x[0] === 0) { if (b.style === 3) b.style = 1; return; }
     if (b.style !== 3 && !b.teil) return;                                   // Kirchen, Schloss und Sonderbauten behalten ihr eigenes Dach
     b.dt = x[0]; b.dm = x[3] || 0;
+    b.dg = x[4];
     if (b.dt === 3) { const quer = x[1] < 2; b.dr_ = b.r + [Math.PI / 2, -Math.PI / 2, 0, Math.PI][x[1]]; b.dl = quer ? b.d : b.w; b.dk = quer ? b.w : b.d; }
     else { const z = x[1] === 1; b.dr_ = b.r + (z ? Math.PI / 2 : 0); b.dl = z ? b.d : b.w; b.dk = z ? b.w : b.d; }
     b.dh = clamp(x[2] * 1.25, 0.9, Math.max(1.2, Math.min(b.h * 0.62, b.dk * (b.dt === 3 ? 0.7 : 0.55))));
@@ -272,8 +273,8 @@ export function buildWorld(scene) {
     const pflaster = !(wohn || klein || hof) || shop || istDicht(b.x, b.z); o.garten = !pflaster;
     W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r);
     // Anbauten und Flügel: der echte Grundriss besteht aus mehreren Rechtecken
-    o.dx = b.dx;
-    if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td, tdx] of b.p) { const q = { dx: tdx, teil: 1, x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
+    o.dx = b.dx; o.dc = b.dc;
+    if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td, tdx] of b.p) { const q = { dx: tdx, dc: b.dc, teil: 1, x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
       const hw = tw / 2 + 2.2, hd = td / 2 + 2.2, P = (ax, az) => [q.x + ax * c + az * s, q.z - ax * s + az * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); if (pflaster) g.side.q(p0[0], 0.034, p0[1], p1[0], 0.034, p1[1], p2[0], 0.034, p2[1], p3[0], 0.034, p3[1], [0.9, 0.9, 0.88], 3); } }
     { const c = Math.cos(b.r), s = Math.sin(b.r), rand = pflaster ? 3.0 : 5.5, hw = b.w / 2 + rand, hd = b.d / 2 + rand, P = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd);
       if (pflaster) g.side.q(p0[0], 0.035, p0[1], p1[0], 0.035, p1[1], p2[0], 0.035, p2[1], p3[0], 0.035, p3[1], [0.9, 0.9, 0.88], 3);
@@ -441,25 +442,42 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
     const giebel = (() => { const v = []; tri(v, B, Cc, [U, 1, 0]); tri(v, D, A, [-U, 1, 0]); return mkG(v); })();
     const pult = (() => { const v = [], H0 = [-U, 1, -U], H1 = [U, 1, -U]; tri(v, A, B, H1); tri(v, A, H1, H0); return mkG(v); })();
     const pultW = (() => { const v = [], H0 = [-U, 1, -U], H1 = [U, 1, -U]; tri(v, Cc, D, H0); tri(v, Cc, H0, H1); tri(v, B, Cc, H1); tri(v, D, A, H0); return mkG(v); })();
+    const kY = 0.55, kZ = U * (1 - kY), kT = 0.12, P1 = [U, kY, kZ], P2 = [U, kY, -kZ], P3 = [-U, kY, kZ], P4 = [-U, kY, -kZ], K0 = [-U + kT, 1, 0], K1 = [U - kT, 1, 0];
+    const krueppel = (() => { const v = []; tri(v, A, B, P1); tri(v, A, P1, K1); tri(v, A, K1, K0); tri(v, A, K0, P3); tri(v, Cc, D, P4); tri(v, Cc, P4, K0); tri(v, Cc, K0, K1); tri(v, Cc, K1, P2); tri(v, P1, P2, K1); tri(v, P4, P3, K0); return mkG(v); })();
+    const krueppelW = (() => { const v = []; tri(v, B, Cc, P2); tri(v, B, P2, P1); tri(v, D, A, P3); tri(v, D, P3, P4); return mkG(v); })();
+    const mY = 0.62, mZ = 0.3, M1 = [U, mY, mZ], M2 = [U, mY, -mZ], M3 = [-U, mY, mZ], M4 = [-U, mY, -mZ], R0 = [-U, 1, 0], R1 = [U, 1, 0];
+    const mansard = (() => { const v = []; tri(v, A, B, M1); tri(v, A, M1, M3); tri(v, M3, M1, R1); tri(v, M3, R1, R0); tri(v, Cc, D, M4); tri(v, Cc, M4, M2); tri(v, M2, M4, R0); tri(v, M2, R0, R1); return mkG(v); })();
+    const mansardW = (() => { const v = []; tri(v, B, Cc, M2); tri(v, B, M2, R1); tri(v, B, R1, M1); tri(v, D, A, M3); tri(v, D, M3, R0); tri(v, D, R0, M4); return mkG(v); })();
+    const mansardWalm = (() => { const xi = U - 0.12, I1 = [xi, mY, mZ], I2 = [xi, mY, -mZ], I3 = [-xi, mY, mZ], I4 = [-xi, mY, -mZ], S0 = [-xi + 0.28, 1, 0], S1 = [xi - 0.28, 1, 0], v = [];
+      tri(v, A, B, I1); tri(v, A, I1, I3); tri(v, Cc, D, I4); tri(v, Cc, I4, I2); tri(v, B, Cc, I2); tri(v, B, I2, I1); tri(v, D, A, I3); tri(v, D, I3, I4);
+      tri(v, I3, I1, S1); tri(v, I3, S1, S0); tri(v, I2, I4, S0); tri(v, I2, S0, S1); tri(v, I1, I2, S1); tri(v, I4, I3, S0); return mkG(v); })();
     const dmat = new THREE.MeshStandardMaterial({ roughness: 0.82 }), gmat = new THREE.MeshStandardMaterial({ roughness: 0.9 }), kg = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), kmat = new THREE.MeshStandardMaterial({ color: 0x8c5a48, roughness: 0.9 });
     dmat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDu = uv;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.94 + 0.06 * sin(vDu.y * 70.)) * (1.0 - 0.3 * smoothstep(0.93, 1.0, vDu.y)) * (1.0 - 0.18 * smoothstep(0.08, 0.0, vDu.y));'); };
-    const ZIEGEL = [0xa8452c, 0x9c3f2a, 0xb5513a, 0x46484e, 0x3a3c42, 0x7d4a36, 0x8a3a2a], WG = [0.15, 0.25, 0.35, 0.45], GEO = { s: walm(0), z: walm(0.5), p: pult }; WG.forEach((t, k) => GEO['w' + k] = walm(t));
-    const PHI = [Math.PI / 2, -Math.PI / 2, 0, Math.PI];
+    const ZIEGEL = [0xa8452c, 0x9c3f2a, 0xb5513a, 0x46484e, 0x3a3c42, 0x7d4a36, 0x8a3a2a], WG = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45], GEO = { s: walm(0), z: walm(0.5), p: pult, k: krueppel, m: mansard, n: mansardWalm }, WAND = { s: giebel, p: pultW, k: krueppelW, m: mansardW }; WG.forEach((t, k) => GEO['w' + k] = walm(t));
+    /* Dachfarbe: wo ein Luftbild vorliegt, stammt der Farbton von dort (auf Ziegelrot, Braun oder Schiefergrau beruhigt), sonst Zufall je Haus */
+    const hsl = {}, dachFarbe = b => { if (b.dc) { col.set('#' + b.dc).getHSL(hsl); const rot = hsl.s > 0.1 && (hsl.h < 0.11 || hsl.h > 0.93); if (rot) col.setHSL(hsl.h, clamp(hsl.s * 2.2, 0.38, 0.62), clamp(hsl.l * 0.72, 0.26, 0.42)); else col.setHSL(hsl.h, Math.min(hsl.s, 0.12), clamp(hsl.l * 0.55, 0.16, 0.4)); return col; } return col.set(pick(ZIEGEL, hash(b.seed * 613 | 0, 2))).multiplyScalar(0.9 + hash(b.seed * 331 | 0, 7) * 0.2); };
     for (const L0 of kacheln(W.buildings.concat(W.teile))) {
-      const nach = new Map(), KL = [];
-      for (const b of L0) { if (!b.dt) continue; let k = b.dt === 1 ? 's' : b.dt === 4 ? 'z' : b.dt === 3 ? 'p' : 'w' + WG.reduce((m, t, i) => Math.abs(t - b.dm) < Math.abs(WG[m] - b.dm) ? i : m, 0); let l = nach.get(k); if (!l) nach.set(k, l = []); l.push(b);
-        if (b.dt !== 3 && !b.teil && hash(b.seed * 977 | 0, 5) < 0.75 && Math.min(b.w, b.d) > 4) KL.push(b); }
+      const nach = new Map(), KL = [], GL = [];
+      for (const b of L0) { if (!b.dt) continue; let k = b.dt === 1 ? 's' : b.dt === 4 ? 'z' : b.dt === 3 ? 'p' : b.dt === 5 ? 'k' : b.dt === 6 ? 'm' : b.dt === 7 ? 'n' : 'w' + WG.reduce((m, t, i) => Math.abs(t - b.dm) < Math.abs(WG[m] - b.dm) ? i : m, 0); let l = nach.get(k); if (!l) nach.set(k, l = []); l.push(b);
+        if (b.dt !== 3 && !b.teil && hash(b.seed * 977 | 0, 5) < 0.75 && Math.min(b.w, b.d) > 4) KL.push(b);
+        if (b.dg && b.dt !== 3) for (const g of b.dg) GL.push([b, g[0], g[1]]); }
       const fertig = m => { m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 40; scene.add(m); };
       for (const [k, L] of nach) {
-        const md = new THREE.InstancedMesh(GEO[k], dmat, L.length), wg = k === 's' ? giebel : k === 'p' ? pultW : null, mg = wg ? new THREE.InstancedMesh(wg, gmat, L.length) : null;
+        const md = new THREE.InstancedMesh(GEO[k], dmat, L.length), wg = WAND[k] || null, mg = wg ? new THREE.InstancedMesh(wg, gmat, L.length) : null;
         L.forEach((b, i) => { const r = b.dr_, ueb = k === 'p' ? 0.5 : 0.9;
-          mt.compose(bp.set(b.x, 0.06 + b.hw - 0.12, b.z), bq.setFromAxisAngle(bY, r), bs.set(b.dl + (k === 's' ? 0.5 : ueb), b.dh + 0.12, b.dk + ueb)); md.setMatrixAt(i, mt); md.setColorAt(i, col.set(pick(ZIEGEL, hash(b.seed * 613 | 0, 2))).multiplyScalar(0.9 + hash(b.seed * 331 | 0, 7) * 0.2)); merk(b, md, i);
+          mt.compose(bp.set(b.x, 0.06 + b.hw - 0.12, b.z), bq.setFromAxisAngle(bY, r), bs.set(b.dl + (k === 's' ? 0.5 : ueb), b.dh + 0.12, b.dk + ueb)); md.setMatrixAt(i, mt); md.setColorAt(i, dachFarbe(b)); merk(b, md, i);
           if (mg) { mt.compose(bp.set(b.x, 0.06 + b.hw, b.z), bq, bs.set(b.dl, b.dh, b.dk)); mg.setMatrixAt(i, mt); mg.setColorAt(i, col.set(b.col)); merk(b, mg, i); } });
         fertig(md); if (mg) fertig(mg); }
       if (KL.length) { const mk_ = new THREE.InstancedMesh(kg, kmat, KL.length);
         KL.forEach((b, i) => { const r = b.dr_, frei = b.dl * (b.dt === 1 ? 0.6 : Math.max(0.05, 0.9 - 2 * (b.dt === 4 ? 0.5 : b.dm)) * 0.6), ox = (hash(b.seed * 127 | 0, 1) - 0.5) * frei, oz = (hash(b.seed * 53 | 0, 4) < 0.5 ? -1 : 1) * b.dk * 0.14, c = Math.cos(r), s = Math.sin(r);
           mt.compose(bp.set(b.x + ox * c + oz * s, 0.06 + b.hw + b.dh * 0.5, b.z - ox * s + oz * c), bq.setFromAxisAngle(bY, r), bs.set(0.6, b.dh * 0.5 + 0.9, 0.6)); mk_.setMatrixAt(i, mt); merk(b, mk_, i); });
         fertig(mk_); }
+      if (GL.length) { const gk = new THREE.InstancedMesh(kg, gmat, GL.length), gd = new THREE.InstancedMesh(GEO.s, dmat, GL.length);      // Gauben und Zwerchgiebel an ihren vermessenen Orten
+        GL.forEach(([b, lx, lz], i) => { const c = Math.cos(b.r), s = Math.sin(b.r), laengsX = Math.abs(Math.sin(b.dr_ - b.r)) < 0.5, quer = laengsX ? lz : lx, f = clamp(Math.abs(quer) / (b.dk / 2), 0.12, 0.85), ys = b.hw + b.dh * (1 - f), tief = Math.min(2.8, b.dk * 0.3), breit = 2.3, hk = b.dh * 0.3 + 1.0;
+          const px = b.x + lx * c + lz * s, pz = b.z - lx * s + lz * c;
+          mt.compose(bp.set(px, 0.06 + ys - b.dh * 0.3, pz), bq.setFromAxisAngle(bY, b.dr_), bs.set(breit, hk, tief)); gk.setMatrixAt(i, mt); gk.setColorAt(i, col.set(b.col)); merk(b, gk, i);
+          mt.compose(bp.set(px, 0.06 + ys - b.dh * 0.3 + hk - 0.05, pz), bq.setFromAxisAngle(bY, b.dr_ + Math.PI / 2), bs.set(tief + 0.4, 0.75, breit + 0.5)); gd.setMatrixAt(i, mt); gd.setColorAt(i, dachFarbe(b)); merk(b, gd, i); });
+        fertig(gk); fertig(gd); }
     }
   }
 

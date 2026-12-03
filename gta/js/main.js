@@ -13,6 +13,14 @@ const mobile = matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad|iP
 G.isTouch = mobile; G.snd = { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 }; G.stats = { hits: 0, jacked: 0 }; G.viewR = 80; G.godT = 0; G.shake = 0; G.hurtFlash = 0;
 const FOV = 30, FOV3 = 44; let quality = 'auto', renderer, scene, camera, sun, hemi, zoom = 1, cx = 0, cz = 0, lax = 0, laz = 0, slowT = 0, fpsAcc = 0, fpsN = 0, lightT = 0, hudT = 0, camA = -Math.PI / 2;
 
+/* Seiten-Zoom abschalten: Zwei-Finger-Zoom, Doppeltipp-Zoom (iPhone) und Strg+Mausrad/Strg+Plus am PC */
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+{ let letzter = 0; document.addEventListener('touchend', e => { const n = Date.now(), el = e.target; if (n - letzter < 350 && el && el.closest && !el.closest('#menu, #navov, input')) e.preventDefault(); letzter = n; }, { passive: false }); }
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].includes(e.key)) e.preventDefault(); });
+
 function applyQuality() {
   const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low';
   G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5); if (GFX > 0 && !lo) G.q.dpr = Math.min(devicePixelRatio, 2);

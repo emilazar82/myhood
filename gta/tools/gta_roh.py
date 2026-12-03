@@ -20,7 +20,14 @@ rep("        T['bld'].append({'x': round(wx(ce), 1), 'z': round(wz(cn), 1), 'h':
             if _a < 0.5: continue
             if abs(_n[2]) / _a > 0.985: _af += _a
             else: _as += _a; _t = math.atan2(-_n[1], _n[0]); _c2 += _a * math.cos(2 * _t); _s2 += _a * math.sin(2 * _t)
-        T['bld'].append({'rf': [np.c_[_r[0][:, 0] - CX, -(_r[0][:, 1] - CN), _r[0][:, 2]].astype('float32') for _r in surf['RoofSurface']], 'df': round(_af / (_af + _as), 2) if _af + _as > 0 else 1, 'dr': round(math.atan2(_s2, _c2) / 2 + math.pi / 2, 3), 'dh': round(float(rp[:, 2].max() - rp[:, 2].min()), 1), 'x': round(wx(ce), 1), 'z': round(wz(cn), 1), 'h': round(mh, 1),""")
+        _fs = []
+        for _r in surf['RoofSurface']:
+            _p = _r[0]; _c = _p.mean(0)
+            if ortho.get((int(_c[0] // 1000), int(_c[1] // 1000))) is None: continue
+            _fs.append(ortho_rgb(_c[0], _c[1]))
+            for _v in _p[:: max(1, len(_p) // 4)]: _fs.append(ortho_rgb((_c[0] + _v[0]) / 2, (_c[1] + _v[1]) / 2))
+        _dc = [int(v) for v in np.median(np.array(_fs), axis=0)] if len(_fs) >= 3 else None
+        T['bld'].append({'dc': _dc, 'rf': [np.c_[_r[0][:, 0] - CX, -(_r[0][:, 1] - CN), _r[0][:, 2]].astype('float32') for _r in surf['RoofSurface']], 'df': round(_af / (_af + _as), 2) if _af + _as > 0 else 1, 'dr': round(math.atan2(_s2, _c2) / 2 + math.pi / 2, 3), 'dh': round(float(rp[:, 2].max() - rp[:, 2].min()), 1), 'x': round(wx(ce), 1), 'z': round(wz(cn), 1), 'h': round(mh, 1),""")
 CUR = []; GEB = []
 sys.argv = ['myhood.py', '/home/claude/mh/daten', '/tmp/gta_weg', '/mnt/user-data/uploads/Downloads/idar-oberstein/texturen']
 exec(src)
