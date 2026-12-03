@@ -6,6 +6,7 @@ import { say, big, addMoney, addMarker, delMarker, objective, S, speichern } fro
 import { Auftrag } from './auftrag.js';
 import { hurt, hurtPlayer, setWanted, spawnVehicle, removeVehicle, placePlayer, addCrime, waffeGeben } from './actors.js';
 import { FX, Sfx } from './fx.js';
+import { stilAus } from './figur.js';
 
 export const Leben = { trocken: null, angebot: null, hm: [], regen: false, wT: 60, rufT: 0, blasen: [] };
 const EUR = n => Math.round(n) * 1e4, geld = () => Math.floor(G.money / 1e4), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -113,7 +114,14 @@ function plausch(dt) {
   let b = null, bd = 49; for (const q of G.peds) { if (q.isPlayer || q.innen || q.mis || q.state !== 'walk') continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < bd) { bd = d; b = q; } } if (!b) return;
   const L = Leben.regen ? NASS : W.markt && Math.hypot(p.x - W.markt.x, p.z - W.markt.z) < 70 && Math.random() < 0.6 ? MARKT : Leben.nachRegen > G.t ? SONNE : GRUSS; blase(b, L[Math.floor(Math.random() * L.length)]); b.wait = 2.2; Leben.plT = 16 + Math.random() * 14;
 }
-function blase(q, text, farbe) { const e = document.createElement('div'); e.className = 'ruf'; e.textContent = text; if (farbe) e.style.borderColor = farbe; document.getElementById('hud').appendChild(e); Leben.blasen.push({ e, q, t: 2.6 }); }
+/* ---- Gesprochene Sprüche: fertige Aufnahmen (ElevenLabs) aus stimmen.json, drei Stimmen: a = älterer Mann, c = Frau, d = junger Mann ---- */
+const ST = { d: null, nr: null, puf: new Map(), laed: false, letzte: 0 };
+function stimmenLaden() { if (ST.laed) return; ST.laed = true; fetch('stimmen.json').then(r => r.json()).then(d => { ST.nr = new Map(d.t.map((x, i) => [x, i])); ST.d = d.v; }).catch(() => { }); }
+function stimme(q, text) { if (!ST.d) { stimmenLaden(); return; } const c = Sfx.ctx; if (!c || !Sfx.on || S.stumm) return; const i = ST.nr.get(text); if (i === undefined || G.t - ST.letzte < 0.6) return;
+  if (!q.stil) q.stil = stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); if (q.sv === undefined) q.sv = Math.random() < 0.45 ? 'a' : 'd'; let s = q.stil.w ? 'c' : q.sv; if (!ST.d[s][i]) s = s === 'a' ? 'd' : s; const roh = ST.d[s][i]; if (!roh) return; ST.letzte = G.t;
+  const p = G.player, laut = clamp(1.15 - Math.hypot(q.x - p.x, q.z - p.z) / 30, 0.2, 1) * 1.6, spiel = buf => { try { const n = c.createBufferSource(), g = c.createGain(); n.buffer = buf; g.gain.value = laut; n.connect(g); g.connect(Sfx.master || c.destination); n.start(); } catch (e) { } }, key = s + i, da = ST.puf.get(key);
+  if (da) { spiel(da); return; } try { const b = atob(roh), u = new Uint8Array(b.length); for (let k = 0; k < b.length; k++) u[k] = b.charCodeAt(k); c.decodeAudioData(u.buffer, buf => { ST.puf.set(key, buf); spiel(buf); }, () => { }); } catch (e) { } }
+function blase(q, text, farbe) { stimme(q, text); const e = document.createElement('div'); e.className = 'ruf'; e.textContent = text; if (farbe) e.style.borderColor = farbe; document.getElementById('hud').appendChild(e); Leben.blasen.push({ e, q, t: 2.6 }); }
 const _v = new THREE.Vector3();
 function blasen(dt) { for (let i = Leben.blasen.length - 1; i >= 0; i--) { const b = Leben.blasen[i]; b.t -= dt; if (b.t <= 0) { b.e.remove(); Leben.blasen.splice(i, 1); continue; } _v.set(b.q.x, 2.4, b.q.z).project(G.camera); b.e.style.transform = `translate(-50%,-100%) translate(${(_v.x * 0.5 + 0.5) * innerWidth}px,${(-_v.y * 0.5 + 0.5) * innerHeight - 8}px)`; b.e.style.opacity = Math.min(1, b.t * 2); } }
 function zeuge(x, z, r) {
@@ -126,7 +134,7 @@ function zeuge(x, z, r) {
 /* ---------------- Sprachausgabe für Auftraggeber (wenn das Gerät Deutsch vorlesen kann) ---------------- */
 export function sprich(t) { try { if (!Sfx.on || !('speechSynthesis' in window) || S.stumm) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[„“"]/g, '')); u.lang = 'de-DE'; u.rate = 1.05; u.volume = 0.9; speechSynthesis.speak(u); } catch (e) { } }
 
-Leben.init = function () { wasserBau(); hausInit(); for (const o of W.buildings) if (HAENDLER.test(o.n || '')) addMarker(o.x + (o.Dc / 2 + 2) * o.sR, o.z + (o.Dc / 2 + 2) * o.cR, 0xff3040, 1.1, { blip: 'W' }); G.ev.zeuge = zeuge; G.nass = 1; G.dichte = 1; };
+Leben.init = function () { stimmenLaden(); wasserBau(); hausInit(); for (const o of W.buildings) if (HAENDLER.test(o.n || '')) addMarker(o.x + (o.Dc / 2 + 2) * o.sR, o.z + (o.Dc / 2 + 2) * o.cR, 0xff3040, 1.1, { blip: 'W' }); G.ev.zeuge = zeuge; G.nass = 1; G.dichte = 1; };
 Leben.update = function (dt) { const p = G.player; if (!p || p.dead) return; wasser(p); theke(p); zuhause(p); hausAus(); wetter(dt); blasen(dt); };
 
 /* ---------------- Fußballspiel auf dem Hammersteiner Platz ---------------- */

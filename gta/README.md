@@ -18,5 +18,6 @@ Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar,
 ## Fremdmaterial
 
 - Automodelle: „Free Low Poly Vehicles Pack“ von Raphael Gonçalves (rgsdev), Lizenz CC0 – https://opengameart.org/content/free-low-poly-vehicles-pack (umgewandelt in `autos.json`)
+- Stimmen der Passanten: erzeugt mit ElevenLabs (`stimmen.json`)
 - Weitere Automodelle: „PSX Style Cars“ von GGBot, Lizenz CC0 – https://ggbot.itch.io/psx-style-cars (umgewandelt in `autos2.json`)
 - Menschen: „Universal Base Characters“ und „Universal Animation Library“ von Quaternius, Lizenz CC0 – https://quaternius.com (umgewandelt in `figuren.json` und `fig_*.jpg`; Kleidung wird im Spiel aufgefärbt)
