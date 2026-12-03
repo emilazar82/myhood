@@ -1,7 +1,7 @@
 // myhood – Innenräume: jedes Haus ist betretbar. Man läuft in die Tür, das Dach hebt ab, die Kamera bleibt oben.
 // Der Grundriss ist die echte Grundfläche des Hauses, die Einrichtung richtet sich nach seinem Zweck.
 // Rechnung im "Türsystem" des Hauses: x quer zur Türwand, z von der Rückwand (-) zur Tür (+), Tür mittig bei x = 0.
-import { THREE, G, GeoB, C, clamp, rng, hash } from './core.js';
+import { THREE, G, GeoB, C, clamp, rng, hash, INNEN } from './core.js';
 import { W, gebZeigen } from './world.js';
 import { tafelZeigen } from './ort.js';
 
@@ -297,12 +297,23 @@ Innen._plan = plan;
 Innen.betreten = function (o) {
   const P = plan(o), gb = new GeoB(), Y = 0.1, hw = o.Wc / 2, hd = o.Dc / 2;
   gb.flat(-hw, -hd, hw, hd, Y, C(P.boden));
-  for (const k of P.K) { const c = C(k.col), s = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6]; if (k.h <= 0.021) gb.flat(k.x0, k.z0, k.x1, k.z1, Y + k.y0, C(k.top)); else gb.box(k.x0, Y + k.y0, k.z0, k.x1, Y + k.y0 + k.h, k.z1, s, 1, C(k.top)); }
+  // Schrägblick: Außenwände, die der Kamera zugewandt sind (die Kamera steht im Süden), werden zur niedrigen Schwelle – sonst verdecken sie den Raum
+  const [ax, az] = zuWelt(o, 0, 0), [bx, bz] = zuWelt(o, 1, 0), [dx, dz] = zuWelt(o, 0, 1), nX = bz - az, nZ = dz - az, e = 0.02;
+  const niedrig = k => { if (!INNEN || k.h < 2.5 || k.y0 > 0.01) return false; const dick = Math.min(k.x1 - k.x0, k.z1 - k.z0); if (dick > 1.3) return false;
+    if (k.x0 <= -hw + e && k.x1 < 0) return -nX > 0.3; if (k.x1 >= hw - e && k.x0 > 0) return nX > 0.3; if (k.z0 <= -hd + e && k.z1 < 0) return -nZ > 0.3; if (k.z1 >= hd - e && k.z0 > 0) return nZ > 0.3; return false; };
+  for (const k of P.K) { const c = C(k.col), s = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6], h = niedrig(k) ? 0.3 : k.h; if (k.h <= 0.021) gb.flat(k.x0, k.z0, k.x1, k.z1, Y + k.y0, C(k.top)); else gb.box(k.x0, Y + k.y0, k.z0, k.x1, Y + k.y0 + h, k.z1, s, 1, C(k.top)); }
   const grp = new THREE.Group(), m = new THREE.Mesh(gb.build(), MAT); grp.add(m); grp.position.set(o.x, 0, o.z); grp.rotation.y = o.R; G.scene.add(grp);
+  if (INNEN) {      // Bühne: dunkler Boden rings ums Haus und dunkle Wände an den Seiten, die von der Kamera wegzeigen – die Umgebung lenkt nicht mehr ab
+    const dunkel = new THREE.MeshBasicMaterial({ color: 0x0b0e14, side: THREE.DoubleSide, fog: false }), F = 1500, m = 1.0, a = hw + m, b = hd + m;
+    const fl = (w, h, x, y, z, rx, ry) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dunkel); q.position.set(x, y, z); q.rotation.set(rx, ry, 0); grp.add(q); };
+    const ring = (x0, z0, x1, z1) => fl(x1 - x0, z1 - z0, (x0 + x1) / 2, 0.3, (z0 + z1) / 2, -Math.PI / 2, 0);
+    ring(-F, -F, F, -b); ring(-F, b, F, F); ring(-F, -b, -a, b); ring(a, -b, F, b);
+    if (-nZ <= 0.3) fl(2 * F, 160, 0, 80, -b, 0, 0); if (nZ <= 0.3) fl(2 * F, 160, 0, 80, b, 0, 0); if (-nX <= 0.3) fl(2 * F, 160, -a, 80, 0, 0, Math.PI / 2); if (nX <= 0.3) fl(2 * F, 160, a, 80, 0, 0, Math.PI / 2);
+  }
   Innen.b = o; Innen.grp = grp; Innen.K = P.K.filter(k => k.solid && k.y0 < 1.2); Innen.camH = clamp(30 + Math.hypot(o.Wc, o.Dc) * 0.42, 34, 74);
   Innen.leute = P.npc.map(n => { const [x, z] = zuWelt(o, n.x, n.z); const q = { x, z, h: n.h - o.R, vx: 0, vz: 0, sp: 0, ph: 0, state: 'walk', t: 0, dir: 1, ws: 0, c0: n.c0, c1: [0x15110e, 0x5a3a22, 0xc9a26a, 0x8b8b8b][Math.floor(hash(x * 9, z * 9) * 4)], c2: 0x2b3a4a, wait: 0, innen: true }; G.peds.push(q); return q; });
   Innen.A = P.anim.map(a => baueAnim(a, grp, o, Innen.leute)).filter(Boolean); Innen.merk = P.merk; Innen.t = 0;
-  const rad = Math.hypot(o.w, o.d) / 2; Innen.nachbarn = W.buildings.filter(q => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < rad + Math.hypot(q.w, q.d) / 2 && ueberlappt(o, q));
+  const rad = Math.hypot(o.w, o.d) / 2; Innen.nachbarn = W.buildings.filter(q => q !== o && ((Math.hypot(q.x - o.x, q.z - o.z) < rad + Math.hypot(q.w, q.d) / 2 && ueberlappt(o, q)) || (INNEN && q.z > o.z - rad && q.z - o.z < rad + 110 && Math.abs(q.x - o.x) < rad + 45 + Math.hypot(q.w, q.d) / 2)));      // beim Schrägblick auch alles, was zwischen Kamera (im Süden) und Raum steht
   for (const q of [o, ...Innen.nachbarn]) { gebZeigen(q, false); tafelZeigen(q, false); }
   const p = G.player, [wx, wz] = zuWelt(o, 0, hd - 1.15); p.x = wx; p.z = wz; G.ev.say(hausName(o), 2.6);
 };

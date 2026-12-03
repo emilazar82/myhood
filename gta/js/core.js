@@ -12,8 +12,8 @@ export { THREE };
 export const GFX = (() => { try { const q = new URLSearchParams(location.search).get('g'); const l = localStorage.getItem('myhood_gfx'); return q != null ? +q | 0 : l != null ? +l | 0 : 3; } catch (e) { return 3; } })();
 /** Wahrzeichen-Modelle (Felsenkirche, Burg, Schloss): 0 = aus, 1..3 = Ausbaustufe; Standard ist 3, die alte Darstellung gibt es mit ?w=0 */
 export const WAHR = (() => { try { const q = new URLSearchParams(location.search).get('w'); return q != null ? +q | 0 : 3; } catch (e) { return 3; } })();
-/** Innenräume schräg von vorn sehen statt senkrecht von oben: Kippwinkel in Grad (0 = aus); zum Ausprobieren ?i=35 */
-export const INNEN = (() => { try { const q = new URLSearchParams(location.search).get('i'); return q != null ? +q || 0 : 0; } catch (e) { return 0; } })();
+/** Innenräume schräg von vorn sehen statt senkrecht von oben: Kippwinkel in Grad, Standard 50; mit ?i=0 gibt es den alten Blick von oben */
+export const INNEN = (() => { try { const q = new URLSearchParams(location.search).get('i'); return q != null ? +q || 0 : 50; } catch (e) { return 50; } })();
 export const G = {
   t: 0, dt: 0, paused: true, started: false,
   tod: 13.6, night: 0, uNight: { value: 0 },
