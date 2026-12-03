@@ -153,6 +153,9 @@ export function curbNear(x, z, off = 1.4, minW = 8) { let b = null, bd = 1e18, b
 export function lightState(L, ax) { const p = (G.t + L.off) % 20, own = ax === 0 ? p : (p + 10) % 20; return own < 8 ? 0 : own < 10 ? 1 : 2; }
 export function lightAt(i) { return NO[i] ? NO[i].light : null; }
 /** Kanten in der Nähe (für geparkte Autos und Passanten) */
+/** Liegt der Punkt auf einer Fahrbahn (mit etwas Rand)? Für Masten, die nicht auf der Straße stehen dürfen. */
+W.aufFahrbahn = (x, z, r) => aufFahrbahn(x, z, r);
+function aufFahrbahn(x, z, rand) { for (const e of ED) { if (!e.auto) continue; const A = NO[e.a], rr = e.len / 2 + e.w; if (Math.abs(A.x + e.dx * e.len / 2 - x) > rr || Math.abs(A.z + e.dz * e.len / 2 - z) > rr) continue; const tt = clamp((x - A.x) * e.dx + (z - A.z) * e.dz, 0, e.len), ax = x - A.x - e.dx * tt, az = z - A.z - e.dz * tt; if (ax * ax + az * az < (e.w / 2 + rand) ** 2) return true; } return false; }
 export function edgesNear(x, z, r) { const out = []; for (const e of ED) { const A = NO[e.a]; if (Math.abs(A.x + e.dx * e.len / 2 - x) < r + e.len / 2 && Math.abs(A.z + e.dz * e.len / 2 - z) < r + e.len / 2) out.push(e); } return out; }
 export const nodePos = i => NO[i];
 export function nearestAny(x, z) { let b = 0, bd = 1e18; for (const n of NO) { const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; b = n.i; } } return b; }
@@ -244,7 +247,7 @@ export function buildWorld(scene) {
       for (const s of [-1, 1]) { const o = s * (e.w / 2 + 0.25); let von = -1; for (let i = 0; i <= N; i++) { let frei = i < N; if (frei) { const um = (i + 0.5) / N * e.len, px = A.x + e.dx * um - e.dz * o, pz = A.z + e.dz * um + e.dx * o; for (const q of nah) { const B = NO[q.a], tt = clamp((px - B.x) * q.dx + (pz - B.z) * q.dz, 0, q.len), ax = px - B.x - q.dx * tt, az = pz - B.z - q.dz * tt; if (ax * ax + az * az < (q.w / 2 + 0.9) ** 2) { frei = false; break; } } }
           if (frei && von < 0) von = i; else if (!frei && von >= 0) { const u0 = von / N * e.len, u1 = i / N * e.len; if (u1 - u0 >= 6.5) wall(A.x + e.dx * u0 - e.dz * o, A.z + e.dz * u0 + e.dx * o, A.x + e.dx * u1 - e.dz * o, A.z + e.dz * u1 + e.dx * o, 1.1, C(0xb9b7b0)); von = -1; } } }
     }
-    if (e.auto && e.w >= 11 && !e.st) for (let u = 12 + (lampN % 2) * 19; u < e.len - 10; u += 38) { const s = lampN++ % 2 ? 1 : -1, o = s * (e.w / 2 + 0.9), x = A.x + e.dx * u - e.dz * o, z = A.z + e.dz * u + e.dx * o; if (!blockedPoint(x, z)) lamp(x, z, e.dz * s, -e.dx * s); }
+    if (e.auto && e.w >= 11 && !e.st) for (let u = 12 + (lampN % 2) * 19; u < e.len - 10; u += 38) { const s = lampN++ % 2 ? 1 : -1, o = s * (e.w / 2 + 0.9), x = A.x + e.dx * u - e.dz * o, z = A.z + e.dz * u + e.dx * o; if (!blockedPoint(x, z) && !aufFahrbahn(x, z, 0.35)) lamp(x, z, e.dz * s, -e.dx * s); }
   }
   for (const [x, z] of D.zebra) { let b = null, bd = 144, bt = 0; for (const e of CARE) { const A = NO[e.a], t = clamp((x - A.x) * e.dx + (z - A.z) * e.dz, 2, e.len - 2), d = (x - A.x - e.dx * t) ** 2 + (z - A.z - e.dz * t) ** 2; if (d < bd) { bd = d; b = e; bt = t; } } if (!b) continue; const A = NO[b.a]; for (let o = -b.w / 2 + 0.7; o < b.w / 2 - 0.5; o += 1.2) strip(g.mark, A.x + b.dx * bt - b.dz * o, A.z + b.dz * bt + b.dx * o, b.dx, b.dz, 3.2, 0.6, Y, wh); }
   /* ---- Bahn ---- */
@@ -318,8 +321,9 @@ export function buildWorld(scene) {
   for (const n of NO) {
     const nb = [...new Set(n.car.concat(n.carIn))]; if (nb.length < 3) continue; const big = nb.filter(m => n.em.get(m).w >= 14); if (big.length < 2 || nb.some(m => n.em.get(m).kv)) continue;
     const e0 = n.em.get(big[0]), L = { i: n.i, j: 0, x: n.x, z: n.z, off: hash(n.i, 7) * 18, heads: [], ux: e0.dx, uz: e0.dz }; n.light = L;
-    for (const m of n.carIn) { const e = n.em.get(m), s = e.b === n.i ? 1 : -1, dx = e.dx * s, dz = e.dz * s, sb = setback(n.i, e.len) + 0.6, px = n.x - dx * sb - dz * (e.w / 2 + 0.7), pz = n.z - dz * sb + dx * (e.w / 2 + 0.7);
-      g.misc.box(px - 0.09, 0, pz - 0.09, px + 0.09, 5.2, pz + 0.09, C(0x33373c)); addCircle(px, pz, 0.2); g.misc.box(px - 0.25, 4.7, pz - 0.25, px + 0.25, 5.9, pz + 0.25, C(0x1c1e21)); L.heads.push({ x: px, z: pz, ax: Math.abs(e.dx * L.ux + e.dz * L.uz) > 0.7 ? 0 : 1 });
+    for (const m of n.carIn) { const e = n.em.get(m), s = e.b === n.i ? 1 : -1, dx = e.dx * s, dz = e.dz * s, sb = setback(n.i, e.len) + 0.6; let px = n.x - dx * sb - dz * (e.w / 2 + 0.7), pz = n.z - dz * sb + dx * (e.w / 2 + 0.7), frei = false;
+      for (let k = 0; k < 8 && !frei; k++) { const s2 = Math.min(sb + k * 1.5, e.len - 1), o2 = e.w / 2 + 0.7 + (k > 4 ? (k - 4) * 0.8 : 0); px = n.x - dx * s2 - dz * o2; pz = n.z - dz * s2 + dx * o2; frei = !aufFahrbahn(px, pz, 0.3); }
+      if (frei) { g.misc.box(px - 0.09, 0, pz - 0.09, px + 0.09, 5.2, pz + 0.09, C(0x33373c)); addCircle(px, pz, 0.2); g.misc.box(px - 0.25, 4.7, pz - 0.25, px + 0.25, 5.9, pz + 0.25, C(0x1c1e21)); L.heads.push({ x: px, z: pz, ax: Math.abs(e.dx * L.ux + e.dz * L.uz) > 0.7 ? 0 : 1 }); } else W.ampelWeg = (W.ampelWeg || 0) + 1;
       const o0 = e.ow ? -e.w / 2 + 0.6 : 0.3; strip(g.mark, n.x - dx * (sb + 0.4) - dz * (o0 + (e.w / 2 - 0.6 - o0) / 2), n.z - dz * (sb + 0.4) + dx * (o0 + (e.w / 2 - 0.6 - o0) / 2), -dz, dx, e.w / 2 - 0.6 - o0, 0.45, Y, wh); }
     W.lights.push(L);
   }
