@@ -1,5 +1,5 @@
 // TEHRAN 1405 – Start, Renderer, Tag/Nacht-Licht, Kamera, Hauptschleife
-import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff } from './core.js';
+import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff, GFX } from './core.js';
 import { W, buildWorld } from './world.js';
 import { FX, Sfx, Radio } from './fx.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle } from './actors.js';
@@ -15,15 +15,15 @@ const FOV = 30, FOV3 = 44; let quality = 'auto', renderer, scene, camera, sun, h
 
 function applyQuality() {
   const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low';
-  G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5);
-  G.q.shadow = lo ? 0 : hi ? 2048 : 1024; G.q.traffic = lo ? 12 : hi ? 24 : 16; G.q.peds = lo ? 14 : hi ? 34 : 22; G.q.park = lo ? 0.05 : hi ? 0.11 : 0.07;
+  G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5); if (GFX > 0 && !lo) G.q.dpr = Math.min(devicePixelRatio, 2);
+  G.q.shadow = lo ? 0 : hi ? 2048 : 1024; if (GFX > 1 && !lo) G.q.shadow = 2048; G.q.traffic = lo ? 12 : hi ? 24 : 16; G.q.peds = lo ? 14 : hi ? 34 : 22; G.q.park = lo ? 0.05 : hi ? 0.11 : 0.07;
   if (renderer) { renderer.setPixelRatio(G.q.dpr); renderer.shadowMap.enabled = G.q.shadow > 0; sun.castShadow = G.q.shadow > 0; if (G.q.shadow && sun.shadow.mapSize.x !== G.q.shadow) { sun.shadow.mapSize.set(G.q.shadow, G.q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
 }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); document.body.classList.toggle('portrait', h > w); }
 
 function init() {
   const canvas = $('c');
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'WebGL wird von diesem Gerät/Browser nicht unterstützt.'; return; }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile || GFX > 0, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'WebGL wird von diesem Gerät/Browser nicht unterstützt.'; return; }
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   scene = G.scene = new THREE.Scene(); scene.background = new THREE.Color(0x66755a);
   camera = G.camera = new THREE.PerspectiveCamera(FOV, 1, 3, 1800); camera.up.set(0, 0, -1);
@@ -56,12 +56,13 @@ function pause() { G.paused = true; toggleMap(false); $('menu').classList.remove
 
 /* ---------------- Tag & Nacht ---------------- */
 const cDay = new THREE.Color(1, 0.96, 0.88), cDusk = new THREE.Color(1, 0.5, 0.22), cMoon = new THREE.Color(0.45, 0.6, 1), skyD = new THREE.Color(0.75, 0.86, 1), skyN = new THREE.Color(0.2, 0.28, 0.55), gndD = new THREE.Color(0.55, 0.48, 0.38), gndN = new THREE.Color(0.1, 0.1, 0.16), sd = new THREE.Vector3();
+const skyKalt = new THREE.Color(0.6, 0.75, 1);
 function updateLight(dt) {
   const day = G.tod > 5.5 && G.tod < 19.5; G.tod += dt * (day ? 1 / 26 : 1 / 9); if (G.tod >= 24) G.tod -= 24;
   const a = (G.tod - 6) / 12 * Math.PI, el = Math.sin(a), d = smooth(-0.12, 0.22, el), n = 1 - d; G.night = n; G.uNight.value = smooth(0.35, 0.9, n);
-  if (d > 0.02) { sd.set(Math.cos(a) * 0.9, Math.max(0.16, el * 1.15), 0.5).normalize(); sun.color.copy(cDusk).lerp(cDay, smooth(0.05, 0.55, el)); sun.intensity = 3.3 * d; }
+  if (d > 0.02) { sd.set(Math.cos(a) * 0.9, Math.max(0.16, el * 1.15), 0.5).normalize(); sun.color.copy(cDusk).lerp(cDay, smooth(0.05, 0.55, el)); sun.intensity = 3.3 * d; if (GFX > 1) { sd.set(Math.cos(a) * 0.9, Math.max(0.3, el * 0.8), 0.55).normalize(); sun.intensity = 3.9 * d; } }
   else { sd.set(-0.35, 0.8, 0.45).normalize(); sun.color.copy(cMoon); sun.intensity = 0.55; }
-  hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d);
+  hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d); if (GFX > 1) { hemi.intensity = lerp(1.25, 0.8, d); hemi.color.lerp(skyKalt, d * 0.5); }
   renderer.toneMappingExposure = lerp(1.2, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.85; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d)); if (W.tafelMats) for (const m of W.tafelMats) m.color.setScalar(lerp(0.6, 1, d));
   const tx = Math.round(cx / 2) * 2, tz = Math.round(cz / 2) * 2; sun.target.position.set(tx, 0, tz); sun.position.set(tx + sd.x * 260, sd.y * 260, tz + sd.z * 260);
 }

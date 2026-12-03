@@ -1,5 +1,5 @@
 // myhood – Idar-Oberstein im GTA1-Stil: echte Straßen und Gebäudemaße (stadt.json), flach, in der Draufsicht
-import { THREE, G, GeoB, C, M4, rng, hash, clamp, pick } from './core.js';
+import { THREE, G, GeoB, C, M4, rng, hash, clamp, pick, GFX } from './core.js';
 import { typVon } from './innen.js';
 import { ortBauen, ortFertig } from './ort.js';
 
@@ -190,11 +190,14 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vect
 /** Haus samt Dachaufbauten aus- und wieder einblenden (beim Betreten hebt das Dach ab) */
 export function gebZeigen(o, an) {
   if (!!o.aus === !an) return; o.aus = !an;
-  for (const q of [o, ...(o.teile || [])]) { if (an) _m.compose(_p.set(q.x, 0.06, q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
+  for (const q of [o, ...(o.teile || [])]) { if (an) _m.compose(_p.set(q.x, 0.06, q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.hw ?? q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
+  if (GFX > 1) for (const q of [o, ...(o.teile || [])]) for (const e of q.extra || []) { const [m, i, mx] = e; if (an) m.setMatrixAt(i, mx); else m.setMatrixAt(i, _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z)); m.instanceMatrix.needsUpdate = true; }
   for (const [gb, v0, v1] of o.rr) { const pa = gb.mesh.geometry.attributes.position; for (let v = v0; v < v1; v++) pa.array[v * 3 + 1] += an ? 900 : -900; pa.needsUpdate = true; }
 }
 const VORDACH = { wohnung: 0x6b5b4f, laden: 0xb23a2e, friseur: 0x8e44ad, lokal: 0x2e7d4f, hotel: 0x8a1f2a, amt: 0x2f4f8f, polizei: 0x1f3f7a, klinik: 0xe9edf0, kirche: 0x8a7d68, moschee: 0x1f8a8a, schule: 0xd99a12, museum: 0x7a5a2e, theater: 0x7a1f2a, halle: 0x6e747b, garage: 0x6e747b, schuppen: 0x6e5a44, sport: 0xd9772b };
-function tex(size, draw, rep) { const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+function tex(size, draw, rep) { const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size); if (GFX > 0) weich(cv); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+/* Pixelmuster glätten: klein rechnen und weich wieder hochziehen (kachelbar durch 3×3-Vorlage) */
+function weich(cv, f = 5) { const s = cv.width, k = Math.max(8, Math.round(s / f)), a = document.createElement('canvas'); a.width = a.height = k * 3; const ac = a.getContext('2d'); ac.imageSmoothingQuality = 'high'; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) ac.drawImage(cv, i * k, j * k, k, k); const c = cv.getContext('2d'), alt = document.createElement('canvas'); alt.width = alt.height = s; alt.getContext('2d').drawImage(cv, 0, 0); c.imageSmoothingQuality = 'high'; c.drawImage(a, k, k, k, k, 0, 0, s, s); c.globalAlpha = 0.22; c.drawImage(alt, 0, 0); c.globalAlpha = 1; }
 const speck = (c, s, n, cols, a = 1, sz = 1.6) => { for (let i = 0; i < n; i++) { c.fillStyle = cols[i % cols.length]; c.globalAlpha = a * Math.random(); c.fillRect(Math.random() * s, Math.random() * s, Math.random() * sz + 0.6, Math.random() * sz + 0.6); } c.globalAlpha = 1; };
 
 export function buildWorld(scene) {
@@ -323,18 +326,36 @@ export function buildWorld(scene) {
   /* ---- Gebäude (instanziert, Fenster/Dächer prozedural im Shader) ---- */
   const bgeo0 = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const bmat = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0.02 });
+  bmat.defines = { GFX };
   bmat.onBeforeCompile = sh => {
     sh.uniforms.uNight = G.uNight;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSize; attribute vec4 aInfo; varying vec3 vLp; varying vec3 vSz; varying vec3 vNo; varying vec4 vInfo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLp = position * aSize; vSz = aSize; vNo = normal; vInfo = aInfo;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform float uNight; varying vec3 vLp; varying vec3 vSz; varying vec3 vNo; varying vec4 vInfo;
-float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1., 1.)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float bGlass = 0.; vec3 bEmis = vec3(0.);
 {
   vec3 base = diffuseColor.rgb; float seed = vInfo.x;
   if (vNo.y > 0.5) {
+#if GFX > 0
+    vec2 q = vLp.xz, hs = vSz.xz * 0.5; float edge = min(hs.x - abs(q.x), hs.y - abs(q.y)); vec3 rc;
+    if (vInfo.z > 2.5) {
+      bool lx = vSz.x >= vSz.z; float s = lx ? q.y / hs.y : q.x / hs.x, quer = lx ? hs.y : hs.x;
+      float kind = h1(vec2(seed, 3.7)); vec3 tile = kind < 0.5 ? vec3(0.50, 0.21, 0.13) : kind < 0.78 ? vec3(0.21, 0.22, 0.25) : vec3(0.40, 0.25, 0.17);
+      tile *= 0.92 + 0.16 * h1(vec2(seed, 9.1)); tile *= 0.955 + 0.045 * sin(abs(s) * quer * 15.);
+      tile *= 0.94 + 0.08 * vn(q * 0.4 + seed * 13.);
+      tile *= s > 0. ? 1.1 : 0.76; tile *= 1.0 - 0.28 * smoothstep(0.07, 0.0, abs(s)); tile *= 1.0 - 0.2 * smoothstep(0.9, 0.97, abs(s));
+      rc = tile;
+    } else {
+      rc = vInfo.z < 0.5 ? mix(vec3(0.33, 0.34, 0.36), base * 0.6, 0.3) : mix(vec3(0.62, 0.61, 0.57), base, 0.4);
+      rc *= 0.93 + 0.1 * vn(q * 0.3 + seed * 7.);
+      rc = mix(rc * 0.62, rc, smoothstep(0.42, 0.7, edge)); rc = mix(base * 1.06, rc, smoothstep(0.3, 0.42, edge));
+    }
+    diffuseColor.rgb = rc;
+#else
     vec2 q = vLp.xz, hs = vSz.xz * 0.5; float edge = min(hs.x - abs(q.x), hs.y - abs(q.y));
     vec3 rc = vInfo.z < 0.5 ? mix(vec3(0.30, 0.31, 0.33), base * 0.6, 0.3) : vInfo.z < 1.5 ? mix(vec3(0.62, 0.61, 0.57), base, 0.4) : base * 0.82;
     rc *= 0.88 + 0.24 * h1(floor(q * 0.9) + seed);
@@ -349,6 +370,7 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
       rc = tile;
     }
     diffuseColor.rgb = rc;
+#endif
   } else if (vNo.y > -0.5) {
     bool xs = abs(vNo.x) > 0.5; float u = (xs ? vLp.z + vSz.z * 0.5 : vLp.x + vSz.x * 0.5), span = xs ? vSz.z : vSz.x, y = vLp.y;
     float nw = max(1., floor(span / 3.1)), cw = span / nw; vec2 cell = floor(vec2(u / cw, y / 3.2)), f = fract(vec2(u / cw, y / 3.2));
@@ -366,6 +388,9 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
       bEmis = warm * uNight * step(1. - vInfo.w, h1(cell * 1.31 + seed * 7. + side)) * (0.35 + 0.5 * r);
     } else { diffuseColor.rgb = base * (0.93 + 0.1 * h1(vec2(cell.y, seed))); if (f.y < 0.06) diffuseColor.rgb *= 0.86; }
   }
+#if GFX > 1
+  if (vNo.y < 0.5) diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 3.2, vLp.y));
+#endif
 }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.14, bGlass);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bEmis;');
@@ -374,9 +399,37 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   const kacheln = list => { const by = new Map(); for (const t of list) { const k = ck(t.x, t.z); let L = by.get(k); if (!L) by.set(k, L = []); L.push(t); } return [...by.values()]; };
   for (const L of kacheln(W.buildings.concat(W.teile))) {
     const n = L.length, bgeo = bgeo0.clone(), aS = new Float32Array(n * 3), aI = new Float32Array(n * 4), bm = new THREE.InstancedMesh(bgeo, bmat, n);
-    L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; mt.compose(bp.set(b.x, 0.06, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw, b.h, vd)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([vw, b.h, vd], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
+    L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; if (GFX > 2 && b.style === 3) { b.dh = clamp(Math.min(vw, vd) * 0.34, 1.2, 4.6); b.hw = Math.max(2.3, b.h - b.dh); } const bh = b.hw ?? b.h; mt.compose(bp.set(b.x, 0.06, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw, bh, vd)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([vw, bh, vd], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
     bgeo.setAttribute('aSize', new THREE.InstancedBufferAttribute(aS, 3)); bgeo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(aI, 4));
     bm.castShadow = bm.receiveShadow = true; bm.computeBoundingSphere(); bm.boundingSphere.radius += 40; scene.add(bm);
+  }
+  /* ---- Grafikstufe 2: weicher Schatten am Hausfuß ---- */
+  const merk = (b, m, i) => { (b.extra || (b.extra = [])).push([m, i, mt.clone()]); };
+  if (GFX > 1) {
+    const RAND = 2.6, sg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const smat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      vertexShader: 'attribute vec2 aSz; varying vec2 vP; varying vec2 vS; void main(){ vP = position.xz * (aSz + ' + (RAND * 2).toFixed(1) + '); vS = aSz * 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vP; varying vec2 vS; void main(){ vec2 d = abs(vP) - vS; float e = length(max(d, 0.0)); float a = 1.0 - smoothstep(0.0, ' + RAND.toFixed(1) + ', e); gl_FragColor = vec4(0.03, 0.04, 0.07, a * a * 0.5); }' });
+    for (const L of kacheln(W.buildings.concat(W.teile))) { const geo = sg.clone(), aZ = new Float32Array(L.length * 2), m = new THREE.InstancedMesh(geo, smat, L.length);
+      L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; mt.compose(bp.set(b.x, 0.1, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw + RAND * 2, 1, vd + RAND * 2)); m.setMatrixAt(i, mt); aZ[i * 2] = vw; aZ[i * 2 + 1] = vd; merk(b, m, i); });
+      geo.setAttribute('aSz', new THREE.InstancedBufferAttribute(aZ, 2)); m.computeBoundingSphere(); m.renderOrder = 1; scene.add(m); }
+  }
+  /* ---- Grafikstufe 3: echte Satteldächer mit Überstand, Giebelwände und Schornsteine ---- */
+  if (GFX > 2) {
+    const U = 0.5, dv = [], gv = [];        // Dachflächen und Giebeldreiecke; First entlang x
+    const tri = (L, a, b, c) => L.push(...a, ...b, ...c), A = [-U, 0, U], B = [U, 0, U], Cc = [U, 0, -U], D = [-U, 0, -U], F0 = [-U, 1, 0], F1 = [U, 1, 0];
+    tri(dv, A, B, F1); tri(dv, A, F1, F0); tri(dv, Cc, D, F0); tri(dv, Cc, F0, F1); tri(gv, B, Cc, F1); tri(gv, D, A, F0);
+    const mkG = v => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); const uv = []; for (let i = 0; i < v.length; i += 3) uv.push(v[i] + 0.5, v[i + 1]); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; };
+    const dg = mkG(dv), gg = mkG(gv), dmat = new THREE.MeshStandardMaterial({ roughness: 0.82 }), gmat = new THREE.MeshStandardMaterial({ roughness: 0.9 }), kg = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), _dz = (dmat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDu = uv;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.94 + 0.06 * sin(vDu.y * 70.)) * (1.0 - 0.3 * smoothstep(0.93, 1.0, vDu.y)) * (1.0 - 0.18 * smoothstep(0.08, 0.0, vDu.y));'); }), kmat = new THREE.MeshStandardMaterial({ color: 0x8c5a48, roughness: 0.9 });
+    const ZIEGEL = [0xa8452c, 0x9c3f2a, 0xb5513a, 0x46484e, 0x3a3c42, 0x7d4a36, 0x8a3a2a];
+    for (const L0 of kacheln(W.buildings.concat(W.teile))) { const L = L0.filter(b => b.dh); if (!L.length) continue;
+      const md = new THREE.InstancedMesh(dg, dmat, L.length), mg = new THREE.InstancedMesh(gg, gmat, L.length), KL = L.filter(b => hash(b.seed * 977 | 0, 5) < 0.75 && Math.min(b.vw ?? b.w, b.vd ?? b.d) > 4), mk_ = KL.length ? new THREE.InstancedMesh(kg, kmat, KL.length) : null;
+      L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d, lx = vw >= vd, r = (b.vr ?? b.r ?? 0) + (lx ? 0 : Math.PI / 2), lang = lx ? vw : vd, kurz = lx ? vd : vw;
+        mt.compose(bp.set(b.x, 0.06 + b.hw - 0.12, b.z), bq.setFromAxisAngle(bY, r), bs.set(lang + 0.5, b.dh + 0.12, kurz + 0.9)); md.setMatrixAt(i, mt); md.setColorAt(i, col.set(pick(ZIEGEL, hash(b.seed * 613 | 0, 2))).multiplyScalar(0.9 + hash(b.seed * 331 | 0, 7) * 0.2)); merk(b, md, i);
+        mt.compose(bp.set(b.x, 0.06 + b.hw, b.z), bq, bs.set(lang, b.dh, kurz)); mg.setMatrixAt(i, mt); mg.setColorAt(i, col.set(b.col)); merk(b, mg, i); });
+      KL.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d, lx = vw >= vd, r = (b.vr ?? b.r ?? 0) + (lx ? 0 : Math.PI / 2), lang = lx ? vw : vd, kurz = lx ? vd : vw, ox = (hash(b.seed * 127 | 0, 1) - 0.5) * lang * 0.6, oz = (hash(b.seed * 53 | 0, 4) < 0.5 ? -1 : 1) * kurz * 0.14, c = Math.cos(r), s = Math.sin(r);
+        mt.compose(bp.set(b.x + ox * c + oz * s, 0.06 + b.hw + b.dh * 0.55, b.z - ox * s + oz * c), bq.setFromAxisAngle(bY, r), bs.set(0.6, b.dh * 0.45 + 0.9, 0.6)); mk_.setMatrixAt(i, mt); merk(b, mk_, i); });
+      for (const m of [md, mg, mk_]) if (m) { m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 40; scene.add(m); } }
   }
 
   /* ---- Fels: Steilhänge aus dem Geländemodell als Blöcke; Hangschattierung über dem flachen Boden ---- */
@@ -390,9 +443,9 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
 
   /* ---- Bäume ---- */
   const T0 = W.trees.filter(t => t.t === 0), T1 = W.trees.filter(t => t.t === 1), T2 = W.trees.filter(t => t.t === 2);
-  const leaf = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), aut = [0x4f7a2f, 0x5d8a33, 0x6b8f2e, 0x8a9a2e, 0xc9a227, 0xd08a1f, 0xc8641f, 0x55803a, 0xb5522a];
+  const leaf = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: GFX < 1 }), aut = [0x4f7a2f, 0x5d8a33, 0x6b8f2e, 0x8a9a2e, 0xc9a227, 0xd08a1f, 0xc8641f, 0x55803a, 0xb5522a];
   const inst = (geo, mat, list, f) => { for (const L of kacheln(list)) { const m = new THREE.InstancedMesh(geo, mat, L.length); L.forEach((t, i) => f(t, i, m)); m.castShadow = true; m.computeBoundingSphere(); scene.add(m); } };
-  const ico = new THREE.IcosahedronGeometry(1, G.isTouch ? 0 : 1); { const p = ico.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.36 * hash(Math.round(p.getX(i) * 50), Math.round(p.getY(i) * 50), Math.round(p.getZ(i) * 50)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } ico.computeVertexNormals(); }
+  const ico = new THREE.IcosahedronGeometry(1, GFX > 0 ? 2 : G.isTouch ? 0 : 1); { const p = ico.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.36 * hash(Math.round(p.getX(i) * 50), Math.round(p.getY(i) * 50), Math.round(p.getZ(i) * 50)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } ico.computeVertexNormals(); }
   inst(ico, leaf, T0, (t, i, m) => { const r = 2.5 * t.s; mt.makeRotationY(t.r * 6).scale(new THREE.Vector3(r, r * 0.7, r)).setPosition(t.x, 3.2 + r * 0.5, t.z); m.setMatrixAt(i, mt); m.setColorAt(i, col.set(pick(aut, t.r)).multiplyScalar(0.8 + hash(i, 3) * 0.4)); });
   inst(new THREE.CylinderGeometry(0.16, 0.26, 1, 5, 1, true).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x5d4a3a, roughness: 1 }), T0.concat(T1), (t, i, m) => { mt.makeScale(t.s, t.t ? 1.2 : 3.6 + t.s, t.s).setPosition(t.x, 0.15, t.z); m.setMatrixAt(i, mt); });
   inst(new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0), leaf, T1, (t, i, m) => { mt.makeScale(1.25 * t.s, 8.5 * t.s, 1.25 * t.s).setPosition(t.x, 0.9, t.z); m.setMatrixAt(i, mt); m.setColorAt(i, col.set(0x2c4f30).multiplyScalar(0.8 + t.r * 0.4)); });
