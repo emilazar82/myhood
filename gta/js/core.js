@@ -14,6 +14,8 @@ export const GFX = (() => { try { const q = new URLSearchParams(location.search)
 export const WAHR = (() => { try { const q = new URLSearchParams(location.search).get('w'); return q != null ? +q | 0 : 3; } catch (e) { return 3; } })();
 /** Innenräume schräg von vorn sehen statt senkrecht von oben: Kippwinkel in Grad, Standard 50; mit ?i=0 gibt es den alten Blick von oben */
 export const INNEN = (() => { try { const q = new URLSearchParams(location.search).get('i'); return q != null ? +q || 0 : 50; } catch (e) { return 50; } })();
+/** Machbarkeitstest: Kamera hinter Figur und Auto wie in einem 3D-Spiel (?k=1); nur zum Ansehen, die Steuerung bleibt wie bisher */
+export const KAM3 = (() => { try { return +(new URLSearchParams(location.search).get('k')) || 0; } catch (e) { return 0; } })();
 export const G = {
   t: 0, dt: 0, paused: true, started: false,
   tod: 13.6, night: 0, uNight: { value: 0 },

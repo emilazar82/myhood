@@ -1,5 +1,5 @@
 // TEHRAN 1405 – Start, Renderer, Tag/Nacht-Licht, Kamera, Hauptschleife
-import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff, GFX, INNEN } from './core.js';
+import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff, GFX, INNEN, KAM3 } from './core.js';
 import { W, buildWorld } from './world.js';
 import { FX, Sfx, Radio } from './fx.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle } from './actors.js';
@@ -76,6 +76,7 @@ function updateLight(dt) {
 }
 
 /* ---------------- Kamera ---------------- */
+let k3x = 0, k3z = 0;
 function updateCamera(dt) {
   const p = G.player, sp = Math.hypot(p.vx, p.vz), asp = camera.aspect; let H;
   if (!G.started) { const t = performance.now() / 1000; cx = p.x + Math.sin(t * 0.11) * 46 + 30; cz = p.z + Math.cos(t * 0.09) * 34 + 30; H = 150; G.camH = H; }
@@ -92,6 +93,12 @@ function updateCamera(dt) {
   const yK = Innen.b ? H : Math.max(H * Math.tan(FOV / 2 * Math.PI / 180) / Math.tan(FOV3 / 2 * Math.PI / 180), 70); camera.position.set(cx + sx - Math.cos(camA) * 0.01, yK, cz + sz - Math.sin(camA) * 0.01); camera.lookAt(cx + sx, 0, cz + sz);
   if (Innen.b && INNEN > 0 && G.started) { const w = INNEN * Math.PI / 180, ux = Math.cos(camA), uz = Math.sin(camA); camera.up.set(0, 1, 0); const v = H * 0.13, mx = cx + sx + ux * v, mz = cz + sz + uz * v; camera.position.set(mx - ux * H * Math.sin(w), H * Math.cos(w), mz - uz * H * Math.sin(w)); camera.lookAt(mx, 1.2, mz); }      // Puppenhaus-Blick: Kamera kippt nach hinten weg, die Steuerung bleibt gleich
   const vh = H * Math.tan(FOV / 2 * Math.PI / 180); G.viewR = vh * Math.hypot(1, asp) * 1.03;
+  if (KAM3 && G.started && !Innen.b) {      // Blick von hinten über Figur oder Auto
+    const v = p.inVeh, h = v ? v.h : p.h, fx = Math.cos(h), fz = Math.sin(h), ab = v ? 13 : 7, hoch = v ? 4.6 : 3.4;
+    k3x += (p.x - fx * ab - k3x) * Math.min(1, dt * 5); k3z += (p.z - fz * ab - k3z) * Math.min(1, dt * 5);
+    if (camera.fov !== 62) { camera.fov = 62; camera.near = 0.5; camera.far = 2600; camera.updateProjectionMatrix(); scene.background = new THREE.Color(0x9fc4e8); scene.fog = new THREE.Fog(0xb9d2e8, 260, 2200); }
+    camera.up.set(0, 1, 0); camera.position.set(k3x, hoch, k3z); camera.lookAt(p.x + fx * 12, 1.6, p.z + fz * 12); G.viewR = 420;
+  }
 }
 
 /* ---------------- Schleife ---------------- */
