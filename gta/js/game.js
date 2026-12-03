@@ -194,7 +194,7 @@ export function updateGame(dt) {
   if (frozen > 0) { frozen -= dt; if (frozen <= 0.6 && frozenFn) { frozenFn(); frozenFn = null; } if (frozen <= 0) $('fade').classList.remove('on'); }
   else { updateMission(dt); updateTaxi(dt); updateWorld(dt); Auftrag.update(dt); Leben.update(dt); }
   // Marker-Animation
-  for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; m.g.position.set(m.x, 0.3 + boden(m.x, m.z), m.z); } const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
+  for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; } m.g.position.set(m.x, 0.3 + boden(m.x, m.z), m.z); const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
 }
 const PFEIL = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗']; let ortN = '';
 /** "wo bin ich": Stadtteil und das nächste Wahrzeichen mit Richtung (Norden ist oben) und Entfernung in echten Metern */

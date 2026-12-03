@@ -303,7 +303,8 @@ Innen.betreten = function (o) {
   const niedrig = k => { if (!INNEN || k.h < 2.5 || k.y0 > 0.01) return false; const dick = Math.min(k.x1 - k.x0, k.z1 - k.z0); if (dick > 1.3) return false;
     if (k.x0 <= -hw + e && k.x1 < 0) return -nX > 0.3; if (k.x1 >= hw - e && k.x0 > 0) return nX > 0.3; if (k.z0 <= -hd + e && k.z1 < 0) return -nZ > 0.3; if (k.z1 >= hd - e && k.z0 > 0) return nZ > 0.3; return false; };
   for (const k of P.K) { const c = C(k.col), s = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6], h = niedrig(k) ? 0.3 : k.h; if (k.h <= 0.021) gb.flat(k.x0, k.z0, k.x1, k.z1, Y + k.y0, C(k.top)); else gb.box(k.x0, Y + k.y0, k.z0, k.x1, Y + k.y0 + h, k.z1, s, 1, C(k.top)); }
-  const grp = new THREE.Group(), m = new THREE.Mesh(gb.build(), MAT); grp.add(m); grp.position.set(o.x, o.y0 || 0, o.z); grp.rotation.y = o.R; G.scene.add(grp); Hoehe.innen = Hoehe.an ? (o.y0 || 0) : null;
+  const grp = new THREE.Group(), m = new THREE.Mesh(gb.build(), MAT); let yI = o.y0 || 0; if (Hoehe.an) { for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const [wx, wz] = zuWelt(o, i / 3 * (hw + 4), j / 3 * (hd + 4)); yI = Math.max(yI, hy(wx, wz) + 0.08); } }      // der Hausboden liegt über dem höchsten Geländepunkt unter dem Haus – sonst ragt am Hang der Boden von draußen ins Zimmer
+  grp.add(m); grp.position.set(o.x, yI, o.z); grp.rotation.y = o.R; G.scene.add(grp); Hoehe.innen = Hoehe.an ? yI : null;
   if (INNEN) {      // Bühne: dunkler Boden rings ums Haus und dunkle Wände an den Seiten, die von der Kamera wegzeigen – die Umgebung lenkt nicht mehr ab
     const dunkel = new THREE.MeshBasicMaterial({ color: 0x0b0e14, side: THREE.DoubleSide, fog: false }), F = 1500, m = 1.0, a = hw + m, b = hd + m;
     const fl = (w, h, x, y, z, rx, ry) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dunkel); q.position.set(x, y, z); q.rotation.set(rx, ry, 0); grp.add(q); };
