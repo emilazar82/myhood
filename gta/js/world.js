@@ -492,6 +492,7 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   wahrBauen(scene, W, addOBB); for (const o of W.buildings) if (o.eigen) { o.aus = true; gebZeigen(o, true); }
   new THREE.TextureLoader().load('relief.jpg', rt => { rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = 4;
     const rm = new THREE.Mesh(new THREE.PlaneGeometry(W.sx, W.sz).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor }));
+    rm.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = max(0.5 + (diffuseColor.rgb - 0.5) * 0.85, vec3(0.3));'); };      // Steilhänge nicht bis ins Schwarze abdunkeln
     rm.position.set(W.sx / 2, 0.075, W.sz / 2); rm.renderOrder = -1; scene.add(rm); });
 
   /* ---- Bäume ---- */
