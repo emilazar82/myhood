@@ -14,3 +14,7 @@ Stand 5: 14 × 8 km von Tiefenstein bis Weierbach, Mittel- und Kirchenbollenbach
 Stand 3: ganze Kernstadt (6 × 4 km, `python3 tools/gta_stadt.py stadt.json -4500 1500 -2050 1950`).
 
 Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar, Einkaufen an der Theke, Bank, eigenes Zuhause, Edelsteine (finden, schleifen, an der Börse verkaufen), Regen, Zeugen, Zug, Fußballspiel in Hammerstein; Fahndung in fünf Stufen bis zum Hubschrauber; Geschichte in sechs Kapiteln plus Nebenjobs.
+
+## Fremdmaterial
+
+- Automodelle: „Free Low Poly Vehicles Pack“ von Raphael Gonçalves (rgsdev), Lizenz CC0 – https://opengameart.org/content/free-low-poly-vehicles-pack (umgewandelt in `autos.bin`)

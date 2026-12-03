@@ -16,7 +16,7 @@ export const SPECS = {
   bus: { name: 'Linienbus', kind: 'bus', zaeh: 0.5, L: 11, Wd: 2.5, mass: 9000, max: 21, acc: 3.6, grip: 11, steer: 1.5, val: 20, cols: [0xc22a2a] },
   khavar: { name: 'Laster', kind: 'truck', zaeh: 0.5, L: 7.2, Wd: 2.3, mass: 6000, max: 23, acc: 4, grip: 11, steer: 1.7, val: 18, cols: [0x2f6f4f, 0xb5572a, 0x3b5f8f] },
   mini: { name: 'Knirps', kind: 'hatch', L: 3.3, Wd: 1.5, mass: 700, max: 27, acc: 8.5, grip: 16, steer: 3.3, val: 4, cols: [0xe2574c, 0xf2b01e, 0x4c9be2, 0xf4f4f0, 0x58b368] },
-  kombi: { name: 'Hunsrück Kombi', kind: 'hatch', L: 4.7, Wd: 1.76, mass: 1350, max: 36, acc: 8, grip: 15, steer: 2.4, val: 11, cols: [0x39424e, 0xbfc5cb, 0x1f2f4f, 0x6d2f2f, 0xf4f4f0] },
+  kombi: { name: 'Hunsrück Kombi', kind: 'hatch', L: 4.7, Wd: 1.76, mass: 1350, max: 36, acc: 8, grip: 15, steer: 2.4, val: 11, cols: [0x2f5fa8, 0xbfc5cb, 0x39424e, 0x8a2f2f, 0xf4f4f0] },
   van: { name: 'Transporter', kind: 'van', L: 5.2, Wd: 1.95, mass: 2100, max: 30, acc: 6, grip: 13, steer: 2.1, val: 13, zaeh: 0.7, cols: [0xf4f4f0, 0xf4f4f0, 0xd9a21e, 0x2f6fd0, 0x8b9097] },
   cabrio: { name: 'Nahe Cabrio', kind: 'cabrio', L: 4.2, Wd: 1.72, mass: 1050, max: 46, acc: 12, grip: 19, steer: 2.9, val: 38, cols: [0xc21d2b, 0xf5f5f5, 0x1b1b1f, 0x1f5fa8, 0xd4a017] },
   oldi: { name: 'Oldtimer', kind: 'sedan', L: 4.6, Wd: 1.7, mass: 1300, max: 24, acc: 4.5, grip: 12, steer: 2.2, val: 55, cols: [0x7fb7a8, 0xe9d9a6, 0x8a1f1f, 0x1c1c1f, 0xd7b9c4] },
@@ -34,6 +34,26 @@ const out = { x: 0, z: 0, nx: 0, nz: 0 };
 
 /* ---------------- Fahrzeugmodelle ---------------- */
 const geoCache = {};
+/* ---- Fertige Automodelle (Free Low Poly Vehicles Pack von rgsdev, CC0), aus autos.bin: je Modell Lack als eigene Gruppe, alles Übrige mit festen Farben ---- */
+const MODELL = { paykar: 'Sedan', soren: 'Sedan', parsa: 'Muscle_2', saba: 'Hatchback', mini: 'Hatchback', kombi: 'Hatchback', taxi: 'Taxi', vanet: 'Pickup', alborz: 'SUV', gt: 'Sports', cabrio: 'Roadster', oldi: 'Muscle', bus: 'Bus', khavar: 'Truck', van: 'Van', polis: 'Police_Sedan', polis2: 'Police_Sports' };
+const M3 = {}, BREIT = { Bus: 1.0, Truck: 1.0 }, FARBE = { '82,5,5': [0.6, 0.02, 0.02], '5,5,5': [0.012, 0.012, 0.014], '24,30,48': [0.03, 0.045, 0.07], '168,159,202': [0.55, 0.56, 0.6], '255,242,255': [0.9, 0.9, 0.9], '5,12,128': [0.03, 0.12, 0.8] };
+let restMat3 = null;
+export async function ladeAutos() {
+  if (new URLSearchParams(location.search).get('a') === '0') return;
+  try { const buf = await (await fetch('autos.bin')).arrayBuffer(), dv = new DataView(buf), hl = dv.getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let nv = 0; for (const k of kopf) for (const g of k.g) nv += g[1];
+    const P = new Int16Array(buf, 4 + hl, nv * 3), N = new Int8Array(buf, 4 + hl + nv * 6, nv * 3); let o = 0;
+    for (const k of kopf) { let n = 0; for (const g of k.g) n += g[1]; const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { pos[i] = P[o * 3 + i] / 16000; nor[i] = N[o * 3 + i] / 127; }
+      const geo = new THREE.BufferGeometry(); let s = 0, lack = 0; for (const [key, cnt] of k.g) { if (key === 'LACK') lack = cnt; const c = key === 'LACK' ? [1, 1, 1] : FARBE[key] || key.split(',').map(x => x / 255); for (let i = s; i < s + cnt; i++) { col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; } s += cnt; }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (lack) geo.addGroup(0, lack, 0); geo.addGroup(lack, n - lack, 1); geo.computeBoundingSphere(); M3[k.n] = { geo, b: k.b, h: k.h }; o += n; }
+    restMat3 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });      // kein Metallglanz: ohne Spiegelumgebung würde er die Flächen nur abdunkeln
+  } catch (e) { console.warn('Automodelle nicht geladen – es bleiben die einfachen Wagen', e); }
+}
+/** Modell für einen Fahrzeugtyp: Länge wie im Fahrverhalten, Breite etwas schmaler als im Original, damit der Wagen zur Fahrspur und zur Kollision passt */
+function modell3(type, col) {
+  const m = M3[MODELL[type]]; if (!m) return null; const sp = SPECS[type], kb = Math.min(m.b * sp.L, sp.Wd * (BREIT[MODELL[type]] || 1.22)) / (m.b * sp.L), pol = sp.kind === 'police';
+  const lack = new THREE.MeshStandardMaterial({ color: pol ? 0x1f4fa0 : col, roughness: 0.42, metalness: 0.08 }), mesh = new THREE.Mesh(m.geo, [lack, restMat3]); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; mesh.userData.lack = lack; return mesh;
+}
+
 function carGeo(type, hex) {
   const key = type + hex; if (geoCache[key]) return geoCache[key];
   const s = SPECS[type], L = s.L, Wd = s.Wd, b = new GeoB(), l = new GeoB(), bc = C(hex), gl = C(0x0c141d), dk = C(0x1a1b1e), k = s.kind, hl = [1, 0.93, 0.7], tl = [1, 0.07, 0.04];
@@ -99,7 +119,7 @@ export function initActors(scene) {
 let FZID = 0;
 export function spawnVehicle(type, x, z, h, o = {}) {
   const spec = SPECS[type], col = o.col ?? pick(spec.cols, Math.random()), gg = carGeo(type, col), grp = new THREE.Group();
-  const body = new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights);
+  const m3 = modell3(type, col), body = m3 || new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights); if (m3) lights.visible = false;
   const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone);
   const n = spec.L > 6 ? 5 : 3, r = spec.Wd * 0.54, offs = []; for (let i = 0; i < n; i++) offs.push(-(spec.L / 2 - r) + (spec.L - 2 * r) * i / (n - 1));
   const v = { id: ++FZID, type, spec, col, x, z, h, vx: 0, vz: 0, av: 0, steer: 0, steerIn: 0, throttle: 0, brake: 0, hb: false, health: 100, driver: o.driver || null, ai: o.ai || null, grp, body, lights, cone, offs, cr: r, pristine: true, wreck: false, burn: 0, hitT: 9, sk: null, horn: false, roll: 0 };
@@ -113,15 +133,16 @@ export function spawnVehicle(type, x, z, h, o = {}) {
     v.bar = [0x2060ff, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
     v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.3; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
   }
+  if (m3 && v.bar) v.bar.forEach(b => { b.position.x = -spec.L * 0.02; b.position.y = m3.scale.y * M3[MODELL[type]].h - 0.03; });
   grp.position.set(x, 0, z); grp.rotation.y = -h; G.scene.add(grp); G.vehicles.push(v); return v;
 }
 export function removeVehicle(v) {
-  const i = G.vehicles.indexOf(v); if (i >= 0) G.vehicles.splice(i, 1); G.scene.remove(v.grp);
+  const i = G.vehicles.indexOf(v); if (i >= 0) G.vehicles.splice(i, 1); G.scene.remove(v.grp); if (v.body.userData.lack) v.body.userData.lack.dispose();
   if (v.bar) { v.bar.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); v.glow.material.dispose(); }
   if (v.slot) { if (v.pristine) slotState.delete(v.slot); }
   v.gone = true;
 }
-export function recolor(v) { let c = v.col, k = 0; const pal = [0xc21d2b, 0x1f2f4f, 0xf4f4f0, 0x16171a, 0x0d7a6f, 0xd4a017, 0x6d7278, 0x7b1c24, 0x2e8b57]; while (c === v.col && k++ < 9) c = pick(pal, Math.random()); v.col = c; v.body.geometry = carGeo(v.type, c).body; }
+export function recolor(v) { let c = v.col, k = 0; const pal = [0xc21d2b, 0x1f2f4f, 0xf4f4f0, 0x16171a, 0x0d7a6f, 0xd4a017, 0x6d7278, 0x7b1c24, 0x2e8b57]; while (c === v.col && k++ < 9) c = pick(pal, Math.random()); v.col = c; if (v.body.userData.lack) v.body.userData.lack.color.set(c); else v.body.geometry = carGeo(v.type, c).body; }
 export function clearAround(x, z, r) { for (const v of G.vehicles.slice()) if (v.driver !== 'player' && !v.mission && Math.hypot(v.x - x, v.z - z) < r) removeVehicle(v); }
 
 /* ---------------- Fahndung ---------------- */
