@@ -80,10 +80,11 @@ function updateCamera(dt) {
   const p = G.player, sp = Math.hypot(p.vx, p.vz), asp = camera.aspect; let H;
   if (!G.started) { const t = performance.now() / 1000; cx = p.x + Math.sin(t * 0.11) * 46 + 30; cz = p.z + Math.cos(t * 0.09) * 34 + 30; H = 150; G.camH = H; }
   else {
-    H = (Innen.b ? Innen.camH : p.onFoot ? 92 : (G.isTouch ? 88 : 104) + Math.min(sp, 46) * (G.isTouch ? 0.7 : 1.3)) * zoom; if (asp < 1) H *= 1 + (1 / asp - 1) * (G.isTouch && !p.onFoot && !Innen.b ? 0.25 : 0.5);
+    H = (Innen.b ? Innen.camH : p.onFoot ? 92 : (G.isTouch ? 88 : 104) + Math.min(sp, 46) * (G.isTouch ? 0.7 : 1.3) + (p.schnell ? 26 : 0)) * zoom; if (asp < 1) H *= 1 + (1 / asp - 1) * (G.isTouch && !p.onFoot && !Innen.b ? 0.25 : 0.5);
     G.camH += (H - G.camH) * Math.min(1, dt * (H > G.camH ? 2.4 : 1.4)); H = G.camH;
     const dreh = G.isTouch && G.strg === 'dreh' && !!p.inVeh && !Innen.b, k = p.onFoot ? 0.25 : dreh ? 0.2 : G.isTouch ? 0.5 : 0.55; camA += angDiff(camA, dreh ? p.inVeh.h : -Math.PI / 2) * Math.min(1, dt * (dreh ? 3.4 : 5)); G.camA = camA;
-    const fest = G.isTouch && !!p.inVeh && !dreh && !Innen.b, vor = dreh ? H * 0.115 : fest ? H * 0.07 * Math.min(1, sp / 6) : 0, va = dreh ? camA : p.inVeh ? p.inVeh.h : 0, tr = dreh ? 2.6 : 1.4; let zx = p.vx * k + Math.cos(va) * vor, zz = p.vz * k + Math.sin(va) * vor; if (fest) { const gr = H * 0.268 * 0.3 * Math.min(1, sp / 8); zx = clamp(Math.cos(va) * H, -gr * asp, gr * asp); zz = clamp(Math.sin(va) * H, -gr, gr); } lax += (zx - lax) * Math.min(1, dt * tr); laz += (zz - laz) * Math.min(1, dt * tr);
+    const fest = G.isTouch && !!p.inVeh && !dreh && !Innen.b, vor = dreh ? H * 0.115 : fest ? H * 0.07 * Math.min(1, sp / 6) : 0, va = dreh ? camA : p.inVeh ? p.inVeh.h : 0, tr = dreh ? 2.6 : 1.4; let zx = p.vx * k + Math.cos(va) * vor, zz = p.vz * k + Math.sin(va) * vor; if (fest) { const gr = H * 0.268 * 0.3 * Math.min(1, sp / 8); zx = clamp(Math.cos(va) * H, -gr * asp, gr * asp); zz = clamp(Math.sin(va) * H, -gr, gr); } { const vh_ = H * 0.268, gx = vh_ * asp * 0.42, gz = vh_ * 0.42; zx = clamp(zx, -gx, gx); zz = clamp(zz, -gz, gz); }      // Vorausblick nie weiter als knapp die halbe Bildhälfte – sonst fährt das Auto bei hohem Tempo aus dem Bild
+    lax += (zx - lax) * Math.min(1, dt * tr); laz += (zz - laz) * Math.min(1, dt * tr);
     cx += (p.x + lax - cx) * Math.min(1, dt * 9); cz += (p.z + laz - cz) * Math.min(1, dt * 9);
   }
   let sx = 0, sz = 0; if (G.shake > 0.01) { sx = (Math.random() - 0.5) * G.shake * 2.2; sz = (Math.random() - 0.5) * G.shake * 2.2; G.shake *= Math.exp(-5 * dt); }
