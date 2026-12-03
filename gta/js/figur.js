@@ -27,6 +27,9 @@ export async function ladeFiguren() {
     for (const k of ['m', 'w']) { GEO[k] = koerperGeo(d[k].geo); HAAR[k] = {}; for (const n in d[k].haar) HAAR[k][n] = haarGeo(d[k].haar[n]); }
     for (const n in d.clips) { const c = d.clips[n]; CLIP[n] = { d: c.d, n: c.n, v: c.v || 0, q: i16(c.q), p: c.p ? i16(c.p) : null, loop: !/tot|schlag|kreuz|treffer|kopf|schuss|nimm/.test(n) }; const C = CLIP[n]; if (C.p && /jog|renn/.test(n)) { let mn = 1e9; for (let k = 2; k < C.p.length; k += 3) mn = Math.min(mn, C.p[k]); C.zmin = mn * 1e-4; C.dz = 0.55; } }
     baue('tritt', 0.7, Figur.TRITT);
+    { const fest = d => { const o = {}; for (const k in d) o[k] = [[0, ...d[k]], [1, ...d[k]]]; return o; };      // Haltung auf dem Zweirad: sitzend mit den Händen am Lenker; auf dem Tretroller stehend
+      baue('rad', 1, fest({ thigh_l: [-1.25, 0, 0], thigh_r: [-1.25, 0, 0], calf_l: [1.45, 0, 0], calf_r: [1.45, 0, 0], spine_01: [0.3, 0, 0], upperarm_l: [1.0, 0, 0], upperarm_r: [1.0, 0, 0] }));
+      baue('roll', 1, fest({ thigh_l: [-0.2, 0, 0], thigh_r: [-0.1, 0, 0], calf_l: [0.3, 0, 0], calf_r: [0.2, 0, 0], spine_01: [0.12, 0, 0], upperarm_l: [0.85, 0, 0], upperarm_r: [0.85, 0, 0] })); }
     Figur.bereit = true; return true;
   } catch (e) { console.warn('Figuren', e); return false; }
 }

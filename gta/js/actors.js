@@ -31,6 +31,8 @@ export const SPECS = {
   polis2: { name: 'Autobahnpolizei', kind: 'police', L: 4.6, Wd: 1.8, mass: 1400, max: 57, acc: 15.5, grip: 21, steer: 2.9, val: 0, cols: [0xc9ced2] },
   polis: { name: 'Streifenwagen', kind: 'police', L: 4.5, Wd: 1.74, mass: 1300, max: 45, acc: 12, grip: 18, steer: 2.8, val: 0, cols: [0xf7f7f5] },
 };
+/* Größe: die Figuren sind 2,55 hoch (1,75 m) – damit ein Wagen daneben stimmt, wachsen alle Fahrzeuge im selben Maß; Busse und Laster etwas weniger, damit sie durch die Kurven kommen */
+for (const k in SPECS) { const f = SPECS[k].kind === 'bus' || SPECS[k].kind === 'truck' ? 1.2 : 1.42; SPECS[k].L *= f; SPECS[k].Wd *= f; SPECS[k].gr = f; }
 const TR_N = ['alborz', 'gt', 'parsa', 'soren', 'cabrio', 'taxi', 'saba', 'alborz', 'parsa', 'motorrad', 'kombi'], TR_S = ['paykar', 'mini', 'vanet', 'saba', 'taxi', 'van', 'khavar', 'saba', 'paykar', 'oldi', 'roller'], TR_M = ['saba', 'soren', 'parsa', 'paykar', 'taxi', 'kombi', 'vanet', 'soren', 'alborz', 'bus', 'khavar', 'mini', 'polis', 'van', 'motorrad', 'roller'];
 const ZWEI = ['fahrrad', 'fahrrad', 'escooter', 'roller', 'motorrad', 'fahrrad', 'traktor', 'oldi', 'cabrio', 'escooter', 'mini'];      // was zusätzlich am Straßenrand steht
 const out = { x: 0, z: 0, nx: 0, nz: 0 };
@@ -51,14 +53,14 @@ async function ladeAutos2() {
 }
 /* ---- Detailmodelle mit vier einzelnen Rädern (Low-Poly-Autos von Daniel Zhabotinsky, CC-BY 4.0, sketchfab.com/DanielZhabotinsky), aus autos3.json; höchster Vorrang ---- */
 const STRASSE = 0.09;      // Höhe der Fahrbahn über null: die Räder stehen darauf, nicht darin
-const SFM = { paykar: 'Murphy', soren: 'Tozzo', parsa: 'Phoenix', saba: 'Kiri', mini: 'Kiri', kombi: 'Kombi', taxi: 'Taxi', vanet: 'Pickup', alborz: 'Canyon', gt: 'Stinger', van: 'Van', khavar: 'Pritsche', polis: 'Streife', polis2: 'Thunder' }, S3 = {};
+const SFM = { paykar: 'Murphy', soren: 'Tozzo', parsa: 'Phoenix', saba: 'Kiri', mini: 'Kiri', kombi: 'Kombi', taxi: 'Taxi', vanet: 'Pickup', alborz: 'Canyon', gt: 'Stinger', van: 'Van', khavar: 'Pritsche', polis: 'Streife', polis2: 'Thunder', fahrrad: 'Rad', escooter: 'EScooter', roller: 'Vespa', motorrad: 'Chopper' }, S3 = {};
 const NAH = () => (G.isTouch ? 55 : 95);      // bis hierhin das Detailmodell, dahinter das einfache – ein Detailwagen hat gut 12 000 Dreiecke
 async function ladeAutos3() {
   try { const d = await (await fetch('autos3.json')).json(), by = s => { const r = atob(s), u = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) u[i] = r.charCodeAt(i); return u; }, tx = u => new Promise(ok => new THREE.TextureLoader().load(u, x => { x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.flipY = false; ok(x); }, undefined, () => ok(null)));
     const geo = e => { const q = new Int16Array(by(e.p).buffer), pos = new Float32Array(q.length); for (let i = 0; i < q.length; i++) pos[i] = q[i] / 30000; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(by(e.nr).buffer), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(by(e.uv).buffer), 2, true)); g.setIndex(new THREE.BufferAttribute(e.i32 ? new Uint32Array(by(e.ix).buffer) : new Uint16Array(by(e.ix).buffer), 1)); e.grp.forEach(([s, n, m]) => g.addGroup(s, n, m)); g.computeBoundingSphere(); return g; };
     const T = {}; await Promise.all(Object.keys(d.t || {}).map(async k => { T[k] = await tx(d.t[k]); }));
     for (const k in d.m) { const m = d.m[k], mats = []; for (const a of m.mats) { const map = a.tex ? T[a.tex] || null : null; mats.push(a.art === 'glas' ? new THREE.MeshStandardMaterial({ color: 0x0e1820, roughness: 0.15, metalness: 0 }) : new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : a.farbe, roughness: a.art === 'lack' ? 0.4 : Math.max(0.45, a.rau), metalness: 0, alphaTest: a.art === 'alpha' ? 0.5 : 0, polygonOffset: a.art === 'alpha', polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); }
-      S3[k] = { geo: geo(m.koerper), mats, lack: m.mats.findIndex(a => a.art === 'lack' && !a.tex), b: m.b, h: m.h, raeder: m.raeder.map(r => ({ geo: geo(r), c: r.c, r: r.r })) }; }
+      S3[k] = { geo: geo(m.koerper), mats, lack: m.mats.findIndex(a => a.art === 'lack' && (!a.tex || a.toen)), b: m.b, h: m.h, raeder: m.raeder.map(r => ({ geo: geo(r), c: r.c, r: r.r })) }; }
   } catch (e) { console.warn('Detailmodelle nicht geladen – es bleiben die bisherigen', e); }
 }
 const psxNr = (m, col) => (((col >>> 0) % 9973) + (col >>> 16)) % m.t.length;
@@ -162,7 +164,7 @@ export function spawnVehicle(type, x, z, h, o = {}) {
     const rd = new THREE.Group(), jc = pick([0x2f3b55, 0x8a3b3b, 0x1c1c1f, 0xd9a21e, 0x4a7a4a, 0xf4f4f0], Math.random()), steh = spec.sub === 'scooter', sx = spec.sub === 'scooter' ? 0 : -0.25;
     const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, steh ? 0.8 : 0.62, 0.52), new THREE.MeshStandardMaterial({ color: jc, roughness: 0.8 })); t1.position.set(sx + 0.08, steh ? 1.0 : 1.2, 0); t1.rotation.z = steh ? 0 : -0.25;
     const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.32), new THREE.MeshStandardMaterial({ color: spec.still ? 0xd9a47a : 0x15171b, roughness: 0.5 })); t2.position.set(sx + 0.2, steh ? 1.56 : 1.66, 0);
-    t1.castShadow = true; rd.add(t1, t2); rd.visible = false; body.add(rd); v.rider = rd;
+    t1.castShadow = true; rd.add(t1, t2); rd.visible = false; if (m3) rd.scale.setScalar(1 / m3.scale.y * (spec.gr || 1)); else rd.scale.setScalar(spec.gr || 1); body.add(rd); v.rider = rd;
   }
   if (spec.kind === 'police') {
     v.bar = [0x2060ff, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
@@ -337,7 +339,7 @@ function initPeds(scene) { figScene = scene;
   ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x19f5d5, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); ring.position.y = 0.25; ring.renderOrder = 4; scene.add(ring);
 }
 const FSLOT = [], FMAX = (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) ? 8 : 16, fnah = []; let figT = 0, figScene = null;
-function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, rueck = sp > 0.35 && ((q.vx || 0) * Math.cos(q.h) + (q.vz || 0) * Math.sin(q.h)) < -0.3 ? -1 : 1;
+function figAnim(q, dt) { if (q.rad) { const an = q.an || (q.an = { c: 'fahr', t: 0, pc: 'fahr', pt: 0, bl: 0, kipp: 0 }); an.c = an.pc = q.rad.type === 'escooter' ? 'roll' : 'rad'; an.t += dt; an.pt += dt; return an; } const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, rueck = sp > 0.35 && ((q.vx || 0) * Math.cos(q.h) + (q.vz || 0) * Math.sin(q.h)) < -0.3 ? -1 : 1;
   if (an.c === 'tot' && !unten && !an.auf) { an.auf = true; an.t = Math.min(an.t, 1.75); }      // wieder aufstehen: die Sturzbewegung läuft rückwärts
   if (unten) an.auf = false;
   const c = unten || an.auf ? 'tot' : q.sitz && sp < 0.35 ? 'sitz' : sp < 0.35 ? 'steh' : sp < 2.5 ? 'geh' : sp < 5.6 ? 'jog' : 'renn';
@@ -346,11 +348,14 @@ function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random
   else an.t += dt * (c === 'tot' ? 1.55 : c === 'steh' || c === 'sitz' ? 1 : rueck * clamp(sp / clipTempo(c), c === 'geh' ? 0.8 : 0.75, c === 'geh' ? 2.0 : 1.5));
   if (q.akt) { const k = q.akt, d = clipDauer(k.c); k.t += dt * (k.r || 1); if (k.t >= d || unten) q.akt = null; else { k.w = clamp(Math.min((k.t - (k.t0 || 0)) / 0.07, (d - k.t) / 0.18), 0, 1); k.oben = sp > 0.6 || k.nurOben; } }
   an.kipp = 0; an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
+const SITZ = { fahrrad: [-0.2, 0.02], roller: [-0.16, -0.22], motorrad: [-0.2, -0.3], escooter: [-0.14, 0.1] };      // Sitz: Anteil der Länge hinter der Mitte, Höhe
 function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !figScene) return; const p = G.player, dt = clamp(G.t - figT, 0, 0.1); figT = G.t; fnah.length = 0;
   for (const q of G.peds) { if (q.inVeh) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (q.isPlayer || d < 7225) { q.fd = q.isPlayer ? -1 : d; fnah.push(q); } }
+  for (const v of G.vehicles) { if (!v.rider) continue; const q = v.fq || (v.fq = { rad: v, c0: pick([0x2f3b55, 0x8a3b3b, 0x1c1c1f, 0xd9a21e, 0x4a7a4a, 0xf4f4f0], Math.random()), c2: pick([0x23262d, 0x2f3b55, 0x4a4036], Math.random()) }); q.fz = 0; if (!v.driver || v.wreck) continue;      // wer auf einem Zweirad sitzt, bekommt eine richtige Figur statt der Klötze
+    const spieler = v.driver === 'player'; if (q.isPlayer !== spieler) { q.isPlayer = spieler; q.stil = null; } const c = Math.cos(v.h), s = Math.sin(v.h), sp = SITZ[v.type] || SITZ.roller; q.x = v.x + c * sp[0] * v.spec.L; q.z = v.z + s * sp[0] * v.spec.L; q.h = v.h; q.sy = sp[1]; const d = (v.x - p.x) ** 2 + (v.z - p.z) ** 2; if (spieler || d < 7225) { q.fd = spieler ? -1 : d; fnah.push(q); } }
   fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
   for (let i = 0; i < fnah.length; i++) { const q = fnah[i], f = FSLOT[i] || (FSLOT[i] = figurNeu(figScene)); q.fz = 1; if (!q.stil) q.stil = q.isPlayer ? stilSpieler() : stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); figurStil(f, q.stil); const an = figAnim(q, dt), liegt = an.kipp * an.kipp * (3 - 2 * an.kipp);
-    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, boden(q.x, q.z) + 0.15 + 0.1 * sz, q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
+    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, boden(q.x, q.z) + 0.15 + 0.1 * sz + (q.rad ? q.sy : 0), q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
   for (let i = fnah.length; i < FSLOT.length; i++) figurAus(FSLOT[i]); }
 function renderPeds() {
   let n = 0, na = 0, nl = 0; const S = 1.3; figuren();
@@ -654,7 +659,7 @@ export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2, radDt = clamp(G.t - radT, 0, 0.1), kx = G.camera ? G.camera.position.x : G.player.x, kz = G.camera ? G.camera.position.z : G.player.z, nah2 = NAH() * NAH(); radT = G.t;
   for (const v of G.vehicles) {
     v.grp.position.set(v.x, boden(v.x, v.z), v.z); v.grp.rotation.y = -v.h; if (Hoehe.an) { const c = Math.cos(v.h), s = Math.sin(v.h), L2 = v.spec.L * 0.32, B2 = v.spec.Wd * 0.4, hv = boden(v.x + c * L2, v.z + s * L2), hh = boden(v.x - c * L2, v.z - s * L2), hr = boden(v.x - s * B2, v.z + c * B2), hl = boden(v.x + s * B2, v.z - c * B2), nick = Math.atan2(hv - hh, 2 * L2), kipp = -Math.atan2(hr - hl, 2 * B2), k = Math.min(1, radDt * 12); v.nick = (v.nick || 0) + (nick - (v.nick || 0)) * k; v.kipp = (v.kipp || 0) + (kipp - (v.kipp || 0)) * k; v.grp.rotation.z = v.nick; v.grp.rotation.x = v.kipp; v.grp.position.y = (hv + hh + hr + hl) / 4; }      // der Wagen liegt mit allen vier Rädern auf dem Hang
-    { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck; v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
+    { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
     if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();
