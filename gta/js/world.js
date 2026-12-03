@@ -267,7 +267,7 @@ export function buildWorld(scene) {
     if (hof) { col = pick([0x6b4a32, 0x7a5a3c, 0x5a4030, 0x8a6a4a, 0x94785a], R()); lit = 0.03; } else if (gew && !klein) { col = pick(PAL.gewerbe, R()); lit = 0.3; }
     if (!kirche && !/schloss|burg/i.test(b.n || '')) { if (b.df) { if (style === 3) style = a > 420 || gew ? 0 : 1; } else style = 3; }
     if (!kirche && !klein && !hof && ((b.pk && SHOP.test(b.pk)) || (f === '2000' && a < 600 && R() < 0.4))) { shop = 1; lit = 0.7; }
-    const t = WAHR && /Felsenkirche/i.test(b.n || '') ? 0 : b.t || 0, RR = b.r + t * Math.PI / 2;      // die Felsenkirche betritt man von der Stadtseite (Tunnel)
+    const t = WAHR && /Felsenkirche/i.test(b.n || '') ? 0 : WAHR > 2 && /Schloss Oberstein/i.test(b.n || '') ? 3 : b.t || 0, RR = b.r + t * Math.PI / 2;      // die Felsenkirche betritt man von der Stadtseite (Tunnel)
     const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [], teile: [] };
     // Firstrichtung: bei länglichen Häusern entlang der langen Seite, sonst wie in den Daten (g = quer zur w-Achse)
     if (style === 3 && Math.max(b.w, b.d) / Math.min(b.w, b.d) < 1.6 && (b.g ? b.w >= b.d : b.d > b.w)) { o.vw = b.d; o.vd = b.w; o.vr = b.r + Math.PI / 2; }
