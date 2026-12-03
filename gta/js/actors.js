@@ -3,6 +3,8 @@ import { THREE, G, GeoB, C, clamp, angDiff, hash, pick, In } from './core.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
 import { Innen } from './innen.js';
 import { FX, Sfx } from './fx.js';
+import { Figur, ladeFiguren, figurNeu, figurStil, figurPose, figurAus, stilAus, stilSpieler, clipDauer } from './figur.js';
+export { ladeFiguren };
 
 export const SPECS = {
   paykar: { name: 'Nahe 1600', kind: 'sedan', L: 4.3, Wd: 1.66, mass: 1000, max: 29, acc: 6.5, grip: 15, steer: 2.5, val: 6, cols: [0xf2efe6, 0xe9e2cf, 0xb9c4c9, 0x8a1f1f, 0x2e5d8a, 0xd7c690, 0x5f7a52] },
@@ -280,16 +282,26 @@ function aiCop(v, dt) {
 const PMAX = 72, pedM = {}, pm = new THREE.Matrix4(), pb = new THREE.Matrix4(), pq = new THREE.Quaternion(), pe = new THREE.Euler(), pv = new THREE.Vector3(), ps1 = new THREE.Vector3(1, 1, 1), pc = new THREE.Color();
 const CLOTH = [0x2b2f3a, 0x4a5568, 0x7b6a58, 0x8a2f3a, 0x2f5d50, 0xc9b79c, 0x1f2a44, 0x6b4e71, 0x9aa0a6, 0xd8d2c4, 0x355e7a, 0x8c5a2b], HEAD = [0x1a1410, 0x2a1e16, 0x3a3a3a, 0x0f0f10, 0x7a1830, 0x2f5d8a, 0xd8c9a8, 0x355e3b, 0x101014, 0x5b3a8a, 0x6e6e6e], LEG = [0x1c1f26, 0x2a3140, 0x3b3b3b, 0x4a3f35, 0x202838];
 let ring;
-function initPeds(scene) {
+function initPeds(scene) { figScene = scene;
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85 }), mk = (g) => { const m = new THREE.InstancedMesh(g, mat, PMAX); m.castShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); return m; };
   pedM.torso = mk(new THREE.BoxGeometry(0.3, 0.62, 0.56)); pedM.head = mk(new THREE.SphereGeometry(0.17, 8, 6));
   pedM.arm = mk(new THREE.BoxGeometry(0.13, 0.56, 0.13).translate(0, -0.28, 0)); pedM.leg = mk(new THREE.BoxGeometry(0.17, 0.78, 0.18).translate(0, -0.39, 0));
   ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x19f5d5, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); ring.position.y = 0.25; ring.renderOrder = 4; scene.add(ring);
 }
+const FSLOT = [], FMAX = (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) ? 8 : 16, fnah = []; let figT = 0, figScene = null;
+function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, c = sp < 0.35 || unten ? 'steh' : sp < 3.2 ? 'geh' : sp < 7.5 ? 'jog' : 'renn';
+  if (c !== an.c) { const gang = x => x === 'geh' || x === 'jog' || x === 'renn'; an.pc = an.c; an.pt = an.t; an.t = gang(c) && gang(an.c) ? (an.t / clipDauer(an.c) % 1) * clipDauer(c) : an.t; an.c = c; an.bl = 1; }
+  an.t += dt * (c === 'geh' ? clamp(sp / 2.0, 0.6, 1.6) : c === 'jog' ? clamp(sp / 5.4, 0.7, 1.4) : c === 'renn' ? clamp(sp / 9, 0.8, 1.4) : 1); an.kipp = clamp((an.kipp || 0) + (unten ? dt * 4.5 : -dt * 2.5), 0, 1); an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
+function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !figScene) return; const p = G.player, dt = clamp(G.t - figT, 0, 0.1); figT = G.t; fnah.length = 0;
+  for (const q of G.peds) { if (q.inVeh) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (q.isPlayer || d < 7225) { q.fd = q.isPlayer ? -1 : d; fnah.push(q); } }
+  fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
+  for (let i = 0; i < fnah.length; i++) { const q = fnah[i], f = FSLOT[i] || (FSLOT[i] = figurNeu(figScene)); q.fz = 1; if (!q.stil) q.stil = q.isPlayer ? stilSpieler() : stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); figurStil(f, q.stil); const an = figAnim(q, dt), liegt = an.kipp * an.kipp * (3 - 2 * an.kipp);
+    figurPose(f, q.x, 0.15, q.z, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt); }
+  for (let i = fnah.length; i < FSLOT.length; i++) figurAus(FSLOT[i]); }
 function renderPeds() {
-  let n = 0, na = 0, nl = 0; const S = 1.3;
+  let n = 0, na = 0, nl = 0; const S = 1.3; figuren();
   for (const q of G.peds) {
-    if (q.inVeh || n >= PMAX) continue; const down = q.state === 'down';
+    if (q.inVeh || q.fz || n >= PMAX) continue; const down = q.state === 'down';
     pe.set(0, -q.h, down ? Math.PI / 2 : 0, 'YXZ'); pq.setFromEuler(pe); pb.compose(pv.set(q.x, down ? 0.45 : 0.16, q.z), pq, ps1.set(S, S, S));
     const sw = down ? 0.5 : Math.sin(q.ph) * clamp(q.sp / 3, 0, 1) * 0.75;
     pm.makeTranslation(0, 1.1, 0).premultiply(pb); pedM.torso.setMatrixAt(n, pm); pedM.torso.setColorAt(n, pc.set(q.c0));
