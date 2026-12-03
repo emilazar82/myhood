@@ -434,10 +434,13 @@ function updatePlayer(dt) {
     v.brake = 0; v.hb = In.kHb || (G.isTouch && G.strg !== 'einfach' ? !!(In.held.gas && In.held.brems) : In.hb); v.horn = In.kHorn || In.horn;
     if (v.horn && !v.hornOn) scare(v.x + Math.cos(v.h) * 8, v.z + Math.sin(v.h) * 8, 11); v.hornOn = v.horn;
     p.x = v.x; p.z = v.z; p.vx = v.vx; p.vz = v.vz; p.h = v.h;
+    G.k3yaw = v.h;
   } else {
     let mx = In.jOn ? In.jx : In.kx, mz = In.jOn ? -In.jy : -In.ky; const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
+    let blick = null;      // Ansicht von hinten: links/rechts dreht die Blickrichtung, vor/zurück läuft in Blickrichtung
+    if (G.k3 && !Innen.b) { const dreh = In.jOn ? In.jx : In.kx, vor = In.jOn ? -In.jy : In.ky; G.k3yaw += dreh * 2.5 * dt; const g = Math.abs(vor) < 0.12 ? 0 : vor * (vor < 0 ? 0.55 : 1); mx = Math.cos(G.k3yaw) * g; mz = Math.sin(G.k3yaw) * g; blick = G.k3yaw; }
     if (p.stun > 0) { p.stun -= dt; p.x += p.kx * dt; p.z += p.kz * dt; p.kx *= 0.9; p.kz *= 0.9; mx = mz = 0; }
-    const sp = 6.2; p.vx = mx * sp; p.vz = mz * sp; p.sp = Math.hypot(p.vx, p.vz); if (p.sp > 0.3) p.h = Math.atan2(mz, mx); p.ph += p.sp * dt * 3.2; p.state = p.stun > 0.3 ? 'down' : 'walk';
+    const sp = 6.2; p.vx = mx * sp; p.vz = mz * sp; p.sp = Math.hypot(p.vx, p.vz); if (blick !== null) p.h = blick; else if (p.sp > 0.3) p.h = Math.atan2(mz, mx); p.ph += p.sp * dt * 3.2; p.state = p.stun > 0.3 ? 'down' : 'walk';
     p.x += p.vx * dt; p.z += p.vz * dt; if (Innen.b) Innen.schritt(p); else { if (collideCircle(p.x, p.z, 0.45, out)) { p.x = out.x; p.z = out.z; } if (p.stun <= 0) Innen.tuer(p, dt); } p.x = clamp(p.x, -9.5, W.sx + 9.5); p.z = clamp(p.z, -9.5, W.sz + 9.5);
     if (In.press.waffe && !G.beimHaendler) { In.press.waffe = false; waffeWechsel(); G.ev.hud(); }
     p.shootT -= dt; if (!Innen.b && !G.keinSchuss && !G.aktLabel && (In.press.act || ((In.kAct || In.act) && p.shootT <= 0)) && p.shootT <= 0) shoot();

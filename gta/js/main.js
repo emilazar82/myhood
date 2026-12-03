@@ -1,6 +1,6 @@
 // TEHRAN 1405 – Start, Renderer, Tag/Nacht-Licht, Kamera, Hauptschleife
 import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff, GFX, INNEN, KAM3 } from './core.js';
-import { W, buildWorld } from './world.js';
+import { W, buildWorld, blockedPoint } from './world.js';
 import { FX, Sfx, Radio } from './fx.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos } from './actors.js';
 import { Auftrag } from './auftrag.js';
@@ -76,7 +76,24 @@ function updateLight(dt) {
 }
 
 /* ---------------- Kamera ---------------- */
-let k3x = 0, k3z = 0;
+/* ---- Ansicht von hinten (wie ein 3D-Spiel): Kamera folgt Figur oder Auto, weicht Hauswänden aus; Himmel und Dunst je nach Tageszeit.
+        Umschalten mit V oder über die Kamera-Taste; die Wahl bleibt gespeichert. Drinnen gilt weiter der Schrägblick. ---- */
+let k3x = 0, k3y = 4, k3z = 0, k3h = 0, k3an = false; const himmelT = new THREE.Color(0x9fc4e8), himmelN = new THREE.Color(0x0b1226), dunstT = new THREE.Color(0xb9d2e8), k3far = new THREE.Color();
+G.k3 = KAM3 > 0 || (() => { try { return localStorage.getItem('myhood_k3') === '1'; } catch (e) { return false; } })(); G.k3yaw = -Math.PI / 2;
+function k3Schalten(an) { G.k3 = an; try { localStorage.setItem('myhood_k3', an ? '1' : '0'); } catch (e) {} const p = G.player; G.k3yaw = p.inVeh ? p.inVeh.h : p.h; k3h = G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; }
+function kam3(dt, p) {
+  const aktiv = G.k3 && G.started && !Innen.b;
+  if (aktiv !== k3an) { k3an = aktiv; if (aktiv) { camera.near = 0.5; camera.far = 2600; scene.fog = new THREE.Fog(0xb9d2e8, 240, 2100); k3h = p.inVeh ? p.inVeh.h : G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; } else { camera.near = 3; camera.far = 1800; scene.fog = null; scene.background.set(0x66755a); } camera.updateProjectionMatrix(); }
+  if (!aktiv) return;
+  if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
+  const v = p.inVeh, rueck = v && (v.vf || 0) < -1.5, soll = v ? v.h : G.k3yaw; k3h += angDiff(k3h, soll) * Math.min(1, dt * (v ? 4.5 : 9));
+  const fx = Math.cos(k3h), fz = Math.sin(k3h), tempo = v ? Math.min(Math.hypot(v.vx, v.vz), 60) : 0, ab = v ? 10.5 + tempo * 0.07 + v.spec.L * 0.7 : 6.2, hoch = v ? 3.6 + v.spec.L * 0.22 : 3.1;
+  // nicht durch Hauswände: von der Figur aus nach hinten tasten und vor dem ersten Hindernis stehen bleiben
+  let frei = ab; for (let s = 1.5; s <= ab; s += 1.2) if (blockedPoint(p.x - fx * s, p.z - fz * s) && !(v && s < v.spec.L)) { frei = Math.max(1.6, s - 1.2); break; }
+  const zx = p.x - fx * frei, zz = p.z - fz * frei, zy = hoch + (ab - frei) * 0.35, k = Math.min(1, dt * 9); k3x += (zx - k3x) * k; k3z += (zz - k3z) * k; k3y += (zy - k3y) * Math.min(1, dt * 6);
+  const tag = clamp(sun.intensity / 3.3, 0, 1); scene.background.copy(himmelN).lerp(himmelT, tag); scene.fog.color.copy(k3far.copy(himmelN).lerp(dunstT, tag));
+  camera.up.set(0, 1, 0); camera.position.set(k3x, k3y, k3z); camera.lookAt(p.x + fx * (v ? 9 : 6), 1.7, p.z + fz * (v ? 9 : 6)); G.viewR = 300;
+}
 function updateCamera(dt) {
   const p = G.player, sp = Math.hypot(p.vx, p.vz), asp = camera.aspect; let H;
   if (!G.started) { const t = performance.now() / 1000; cx = p.x + Math.sin(t * 0.11) * 46 + 30; cz = p.z + Math.cos(t * 0.09) * 34 + 30; H = 150; G.camH = H; }
@@ -93,12 +110,7 @@ function updateCamera(dt) {
   const yK = Innen.b ? H : Math.max(H * Math.tan(FOV / 2 * Math.PI / 180) / Math.tan(FOV3 / 2 * Math.PI / 180), 70); camera.position.set(cx + sx - Math.cos(camA) * 0.01, yK, cz + sz - Math.sin(camA) * 0.01); camera.lookAt(cx + sx, 0, cz + sz);
   if (Innen.b && INNEN > 0 && G.started) { const w = INNEN * Math.PI / 180, ux = Math.cos(camA), uz = Math.sin(camA); camera.up.set(0, 1, 0); const v = H * 0.13, mx = cx + sx + ux * v, mz = cz + sz + uz * v; camera.position.set(mx - ux * H * Math.sin(w), H * Math.cos(w), mz - uz * H * Math.sin(w)); camera.lookAt(mx, 1.2, mz); }      // Puppenhaus-Blick: Kamera kippt nach hinten weg, die Steuerung bleibt gleich
   const vh = H * Math.tan(FOV / 2 * Math.PI / 180); G.viewR = vh * Math.hypot(1, asp) * 1.03;
-  if (KAM3 && G.started && !Innen.b) {      // Blick von hinten über Figur oder Auto
-    const v = p.inVeh, h = v ? v.h : p.h, fx = Math.cos(h), fz = Math.sin(h), ab = v ? 13 : 7, hoch = v ? 4.6 : 3.4;
-    k3x += (p.x - fx * ab - k3x) * Math.min(1, dt * 5); k3z += (p.z - fz * ab - k3z) * Math.min(1, dt * 5);
-    if (camera.fov !== 62) { camera.fov = 62; camera.near = 0.5; camera.far = 2600; camera.updateProjectionMatrix(); scene.background = new THREE.Color(0x9fc4e8); scene.fog = new THREE.Fog(0xb9d2e8, 260, 2200); }
-    camera.up.set(0, 1, 0); camera.position.set(k3x, hoch, k3z); camera.lookAt(p.x + fx * 12, 1.6, p.z + fz * 12); G.viewR = 420;
-  }
+  kam3(dt, p);
 }
 
 /* ---------------- Schleife ---------------- */
@@ -112,7 +124,8 @@ function frame(now) {
     if (In.press.map && !G.paused) toggleMap();
     if (In.press.navi && G.started && !G.paused && !Navi.offen) { toggleMap(false); Navi.auf(); }
     if (In.press.radio) { const n = Radio.weiter(); say(n ? 'Radio: ' + n : 'Radio: aus', 2); }
-    if (In.press.cam) { zoom = zoom < 1.2 ? 1.5 : zoom < 1.8 ? 2.1 : 1; say(zoom === 1 ? 'Kamera: nah' : zoom < 1.8 ? 'Kamera: weiter weg' : 'Kamera: ganz weit weg', 1.3); }
+    if (In.press.cam) { if (G.k3) { k3Schalten(false); zoom = 1; say('Kamera: von oben, nah', 1.3); } else if (zoom > 1.8) { k3Schalten(true); say('Kamera: von hinten', 1.3); } else { zoom = zoom < 1.2 ? 1.5 : 2.1; say(zoom < 1.8 ? 'Kamera: weiter weg' : 'Kamera: ganz weit weg', 1.3); } }
+    if (In.press.sicht) { k3Schalten(!G.k3); say(G.k3 ? 'Kamera: von hinten' : 'Kamera: von oben', 1.3); }
   }
   const run = !G.started || (!G.paused && !isMapOpen() && !Navi.offen);
   if (run) {
