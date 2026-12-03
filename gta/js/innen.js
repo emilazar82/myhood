@@ -51,7 +51,7 @@ function plan(o) {
   const roh = (a, b, c, d, h, col, top = col, y0 = 0, solid = true) => K.push({ x0: Math.min(a, c), z0: Math.min(b, d), x1: Math.max(a, c), z1: Math.max(b, d), h, col, top, y0, solid });
   const flach = (a, b, c, d, col, y = 0.03) => { if (c - a > 0.2 && d - b > 0.2) roh(a, b, c, d, 0.02, col, col, y, false); };
   const wand = (a, b, c, d) => { if (c - a > 0.05 && d - b > 0.05) roh(a, b, c, d, 3.0, wandF, WANDKRONE); };
-  const mensch = (x, z, h, c0) => npc.push({ x, z, h, c0: c0 ?? pick([0x3b6ea5, 0x8a3b3b, 0x4a7a4a, 0x7a5a8a, 0xb5892e, 0x3d4047, 0xd9d2c4]) });
+  const mensch = (x, z, h, c0, sitz) => npc.push({ x, z, h, sitz: !!sitz, c0: c0 ?? pick([0x3b6ea5, 0x8a3b3b, 0x4a7a4a, 0x7a5a8a, 0xb5892e, 0x3d4047, 0xd9d2c4]) });
   let lim = [x0, z0, x1, z1];
   const dreh = (lx, lz, q) => q === 0 ? [lx, lz] : q === 1 ? [lz, -lx] : q === 2 ? [-lx, -lz] : [-lz, lx];
   /** stellt ein Möbelstück nur dann auf, wenn es ganz in den Raum passt, die Tür frei lässt und nichts anderes schneidet */
@@ -127,7 +127,7 @@ function plan(o) {
       it(0, z0 + Math.min(3.0, ID * 0.16), 0, [[-1.7, -0.6, 1.7, 0.6, 1.4, WEISS, 0xf7f3e3], [-0.9, -0.2, -0.7, 0, 0.6, 0xd9b84a, 0xfff2a8, 1.4, false], [0.7, -0.2, 0.9, 0, 0.6, 0xd9b84a, 0xfff2a8, 1.4, false]]);
       it(0, z0 + 0.25, 0, [[-0.16, -0.14, 0.16, 0.14, 4.6, 0xc9a23a], [-1.0, -0.14, 1.0, 0.14, 0.34, 0xc9a23a, 0xe6c75a, 3.2, false]]);
       it(-Math.min(hw - 1.6, 4.2), chor - 0.4, 0, [[-0.7, -0.7, 0.7, 0.7, 2.0, HOLZD, HOLZ]]); it(Math.min(hw - 1.4, 3.6), z1 - 3.4, 0, [[-0.55, -0.55, 0.55, 0.55, 1.3, 0xb7b0a2, 0x9fd3e6]]);
-      for (let z = chor + 1.8, r = 0; z < z1 - 3.2; z += 1.9, r++) for (const s of [-1, 1]) { const L = hw - T - 2.4; if (L < 1.6) continue; const x = s * (1.25 + L / 2); if (it(x, z, 2, bank(L, 0x7a5a3c)) && R() < 0.22) mensch(x + (R() - 0.5) * (L - 1), z, -Math.PI / 2); }
+      for (let z = chor + 1.8, r = 0; z < z1 - 3.2; z += 1.9, r++) for (const s of [-1, 1]) { const L = hw - T - 2.4; if (L < 1.6) continue; const x = s * (1.25 + L / 2); if (it(x, z, 2, bank(L, 0x7a5a3c)) && R() < 0.22) mensch(x + (R() - 0.5) * (L - 1), z, -Math.PI / 2, undefined, true); }
       mensch(0.9, z0 + Math.min(3.0, ID * 0.16) + 1.5, Math.PI / 2, 0x1c1c1f); anim.push({ t: 'kerzen', x: 0, z: z0 + Math.min(3.0, ID * 0.16) - 0.1 });
     } else {
       for (let z = z0 + 2.2, r = 0; z < z1 - 1; z += 2.2, r++) flach(x0, z, x1, Math.min(z1, z + 2.2), r % 2 ? 0x8a3030 : 0x6f2424); for (let z = z0 + 2.2; z < z1 - 1; z += 2.2) flach(x0, z - 0.08, x1, z + 0.08, 0xd9b84a, 0.035);
@@ -193,7 +193,7 @@ function plan(o) {
     flach(-1.4, z0 + 1, 1.4, z1, 0x8a8478, 0.03); const L = Math.min(7, IW / 3);
     if (it(0, z0 + 2.2, 0, theke(L, 0x2f4f8f, 0xc9ced2))) { mensch(-1, z0 + 1.2, Math.PI / 2, 0x1f3f7a); mensch(1.2, z0 + 1.2, Math.PI / 2, 0x1f3f7a); merk.theke = [0, z0 + 3.5]; }
     anim.push({ t: 'abfahrt', x: 0, z: z0 + 0.45, w: Math.min(9, IW - 2) });
-    for (const s of [-1, 1]) for (let x = 5; x < Math.min(hw - 3, 26); x += 5.5) for (let z = z0 + 4.5; z < z1 - 3.4; z += 3.6) { if (it(s * x, z, s > 0 ? 3 : 1, bank(2.8, 0x5a6a7a)) && R() < 0.4) mensch(s * x, z + (R() - 0.5) * 1.6, s > 0 ? Math.PI : 0); if (R() < 0.3) it(s * x - s * 1.1, z + 1.7, 0, kiste(0.7, 0.9, pick([0x2f3b55, 0x8a3b3b, 0x3d4047]))); }
+    for (const s of [-1, 1]) for (let x = 5; x < Math.min(hw - 3, 26); x += 5.5) for (let z = z0 + 4.5; z < z1 - 3.4; z += 3.6) { if (it(s * x, z, s > 0 ? 3 : 1, bank(2.8, 0x5a6a7a)) && R() < 0.4) mensch(s * x, z + (R() - 0.5) * 1.6, s > 0 ? Math.PI : 0, undefined, true); if (R() < 0.3) it(s * x - s * 1.1, z + 1.7, 0, kiste(0.7, 0.9, pick([0x2f3b55, 0x8a3b3b, 0x3d4047]))); }
     if (hw > 16) { it(-hw + T + 0.5, z0 + ID * 0.5, 1, waren(Math.min(5, ID - 6), WARE, 2.4, 0x3d4654)); mensch(-hw + T + 1.9, z0 + ID * 0.5, 0, 0xb23a2e); const cx = Math.min(hw - 6, 34); rundtisch(cx, z0 + 4.5, true); rundtisch(cx + 0, z1 - 4.5, true); if (it(cx + 4.2, z0 + 1.6, 0, theke(4, HOLZD, 0x3a2a1e))) { mensch(cx + 4.2, z0 + 0.7, Math.PI / 2, 0xf1efe8); anim.push({ t: 'ofen', x: cx + 6.8, z: z0 + 1.2 }); } }
     it(x0 + 0.65, z1 - 0.65, 0, PFLANZE); it(x1 - 0.65, z1 - 0.65, 0, PFLANZE);
   } else if (typ === 'museum') {
@@ -311,7 +311,7 @@ Innen.betreten = function (o) {
     if (-nZ <= 0.3) fl(2 * F, 160, 0, 80, -b, 0, 0); if (nZ <= 0.3) fl(2 * F, 160, 0, 80, b, 0, 0); if (-nX <= 0.3) fl(2 * F, 160, -a, 80, 0, 0, Math.PI / 2); if (nX <= 0.3) fl(2 * F, 160, a, 80, 0, 0, Math.PI / 2);
   }
   Innen.b = o; Innen.grp = grp; Innen.K = P.K.filter(k => k.solid && k.y0 < 1.2); Innen.camH = clamp(30 + Math.hypot(o.Wc, o.Dc) * 0.42, 34, 74);
-  Innen.leute = P.npc.map(n => { const [x, z] = zuWelt(o, n.x, n.z); const q = { x, z, h: n.h - o.R, vx: 0, vz: 0, sp: 0, ph: 0, state: 'walk', t: 0, dir: 1, ws: 0, c0: n.c0, c1: [0x15110e, 0x5a3a22, 0xc9a26a, 0x8b8b8b][Math.floor(hash(x * 9, z * 9) * 4)], c2: 0x2b3a4a, wait: 0, innen: true }; G.peds.push(q); return q; });
+  Innen.leute = P.npc.map(n => { const [x, z] = zuWelt(o, n.x, n.z); const q = { x, z, h: n.h - o.R, vx: 0, vz: 0, sp: 0, ph: 0, state: 'walk', t: 0, dir: 1, ws: 0, c0: n.c0, c1: [0x15110e, 0x5a3a22, 0xc9a26a, 0x8b8b8b][Math.floor(hash(x * 9, z * 9) * 4)], c2: 0x2b3a4a, wait: 0, innen: true, sitz: n.sitz }; G.peds.push(q); return q; });
   Innen.A = P.anim.map(a => baueAnim(a, grp, o, Innen.leute)).filter(Boolean); Innen.merk = P.merk; Innen.t = 0;
   const rad = Math.hypot(o.w, o.d) / 2; Innen.nachbarn = W.buildings.filter(q => q !== o && ((Math.hypot(q.x - o.x, q.z - o.z) < rad + Math.hypot(q.w, q.d) / 2 && ueberlappt(o, q)) || (INNEN && q.z > o.z - rad && q.z - o.z < rad + 110 && Math.abs(q.x - o.x) < rad + 45 + Math.hypot(q.w, q.d) / 2)));      // beim Schrägblick auch alles, was zwischen Kamera (im Süden) und Raum steht
   for (const q of [o, ...Innen.nachbarn]) { gebZeigen(q, false); tafelZeigen(q, false); }

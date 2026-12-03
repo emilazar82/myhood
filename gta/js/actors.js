@@ -302,8 +302,10 @@ function ausAutos(q, r) { let hit = false;
   return hit; }
 /** Schiebt die Figur q aus anderen Menschen heraus; teil = Anteil, um den der andere nachgibt. */
 function ausMenschen(q, r, teil) { let hit = false; const drin = !!q.innen || (q.isPlayer && !!Innen.b);
-  for (const o of G.peds) { if (o === q || o.inVeh || o.state === 'down') continue; const dx = q.x - o.x, dz = q.z - o.z; if (dx > 1.2 || dx < -1.2 || dz > 1.2 || dz < -1.2) continue; if (!!o.innen !== drin) continue; const rr = r + 0.38, d2 = dx * dx + dz * dz; if (d2 >= rr * rr) continue; const d = Math.sqrt(d2) || 0.01, t = rr - d, nx = d > 0.02 ? dx / d : Math.cos(q.h + 1.57), nz = d > 0.02 ? dz / d : Math.sin(q.h + 1.57);
-    q.x += nx * t * (1 - teil); q.z += nz * t * (1 - teil); if (teil > 0 && !o.innen) { o.x -= nx * t * teil; o.z -= nz * t * teil; } hit = true; }
+  for (const o of G.peds) { if (o === q || o.inVeh) continue; let ox = o.x, oz = o.z, or_ = 0.38, weich = teil;
+    if (o.state === 'down') { if (Math.abs(q.x - o.x) > 3.6 || Math.abs(q.z - o.z) > 3.6) continue; const ux = -Math.cos(o.h), uz = -Math.sin(o.h), tt = clamp((q.x - o.x) * ux + (q.z - o.z) * uz, 0.2, 2.3); ox = o.x + ux * tt; oz = o.z + uz * tt; or_ = 0.32; weich = 0; }      // liegt: Körper als Strecke von den Füßen bis zum Kopf
+    const dx = q.x - ox, dz = q.z - oz; if (dx > 1.2 || dx < -1.2 || dz > 1.2 || dz < -1.2) continue; if (!!o.innen !== drin) continue; const rr = r + or_, d2 = dx * dx + dz * dz; if (d2 >= rr * rr) continue; const d = Math.sqrt(d2) || 0.01, t = rr - d, nx = d > 0.02 ? dx / d : Math.cos(q.h + 1.57), nz = d > 0.02 ? dz / d : Math.sin(q.h + 1.57);
+    q.x += nx * t * (1 - weich); q.z += nz * t * (1 - weich); if (weich > 0 && !o.innen) { o.x -= nx * t * weich; o.z -= nz * t * weich; } hit = true; }
   return hit; }
 /* ---------------- Passanten ---------------- */
 const PMAX = 72, pedM = {}, pm = new THREE.Matrix4(), pb = new THREE.Matrix4(), pq = new THREE.Quaternion(), pe = new THREE.Euler(), pv = new THREE.Vector3(), ps1 = new THREE.Vector3(1, 1, 1), pc = new THREE.Color();
@@ -316,14 +318,14 @@ function initPeds(scene) { figScene = scene;
   ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x19f5d5, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); ring.position.y = 0.25; ring.renderOrder = 4; scene.add(ring);
 }
 const FSLOT = [], FMAX = (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) ? 8 : 16, fnah = []; let figT = 0, figScene = null;
-function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, c = sp < 0.35 || unten ? 'steh' : sp < 2.5 ? 'geh' : sp < 5.6 ? 'jog' : 'renn', rueck = sp > 0.35 && ((q.vx || 0) * Math.cos(q.h) + (q.vz || 0) * Math.sin(q.h)) < -0.3 ? -1 : 1;
+function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, c = q.sitz && !unten && sp < 0.35 ? 'sitz' : sp < 0.35 || unten ? 'steh' : sp < 2.5 ? 'geh' : sp < 5.6 ? 'jog' : 'renn', rueck = sp > 0.35 && ((q.vx || 0) * Math.cos(q.h) + (q.vz || 0) * Math.sin(q.h)) < -0.3 ? -1 : 1;
   if (c !== an.c) { const gang = x => x === 'geh' || x === 'jog' || x === 'renn'; an.pc = an.c; an.pt = an.t; an.t = gang(c) && gang(an.c) ? (an.t / clipDauer(an.c) % 1) * clipDauer(c) : an.t; an.c = c; an.bl = 1; }
   an.t += dt * (c === 'steh' ? 1 : rueck * clamp(sp / clipTempo(c), c === 'geh' ? 0.8 : 0.75, c === 'geh' ? 2.0 : 1.5)); if (q.akt) { const k = q.akt, d = clipDauer(k.c); k.t += dt * (k.r || 1); if (k.t >= d || unten) q.akt = null; else { k.w = clamp(Math.min((k.t - (k.t0 || 0)) / 0.07, (d - k.t) / 0.18), 0, 1); k.oben = sp > 0.6 || k.nurOben; } } an.kipp = clamp((an.kipp || 0) + (unten ? dt * 4.5 : -dt * 2.5), 0, 1); an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
 function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !figScene) return; const p = G.player, dt = clamp(G.t - figT, 0, 0.1); figT = G.t; fnah.length = 0;
   for (const q of G.peds) { if (q.inVeh) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (q.isPlayer || d < 7225) { q.fd = q.isPlayer ? -1 : d; fnah.push(q); } }
   fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
   for (let i = 0; i < fnah.length; i++) { const q = fnah[i], f = FSLOT[i] || (FSLOT[i] = figurNeu(figScene)); q.fz = 1; if (!q.stil) q.stil = q.isPlayer ? stilSpieler() : stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); figurStil(f, q.stil); const an = figAnim(q, dt), liegt = an.kipp * an.kipp * (3 - 2 * an.kipp);
-    figurPose(f, q.x, 0.15, q.z, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
+    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, 0.15 + 0.1 * sz, q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
   for (let i = fnah.length; i < FSLOT.length; i++) figurAus(FSLOT[i]); }
 function renderPeds() {
   let n = 0, na = 0, nl = 0; const S = 1.3; figuren();
