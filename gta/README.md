@@ -18,7 +18,7 @@ Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar,
 ## Fremdmaterial
 
 - Automodelle: „Free Low Poly Vehicles Pack“ von Raphael Gonçalves (rgsdev), Lizenz CC0 – https://opengameart.org/content/free-low-poly-vehicles-pack (umgewandelt in `autos.json`)
-- Detail-Automodelle: Low-Poly-Autos von Daniel Zhabotinsky, Lizenz CC-BY 4.0 – https://sketchfab.com/DanielZhabotinsky (vereinfacht und umgewandelt in `autos3.json`; bisher: „Fairheaven LT '80 Cop Cruiser“)
+- Detail-Automodelle: Low-Poly-Autos von Daniel Zhabotinsky, Lizenz CC-BY 4.0 – https://sketchfab.com/DanielZhabotinsky (vereinfacht, ohne Innenraum, Lack umfärbbar, umgewandelt in `autos3.json`): „Fairheaven LT '80 Cop Cruiser“, „Tozzo '98“, „Kiri '86“, „Fairheaven SW '80“, „Illinois '90 Taxi 2“, „Shvan '92 Traveller“, „Lightbody '90 MD Pickup“, „Lightbody '90 MD Flatbed“, „Canyon '75 Custom“, „Stinger '96“, „Phoenix 455 '71“, „Thunderbolt '96 Interceptor“, „Murphy '92“
 - Stimmen der Passanten: erzeugt mit ElevenLabs (`stimmen.json`)
 - Weitere Automodelle: „PSX Style Cars“ von GGBot, Lizenz CC0 – https://ggbot.itch.io/psx-style-cars (umgewandelt in `autos2.json`)
 - Menschen: „Universal Base Characters“ und „Universal Animation Library“ von Quaternius, Lizenz CC0 – https://quaternius.com (umgewandelt in `figuren.json` und `fig_*.jpg`; Kleidung wird im Spiel aufgefärbt)
