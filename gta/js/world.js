@@ -355,16 +355,16 @@ export function buildWorld(scene) {
   bmat.defines = { GFX };
   bmat.onBeforeCompile = sh => {
     sh.uniforms.uNight = G.uNight;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSize; attribute vec4 aInfo; varying vec3 vLp; varying vec3 vSz; varying vec3 vNo; varying vec4 vInfo;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSize; attribute vec4 aInfo; varying vec3 vLp; flat varying vec3 vSz; varying vec3 vNo; flat varying vec4 vInfo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLp = position * aSize; vSz = aSize; vNo = normal; vInfo = aInfo;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uNight; varying vec3 vLp; varying vec3 vSz; varying vec3 vNo; varying vec4 vInfo;
+uniform float uNight; varying vec3 vLp; flat varying vec3 vSz; varying vec3 vNo; flat varying vec4 vInfo;
 float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + vec2(1., 1.)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float bGlass = 0.; vec3 bEmis = vec3(0.);
 {
-  vec3 base = diffuseColor.rgb; float seed = vInfo.x;
+  vec3 base = diffuseColor.rgb; float seed = floor(vInfo.x * 4096. + 0.5) / 4096.;
   if (vNo.y > 0.5) {
 #if GFX > 0
     vec2 q = vLp.xz, hs = vSz.xz * 0.5; float edge = min(hs.x - abs(q.x), hs.y - abs(q.y)); vec3 rc;
