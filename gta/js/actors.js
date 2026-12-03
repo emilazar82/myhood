@@ -40,8 +40,18 @@ const geoCache = {};
 const MODELL = { paykar: 'Sedan', soren: 'Sedan', parsa: 'Muscle_2', saba: 'Hatchback', mini: 'Hatchback', kombi: 'Hatchback', taxi: 'Taxi', vanet: 'Pickup', alborz: 'SUV', gt: 'Sports', cabrio: 'Roadster', oldi: 'Muscle', bus: 'Bus', khavar: 'Truck', van: 'Van', polis: 'Police_Sedan', polis2: 'Police_Sports' };
 const M3 = {}, BREIT = { Bus: 1.0, Truck: 1.0 }, FARBE = { '82,5,5': [0.6, 0.02, 0.02], '5,5,5': [0.012, 0.012, 0.014], '24,30,48': [0.03, 0.045, 0.07], '168,159,202': [0.55, 0.56, 0.6], '255,242,255': [0.9, 0.9, 0.9], '5,12,128': [0.03, 0.12, 0.8] };
 let restMat3 = null;
+/* ---- Neuere Automodelle mit aufgemalten Details (PSX Style Cars von GGBot, CC0), aus autos2.json; sie haben Vorrang, wo es ein passendes gibt ---- */
+const PSXM = { paykar: 'Limo', soren: 'Gross', saba: 'Golf', mini: 'Golf', kombi: 'Kombi', taxi: 'Taxi', van: 'Kasten', alborz: 'Minivan', oldi: 'Oldi', polis: 'Polizei', polis2: 'Polizei' }, P3 = {}, PTEX = {};
+async function ladeAutos2() {
+  try { const d = await (await fetch('autos2.json')).json(), b = s => { const r = atob(s), u = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) u[i] = r.charCodeAt(i); return u; };
+    await Promise.all(Object.keys(d.t).map(k => new Promise(ok => new THREE.TextureLoader().load(d.t[k], x => { x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; PTEX[k] = x; ok(); }, undefined, () => ok()))));
+    for (const k in d.m) { const m = d.m[k], q = new Int16Array(b(m.p).buffer), pos = new Float32Array(q.length); for (let i = 0; i < q.length; i++) pos[i] = q[i] / 16000; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b(m.nr).buffer), 3, true)); geo.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b(m.uv).buffer), 2, true)); geo.computeBoundingSphere(); const tx = m.t.filter(n => PTEX[n]); if (tx.length) P3[k] = { geo, b: m.b, h: m.h, t: tx }; }
+  } catch (e) { console.warn('Neue Automodelle nicht geladen – es bleiben die bisherigen', e); }
+}
+const psxNr = (m, col) => (((col >>> 0) % 9973) + (col >>> 16)) % m.t.length;
 export async function ladeAutos() {
   if (new URLSearchParams(location.search).get('a') === '0') return;
+  if (new URLSearchParams(location.search).get('a') !== '1') await ladeAutos2();
   try { const b64 = (await (await fetch('autos.json')).json()).daten, roh = atob(b64), u8 = new Uint8Array(roh.length); for (let i = 0; i < roh.length; i++) u8[i] = roh.charCodeAt(i); const buf = u8.buffer, dv = new DataView(buf), hl = dv.getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let nv = 0; for (const k of kopf) for (const g of k.g) nv += g[1];
     const P = new Int16Array(buf, 4 + hl, nv * 3), N = new Int8Array(buf, 4 + hl + nv * 6, nv * 3); let o = 0;
     for (const k of kopf) { let n = 0; for (const g of k.g) n += g[1]; const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { pos[i] = P[o * 3 + i] / 16000; nor[i] = N[o * 3 + i] / 127; }
@@ -52,8 +62,9 @@ export async function ladeAutos() {
 }
 /** Modell für einen Fahrzeugtyp: Länge wie im Fahrverhalten, Breite etwas schmaler als im Original, damit der Wagen zur Fahrspur und zur Kollision passt */
 function modell3(type, col) {
+  const pm = P3[PSXM[type]]; if (pm) { const sp = SPECS[type], kb = Math.min(pm.b * sp.L, sp.Wd * 1.2) / (pm.b * sp.L), nr = psxNr(pm, col), mat = new THREE.MeshStandardMaterial({ map: PTEX[pm.t[nr]], roughness: 0.55, metalness: 0 }), mesh = new THREE.Mesh(pm.geo, mat); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; mesh.userData.psx = { m: pm, nr, mat }; mesh.userData.hoch = pm.h; return mesh; }
   const m = M3[MODELL[type]]; if (!m) return null; const sp = SPECS[type], kb = Math.min(m.b * sp.L, sp.Wd * (BREIT[MODELL[type]] || 1.22)) / (m.b * sp.L), pol = sp.kind === 'police';
-  const lack = new THREE.MeshStandardMaterial({ color: pol ? 0x1f4fa0 : col, roughness: 0.42, metalness: 0.08 }), mesh = new THREE.Mesh(m.geo, [lack, restMat3]); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; mesh.userData.lack = lack; return mesh;
+  const lack = new THREE.MeshStandardMaterial({ color: pol ? 0x1f4fa0 : col, roughness: 0.42, metalness: 0.08 }), mesh = new THREE.Mesh(m.geo, [lack, restMat3]); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; mesh.userData.lack = lack; mesh.userData.hoch = m.h; return mesh;
 }
 
 function carGeo(type, hex) {
@@ -135,16 +146,16 @@ export function spawnVehicle(type, x, z, h, o = {}) {
     v.bar = [0x2060ff, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
     v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.3; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
   }
-  if (m3 && v.bar) v.bar.forEach(b => { b.position.x = -spec.L * 0.02; b.position.y = m3.scale.y * M3[MODELL[type]].h - 0.03; });
+  if (m3 && v.bar) v.bar.forEach(b => { b.position.x = -spec.L * 0.02; b.position.y = m3.scale.y * m3.userData.hoch - (m3.userData.psx ? 0.06 : 0.03); });
   grp.position.set(x, 0, z); grp.rotation.y = -h; G.scene.add(grp); G.vehicles.push(v); return v;
 }
 export function removeVehicle(v) {
-  const i = G.vehicles.indexOf(v); if (i >= 0) G.vehicles.splice(i, 1); G.scene.remove(v.grp); if (v.body.userData.lack) v.body.userData.lack.dispose();
+  const i = G.vehicles.indexOf(v); if (i >= 0) G.vehicles.splice(i, 1); G.scene.remove(v.grp); if (v.body.userData.lack) v.body.userData.lack.dispose(); if (v.body.userData.psx) { v.body.userData.psx.mat.dispose(); if (v.body.userData.psx.wrack) v.body.userData.psx.wrack.dispose(); }
   if (v.bar) { v.bar.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); v.glow.material.dispose(); }
   if (v.slot) { if (v.pristine) slotState.delete(v.slot); }
   v.gone = true;
 }
-export function recolor(v) { let c = v.col, k = 0; const pal = [0xc21d2b, 0x1f2f4f, 0xf4f4f0, 0x16171a, 0x0d7a6f, 0xd4a017, 0x6d7278, 0x7b1c24, 0x2e8b57]; while (c === v.col && k++ < 9) c = pick(pal, Math.random()); v.col = c; if (v.body.userData.lack) v.body.userData.lack.color.set(c); else v.body.geometry = carGeo(v.type, c).body; }
+export function recolor(v) { let c = v.col, k = 0; const pal = [0xc21d2b, 0x1f2f4f, 0xf4f4f0, 0x16171a, 0x0d7a6f, 0xd4a017, 0x6d7278, 0x7b1c24, 0x2e8b57]; while (c === v.col && k++ < 9) c = pick(pal, Math.random()); v.col = c; const px = v.body.userData.psx; if (px) { let nr = psxNr(px.m, c); if (nr === px.nr && px.m.t.length > 1) nr = (nr + 1) % px.m.t.length; px.nr = nr; px.mat.map = PTEX[px.m.t[nr]]; px.mat.needsUpdate = true; } else if (v.body.userData.lack) v.body.userData.lack.color.set(c); else v.body.geometry = carGeo(v.type, c).body; }
 export function clearAround(x, z, r) { for (const v of G.vehicles.slice()) if (v.driver !== 'player' && !v.mission && Math.hypot(v.x - x, v.z - z) < r) removeVehicle(v); }
 
 /* ---------------- Fahndung ---------------- */
@@ -156,7 +167,7 @@ export function setWanted(n) { stufe(n); G.crime = CR[n]; }
 /* ---------------- Physik ---------------- */
 export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; d *= (v.spec.zaeh || 1) * (G.isTouch && v.driver === 'player' ? 0.65 : 1); v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
 function explode(v) {
-  v.wreck = true; v.burn = 0; v.body.material = wreckMat; v.lights.visible = false; v.cone.visible = false; if (v.bar) { v.bar.forEach(m => m.visible = false); v.glow.visible = false; }
+  v.wreck = true; v.burn = 0; if (v.body.userData.psx) { const px = v.body.userData.psx; px.wrack = px.wrack || new THREE.MeshStandardMaterial({ map: px.mat.map, color: 0x3a342f, roughness: 0.95 }); v.body.material = px.wrack; } else v.body.material = wreckMat; v.lights.visible = false; v.cone.visible = false; if (v.bar) { v.bar.forEach(m => m.visible = false); v.glow.visible = false; }
   FX.boom(v.x, v.z); const p = G.player, d = Math.hypot(p.x - v.x, p.z - v.z); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.4 - d / 40, 0, 1));
   if (v.driver === 'player') { hurtPlayer(200); } else if (p.onFoot && d < 8) hurtPlayer(80 - d * 6);
   if (v.hitT < 6 && v.driver !== 'player') { addCrime(12); if (v.driver === 'cop') addCrime(20); }
