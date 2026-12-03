@@ -17,4 +17,4 @@ Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar,
 
 ## Fremdmaterial
 
-- Automodelle: „Free Low Poly Vehicles Pack“ von Raphael Gonçalves (rgsdev), Lizenz CC0 – https://opengameart.org/content/free-low-poly-vehicles-pack (umgewandelt in `autos.bin`)
+- Automodelle: „Free Low Poly Vehicles Pack“ von Raphael Gonçalves (rgsdev), Lizenz CC0 – https://opengameart.org/content/free-low-poly-vehicles-pack (umgewandelt in `autos.json`)

@@ -61,7 +61,7 @@ const HEIM = 'Tiefensteiner Straße 248';
 function hausInit() {
   Leben.zuKauf = [];
   for (const [ort, re, preis] of ANGEBOTE) { const m = W.buildings.find(o => re.test(o.n)); if (!m) continue; let b = null, bd = 1e18; for (const o of W.buildings) { if (o.n || !o.a || typVon(o) !== 'wohnung' || o.Wc * o.Dc < 200 || o.Wc * o.Dc > 560) continue; const d = dist(o, m); if (d > 45 && d < bd) { bd = d; b = o; } } if (b) Leben.zuKauf.push({ o: b, ort, preis }); }
-  const heim = W.buildings.find(b => b.a === HEIM); if (heim) { heim.typ = 'wohnung'; S.haus = heim.i; S.hausA = HEIM; Leben.zuKauf = []; if (!S.garage) S.garage = ['kombi', 0]; }      // der Charakter wohnt in Tiefenstein
+  const heim = W.buildings.find(b => b.a === HEIM); if (heim) { heim.typ = 'wohnung'; S.haus = heim.i; S.hausA = HEIM; Leben.zuKauf = []; if (!S.garage) S.garage = ['kombi', 0x2f5fa8]; else if (!S.garage[1]) S.garage[1] = 0x2f5fa8; }      // der Charakter wohnt in Tiefenstein
   if (S.haus != null) { const o = W.buildings[S.haus]; if (!S.hausA || !o || o.a !== S.hausA) { const f = S.hausA ? W.buildings.find(b => b.a === S.hausA && typVon(b) === 'wohnung') : null; S.haus = f ? f.i : null; } }      // Zuhause über die Adresse wiederfinden (Hausnummern im Datensatz können sich verschieben)
   const neu = S.haus == null;
   if (neu) { const k = Leben.zuKauf.find(k => k.ort === 'Idar') || Leben.zuKauf[0]; if (k) { S.haus = k.o.i; S.hausA = k.o.a; } }      // vorläufiges Zuhause, bis Tiefenstein (Tiefensteiner Straße 248) auf der Karte ist

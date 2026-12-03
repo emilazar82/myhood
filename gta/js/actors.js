@@ -34,13 +34,13 @@ const out = { x: 0, z: 0, nx: 0, nz: 0 };
 
 /* ---------------- Fahrzeugmodelle ---------------- */
 const geoCache = {};
-/* ---- Fertige Automodelle (Free Low Poly Vehicles Pack von rgsdev, CC0), aus autos.bin: je Modell Lack als eigene Gruppe, alles Übrige mit festen Farben ---- */
+/* ---- Fertige Automodelle (Free Low Poly Vehicles Pack von rgsdev, CC0), aus autos.json: je Modell Lack als eigene Gruppe, alles Übrige mit festen Farben ---- */
 const MODELL = { paykar: 'Sedan', soren: 'Sedan', parsa: 'Muscle_2', saba: 'Hatchback', mini: 'Hatchback', kombi: 'Hatchback', taxi: 'Taxi', vanet: 'Pickup', alborz: 'SUV', gt: 'Sports', cabrio: 'Roadster', oldi: 'Muscle', bus: 'Bus', khavar: 'Truck', van: 'Van', polis: 'Police_Sedan', polis2: 'Police_Sports' };
 const M3 = {}, BREIT = { Bus: 1.0, Truck: 1.0 }, FARBE = { '82,5,5': [0.6, 0.02, 0.02], '5,5,5': [0.012, 0.012, 0.014], '24,30,48': [0.03, 0.045, 0.07], '168,159,202': [0.55, 0.56, 0.6], '255,242,255': [0.9, 0.9, 0.9], '5,12,128': [0.03, 0.12, 0.8] };
 let restMat3 = null;
 export async function ladeAutos() {
   if (new URLSearchParams(location.search).get('a') === '0') return;
-  try { const buf = await (await fetch('autos.bin')).arrayBuffer(), dv = new DataView(buf), hl = dv.getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let nv = 0; for (const k of kopf) for (const g of k.g) nv += g[1];
+  try { const b64 = (await (await fetch('autos.json')).json()).daten, roh = atob(b64), u8 = new Uint8Array(roh.length); for (let i = 0; i < roh.length; i++) u8[i] = roh.charCodeAt(i); const buf = u8.buffer, dv = new DataView(buf), hl = dv.getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let nv = 0; for (const k of kopf) for (const g of k.g) nv += g[1];
     const P = new Int16Array(buf, 4 + hl, nv * 3), N = new Int8Array(buf, 4 + hl + nv * 6, nv * 3); let o = 0;
     for (const k of kopf) { let n = 0; for (const g of k.g) n += g[1]; const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { pos[i] = P[o * 3 + i] / 16000; nor[i] = N[o * 3 + i] / 127; }
       const geo = new THREE.BufferGeometry(); let s = 0, lack = 0; for (const [key, cnt] of k.g) { if (key === 'LACK') lack = cnt; const c = key === 'LACK' ? [1, 1, 1] : FARBE[key] || key.split(',').map(x => x / 255); for (let i = s; i < s + cnt; i++) { col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; } s += cnt; }
@@ -118,7 +118,7 @@ export function initActors(scene) {
 
 let FZID = 0;
 export function spawnVehicle(type, x, z, h, o = {}) {
-  const spec = SPECS[type], col = o.col ?? pick(spec.cols, Math.random()), gg = carGeo(type, col), grp = new THREE.Group();
+  const spec = SPECS[type], col = o.col || pick(spec.cols, Math.random()), gg = carGeo(type, col), grp = new THREE.Group();
   const m3 = modell3(type, col), body = m3 || new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights); if (m3) lights.visible = false;
   const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone);
   const n = spec.L > 6 ? 5 : 3, r = spec.Wd * 0.54, offs = []; for (let i = 0; i < n; i++) offs.push(-(spec.L / 2 - r) + (spec.L - 2 * r) * i / (n - 1));
