@@ -165,7 +165,7 @@ export function spawnVehicle(type, x, z, h, o = {}) {
   }
   if (spec.kind === 'police') {
     v.bar = [0x2060ff, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
-    v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.3; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
+    v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.13; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
   }
   if (m3 && v.bar) v.bar.forEach(b => { b.position.x = -spec.L * 0.02; b.position.y = m3.scale.y * m3.userData.hoch - (m3.userData.psx ? 0.06 : 0.03); });
   grp.position.set(x, 0, z); grp.rotation.y = -h; G.scene.add(grp); G.vehicles.push(v); return v;
@@ -644,7 +644,7 @@ export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2, radDt = clamp(G.t - radT, 0, 0.1), kx = G.camera ? G.camera.position.x : G.player.x, kz = G.camera ? G.camera.position.z : G.player.z, nah2 = NAH() * NAH(); radT = G.t;
   for (const v of G.vehicles) {
     v.grp.position.set(v.x, 0, v.z); v.grp.rotation.y = -v.h; { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck; v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
-    if (v.bar && !v.wreck) { const on = (v.driver === 'cop' && G.wanted > 0) || v.sperre; v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
+    if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();
 }
