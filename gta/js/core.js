@@ -8,8 +8,8 @@ let THREE;
 }
 export { THREE };
 
-/** Grafikstufe: 0 = bisher, 1 = sauber (weiche Texturen, Kantenglättung), 2 = + Licht und Schatten, 3 = + echte Dächer und Schornsteine. Zum Ausprobieren ?g=1..3 */
-export const GFX = (() => { try { const q = new URLSearchParams(location.search).get('g'); return q != null ? +q | 0 : (+localStorage.getItem('myhood_gfx') | 0); } catch (e) { return 0; } })();
+/** Grafikstufe: 0 = bisher, 1 = sauber (weiche Texturen, Kantenglättung), 2 = + Licht und Schatten, 3 = + echte Dächer und Schornsteine. Standard ist 3; die alte Grafik gibt es noch mit ?g=0 */
+export const GFX = (() => { try { const q = new URLSearchParams(location.search).get('g'); const l = localStorage.getItem('myhood_gfx'); return q != null ? +q | 0 : l != null ? +l | 0 : 3; } catch (e) { return 3; } })();
 export const G = {
   t: 0, dt: 0, paused: true, started: false,
   tod: 13.6, night: 0, uNight: { value: 0 },
