@@ -1,6 +1,7 @@
 // TEHRAN 1405 – Start, Renderer, Tag/Nacht-Licht, Kamera, Hauptschleife
 import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff, GFX, INNEN, KAM3 } from './core.js';
 import { W, buildWorld, blockedPoint } from './world.js';
+import { Hoehe, hy, boden, hFlach, ladeHoehe } from './hoehe.js';
 import { FX, Sfx, Radio } from './fx.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos, ladeFiguren } from './actors.js';
 import { Auftrag } from './auftrag.js';
@@ -72,7 +73,7 @@ function updateLight(dt) {
   else { sd.set(-0.35, 0.8, 0.45).normalize(); sun.color.copy(cMoon); sun.intensity = 0.55; }
   hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d); if (GFX > 1) { hemi.intensity = lerp(1.25, 0.8, d); hemi.color.lerp(skyKalt, d * 0.5); }
   renderer.toneMappingExposure = lerp(1.2, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.85; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d)); if (W.tafelMats) for (const m of W.tafelMats) m.color.setScalar(lerp(0.6, 1, d));
-  const tx = Math.round(cx / 2) * 2, tz = Math.round(cz / 2) * 2; sun.target.position.set(tx, 0, tz); sun.position.set(tx + sd.x * 260, sd.y * 260, tz + sd.z * 260);
+  const tx = Math.round(cx / 2) * 2, tz = Math.round(cz / 2) * 2; { const ty = boden(tx, tz); sun.target.position.set(tx, ty, tz); sun.position.set(tx + sd.x * 260, ty + sd.y * 260, tz + sd.z * 260); }
 }
 
 /* ---------------- Kamera ---------------- */
@@ -81,6 +82,7 @@ function updateLight(dt) {
 let k3x = 0, k3y = 4, k3z = 0, k3h = 0, k3an = false; const himmelT = new THREE.Color(0x9fc4e8), himmelN = new THREE.Color(0x0b1226), dunstT = new THREE.Color(0xb9d2e8), k3far = new THREE.Color();
 G.k3 = KAM3 > 0 || (() => { try { const s = localStorage.getItem('myhood_k3'); return s !== '0'; } catch (e) { return true; } })();      // die Ansicht von hinten ist der Standard; wer mit V oder der Kamera-Taste auf oben umstellt, behält das G.k3yaw = -Math.PI / 2;
 function k3Schalten(an) { G.k3 = an; try { localStorage.setItem('myhood_k3', an ? '1' : '0'); } catch (e) {} const p = G.player; G.k3yaw = p.inVeh ? p.inVeh.h : p.h; k3h = G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; }
+let k3g = 0;
 function kam3(dt, p) {
   const aktiv = G.k3 && G.started && !Innen.b;
   if (aktiv !== k3an) { k3an = aktiv; if (aktiv) { camera.near = 0.5; camera.far = 2600; scene.fog = new THREE.Fog(0xb9d2e8, 240, 2100); if (!isFinite(G.k3yaw)) G.k3yaw = p.h || 0; if (!p.inVeh) { const frei = h => { for (let s = 1.5; s <= 6.5; s += 1.2) if (blockedPoint(p.x - Math.cos(h) * s, p.z - Math.sin(h) * s)) return false; return true; }; for (let i = 0; i < 8 && !frei(G.k3yaw); i++) G.k3yaw += Math.PI / 4; }      // nicht mit dem Rücken zur Wand anfangen
@@ -94,7 +96,8 @@ function kam3(dt, p) {
   let frei = ab; for (let s = 1.5; s <= ab; s += 1.2) if (blockedPoint(p.x - fx * s, p.z - fz * s) && !(v && s < v.spec.L)) { frei = Math.max(1.6, s - 1.2); break; }
   const zx = p.x - fx * frei, zz = p.z - fz * frei, zy = hoch + (ab - frei) * 0.35, k = Math.min(1, dt * 9); k3x += (zx - k3x) * k; k3z += (zz - k3z) * k; k3y += (zy - k3y) * Math.min(1, dt * 6);
   const tag = clamp(sun.intensity / 3.3, 0, 1); scene.background.copy(himmelN).lerp(himmelT, tag); scene.fog.color.copy(k3far.copy(himmelN).lerp(dunstT, tag));
-  camera.up.set(0, 1, 0); camera.position.set(k3x, k3y, k3z); camera.lookAt(p.x + fx * (v ? 9 : 6), 1.7, p.z + fz * (v ? 9 : 6)); G.viewR = 300;
+  const gy = boden(p.x, p.z), lx_ = p.x + fx * (v ? 9 : 6), lz_ = p.z + fz * (v ? 9 : 6), zielY = Hoehe.an ? Math.max(gy + k3y, boden(k3x, k3z) + 1.3) : k3y; k3g += (zielY - k3g) * (Math.abs(zielY - k3g) > 30 ? 1 : Math.min(1, dt * 10));
+  camera.up.set(0, 1, 0); camera.position.set(k3x, Hoehe.an ? Math.max(k3g, boden(k3x, k3z) + 0.9) : k3y, k3z); camera.lookAt(lx_, 1.7 + (Hoehe.an ? gy * 0.55 + boden(lx_, lz_) * 0.45 : 0), lz_); G.viewR = 300;
 }
 function updateCamera(dt) {
   const p = G.player, sp = Math.hypot(p.vx, p.vz), asp = camera.aspect; let H;
@@ -109,8 +112,8 @@ function updateCamera(dt) {
   }
   let sx = 0, sz = 0; if (G.shake > 0.01) { sx = (Math.random() - 0.5) * G.shake * 2.2; sz = (Math.random() - 0.5) * G.shake * 2.2; G.shake *= Math.exp(-5 * dt); }
   camera.up.set(Math.cos(camA), 0, Math.sin(camA)); { const fov = Innen.b ? FOV : FOV3; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }      // draußen weiter Blickwinkel aus geringerer Höhe: Häuser kippen zum Bildrand wie im alten GTA
-  const yK = Innen.b ? H : Math.max(H * Math.tan(FOV / 2 * Math.PI / 180) / Math.tan(FOV3 / 2 * Math.PI / 180), 70); camera.position.set(cx + sx - Math.cos(camA) * 0.01, yK, cz + sz - Math.sin(camA) * 0.01); camera.lookAt(cx + sx, 0, cz + sz);
-  if (Innen.b && INNEN > 0 && G.started) { const w = INNEN * Math.PI / 180, ux = Math.cos(camA), uz = Math.sin(camA); camera.up.set(0, 1, 0); const v = H * 0.13, mx = cx + sx + ux * v, mz = cz + sz + uz * v; camera.position.set(mx - ux * H * Math.sin(w), H * Math.cos(w), mz - uz * H * Math.sin(w)); camera.lookAt(mx, 1.2, mz); }      // Puppenhaus-Blick: Kamera kippt nach hinten weg, die Steuerung bleibt gleich
+  const yK = Innen.b ? H : Math.max(H * Math.tan(FOV / 2 * Math.PI / 180) / Math.tan(FOV3 / 2 * Math.PI / 180), 70); { const gy = boden(cx, cz); camera.position.set(cx + sx - Math.cos(camA) * 0.01, yK + gy, cz + sz - Math.sin(camA) * 0.01); camera.lookAt(cx + sx, gy, cz + sz); }
+  if (Innen.b && INNEN > 0 && G.started) { const w = INNEN * Math.PI / 180, ux = Math.cos(camA), uz = Math.sin(camA); camera.up.set(0, 1, 0); const v = H * 0.13, mx = cx + sx + ux * v, mz = cz + sz + uz * v; { const gy = boden(mx, mz); camera.position.set(mx - ux * H * Math.sin(w), gy + H * Math.cos(w), mz - uz * H * Math.sin(w)); camera.lookAt(mx, gy + 1.2, mz); } }      // Puppenhaus-Blick: Kamera kippt nach hinten weg, die Steuerung bleibt gleich
   const vh = H * Math.tan(FOV / 2 * Math.PI / 180); G.viewR = vh * Math.hypot(1, asp) * 1.03;
   kam3(dt, p);
 }
@@ -144,5 +147,5 @@ function frame(now) {
   if (run && quality === 'auto') { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
 }
 window.__G = G; window.__T = { enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
-const boot = async () => { await Promise.all([ladeAutos(), ladeFiguren()]); try { W.data = await (await fetch('stadt.json')).json(); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } requestAnimationFrame(() => setTimeout(init, 30)); };
+const boot = async () => { await Promise.all([ladeAutos(), ladeFiguren(), ladeHoehe()]); try { W.data = await (await fetch('stadt.json')).json(); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } requestAnimationFrame(() => setTimeout(init, 30)); };
 if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('700 30px Rubik'), document.fonts.load('30px Bungee')]), new Promise(r => setTimeout(r, 1800))]).then(boot, boot); else boot();

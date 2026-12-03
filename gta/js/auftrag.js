@@ -1,5 +1,6 @@
 // myhood – die 13 Aufträge. Jeder Auftraggeber steht an seinem echten Ort (türkiser Kreis, auf der Karte „A“); hineinlaufen startet den Auftrag.
 import { THREE, G, In, clamp, angDiff } from './core.js';
+import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { W, curbNear, randomCurb, blockedPoint, collideCircle, nodePos, edgesNear } from './world.js';
 import { Innen, hausName, typVon, istDoener } from './innen.js';
 import { spawnVehicle, removeVehicle, clearAround, setWanted, spawnPed, knock, hurt } from './actors.js';
@@ -30,7 +31,7 @@ function huhnNeu(x, z) {
   const g = new THREE.Group(), w = new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.9 }), r = new THREE.MeshStandardMaterial({ color: 0xc8261e }), ge = new THREE.MeshStandardMaterial({ color: 0xe8a21e });
   const add = (sx, sy, sz, px, py, pz, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(px, py, pz); b.castShadow = true; g.add(b); };
   add(0.95, 0.6, 0.62, 0, 0.55, 0, w); add(0.4, 0.42, 0.4, 0.5, 0.95, 0, w); add(0.22, 0.14, 0.12, 0.52, 1.22, 0, r); add(0.2, 0.1, 0.12, 0.78, 0.92, 0, ge); add(0.3, 0.4, 0.5, -0.55, 0.75, 0, w);
-  g.position.set(x, 0.1, z); G.scene.add(g); return { x, z, h: Math.random() * 6.28, g, drin: false, t: Math.random() * 3 };
+  g.position.set(x, 0.1 + boden(x, z), z); G.scene.add(g); return { x, z, h: Math.random() * 6.28, g, drin: false, t: Math.random() * 3 };
 }
 const _o = { x: 0, z: 0, nx: 0, nz: 0 };
 function huhnTick(c, dt, garten) {
@@ -40,7 +41,7 @@ function huhnTick(c, dt, garten) {
   else { c.t -= dt; if (c.t < 0) { c.t = 1 + Math.random() * 3; c.h += (Math.random() - 0.5) * 2.5; } sp = c.t > 1.4 ? 0.7 : 0; }
   c.x += Math.cos(c.h) * sp * dt; c.z += Math.sin(c.h) * sp * dt; if (collideCircle(c.x, c.z, 0.4, _o)) { c.x = _o.x; c.z = _o.z; if (!c.drin) c.h += 2.2 * dt * 6; }
   if (!c.drin && dist(c, garten) < garten.r - 0.6) { c.drin = true; Sfx.play('coin'); FX.glint(c.x, c.z); }
-  c.g.position.set(c.x, 0.1 + (sp > 1 ? Math.abs(Math.sin(G.t * 16 + c.x)) * 0.18 : 0), c.z); c.g.rotation.y = -c.h;
+  c.g.position.set(c.x, boden(c.x, c.z) + 0.1 + (sp > 1 ? Math.abs(Math.sin(G.t * 16 + c.x)) * 0.18 : 0), c.z); c.g.rotation.y = -c.h;
 }
 
 /* ---------------- die Aufträge ---------------- */

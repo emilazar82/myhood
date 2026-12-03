@@ -68,7 +68,7 @@ export function wahrBauen(scene, W, addOBB) {
   const k = W.buildings.find(b => /Felsenkirche/i.test(b.n || ''));
   if (k) {
     const nah = new THREE.Group(), fern = new THREE.Group(), y0 = WAHR > 1 ? 8 : 0, hd = k.d / 2;
-    for (const g of [nah, fern]) { g.position.set(k.x, 0.06, k.z); g.rotation.y = k.r; scene.add(g); }
+    for (const g of [nah, fern]) { g.position.set(k.x, 0.06 + (k.y0 || 0), k.z); g.rotation.y = k.r; scene.add(g); }
     kirche(nah, y0);
     const c = Math.cos(k.r), s = Math.sin(k.r), welt = (lx, lz) => [k.x + lx * c + lz * s, k.z - lx * s + lz * c];
     const dx = (k.Dc / 2) * k.sR, dz = (k.Dc / 2) * k.cR, tx = dx * c - dz * s;                                              // Tür im Rahmen der Kirche (Stadtseite)
@@ -87,7 +87,7 @@ export function wahrBauen(scene, W, addOBB) {
   }
   const s = WAHR > 2 && W.buildings.find(b => /Schloss Oberstein/i.test(b.n || ''));
   if (s) {
-    const g = new THREE.Group(), lang = s.d >= s.w; g.position.set(s.x, 0.06, s.z); g.rotation.y = s.r + (lang ? 0 : Math.PI / 2); scene.add(g);
+    const g = new THREE.Group(), lang = s.d >= s.w; g.position.set(s.x, 0.06 + (s.y0 || 0), s.z); g.rotation.y = s.r + (lang ? 0 : Math.PI / 2); scene.add(g);
     const L = Math.max(s.w, s.d), B = Math.min(s.w, s.d), a = B / 2 + 15, b = L / 2 + 12;
     stufe(g, [[2 - a, -b], [2 + a, -b], [2 + a, b], [2 - a, b]], 0, 2.5, 51, 3, 2.2); stufe(g, [[5 - a, 3 - b], [-1 + a, 3 - b], [-1 + a, b - 3], [5 - a, b - 3]], 2.5, 2.5, 57, 1, 1.4);
     const gr = g.rotation.y, c = Math.cos(gr), sn = Math.sin(gr), dx = (s.Dc / 2 + 1.5) * s.sR, dz = (s.Dc / 2 + 1.5) * s.cR, ux = dx / Math.hypot(dx, dz), uz = dz / Math.hypot(dx, dz), lok = (x, z) => [x * c - z * sn, x * sn + z * c];

@@ -1,0 +1,108 @@
+// myhood – Gelände: Vermessungshöhen als Dreiecksraster. Jede Bodenfläche wird an den Rasterkanten zerschnitten, damit sie exakt auf dem Gelände liegt.
+import { THREE } from './core.js';
+
+export const Hoehe = { innen: null, an: false, g: 1, nx: 0, nz: 0, H: null, K: null, GX: null, GZ: null, quelle: '' };
+/** lädt hoehe.json (PNG: rot/grün = Höhe in cm über der Basis, blau = Bodenart); fehlt die Datei, bleibt die Welt flach */
+export async function ladeHoehe() {
+  if (new URLSearchParams(location.search).get('h') === '0') return;
+  try {
+    const d = await (await fetch('hoehe.json')).json(), im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = d.bild; });
+    const cv = document.createElement('canvas'); cv.width = d.nx; cv.height = d.nz; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); const px = cx.getImageData(0, 0, d.nx, d.nz).data, n = d.nx * d.nz;
+    const H = new Float32Array(n), K = new Uint8Array(n); let mn = 1e9; for (let i = 0; i < n; i++) { H[i] = (px[i * 4] * 256 + px[i * 4 + 1]) * d.f; K[i] = px[i * 4 + 2]; if (H[i] < mn) mn = H[i]; }
+    for (let i = 0; i < n; i++) H[i] -= mn;      // der tiefste Punkt der Karte liegt auf null
+    const GX = new Float32Array(n), GZ = new Float32Array(n), g = d.g; for (let j = 0; j < d.nz; j++) for (let i = 0; i < d.nx; i++) { const a = j * d.nx + i, il = Math.max(0, i - 1), ir = Math.min(d.nx - 1, i + 1), ju = Math.max(0, j - 1), jo = Math.min(d.nz - 1, j + 1); GX[a] = (H[j * d.nx + ir] - H[j * d.nx + il]) / ((ir - il) * g); GZ[a] = (H[jo * d.nx + i] - H[ju * d.nx + i]) / ((jo - ju) * g); }
+    Object.assign(Hoehe, { an: true, g, nx: d.nx, nz: d.nz, H, K, GX, GZ, quelle: d.quelle, null0: d.basis + mn / (d.f * 100) });
+  } catch (e) { console.warn('Höhendaten nicht geladen – die Welt bleibt flach', e); }
+}
+/** Geländehöhe an einem Punkt: eben innerhalb jedes Rasterdreiecks (Diagonale von links oben nach rechts unten) */
+export function hy(x, z) {
+  if (!Hoehe.an) return 0; const g = Hoehe.g, nx = Hoehe.nx; let fx = x / g, fz = z / g; if (fx < 0) fx = 0; else if (fx > nx - 1.0001) fx = nx - 1.0001; if (fz < 0) fz = 0; else if (fz > Hoehe.nz - 1.0001) fz = Hoehe.nz - 1.0001;
+  const i = fx | 0, j = fz | 0, a = j * nx + i, H = Hoehe.H, h00 = H[a]; fx -= i; fz -= j;
+  return fx >= fz ? h00 + fx * (H[a + 1] - h00) + fz * (H[a + nx + 1] - H[a + 1]) : h00 + fx * (H[a + nx + 1] - H[a + nx]) + fz * (H[a + nx] - h00);
+}
+/** Höhe, auf der gerade gespielt wird: im Haus der Hausboden, sonst das Gelände */
+export function boden(x, z) { return Hoehe.innen !== null && Hoehe.innen !== undefined ? Hoehe.innen : hy(x, z); }
+/** geglättete Neigung (dh/dx, dh/dz) – für Schattierung und für die Lage von Fahrzeugen */
+export function hNeig(x, z, out) {
+  if (!Hoehe.an) { out.x = 0; out.z = 0; return out; } const g = Hoehe.g, nx = Hoehe.nx; let fx = x / g, fz = z / g; if (fx < 0) fx = 0; else if (fx > nx - 1.0001) fx = nx - 1.0001; if (fz < 0) fz = 0; else if (fz > Hoehe.nz - 1.0001) fz = Hoehe.nz - 1.0001;
+  const i = fx | 0, j = fz | 0, a = j * nx + i; fx -= i; fz -= j; const w00 = (1 - fx) * (1 - fz), w10 = fx * (1 - fz), w01 = (1 - fx) * fz, w11 = fx * fz, X = Hoehe.GX, Z = Hoehe.GZ;
+  out.x = X[a] * w00 + X[a + 1] * w10 + X[a + nx] * w01 + X[a + nx + 1] * w11; out.z = Z[a] * w00 + Z[a + 1] * w10 + Z[a + nx] * w01 + Z[a + nx + 1] * w11; return out;
+}
+/** Neigung des einen Rasterdreiecks unter dem Punkt (ungeglättet) – so liegt ein Wagen genau auf der Fläche */
+export function hFlach(x, z, out) {
+  if (!Hoehe.an) { out.x = 0; out.z = 0; return out; } const g = Hoehe.g, nx = Hoehe.nx; let fx = x / g, fz = z / g; if (fx < 0) fx = 0; else if (fx > nx - 1.0001) fx = nx - 1.0001; if (fz < 0) fz = 0; else if (fz > Hoehe.nz - 1.0001) fz = Hoehe.nz - 1.0001;
+  const i = fx | 0, j = fz | 0, a = j * nx + i, H = Hoehe.H; fx -= i; fz -= j;
+  if (fx >= fz) { out.x = (H[a + 1] - H[a]) / g; out.z = (H[a + nx + 1] - H[a + 1]) / g; } else { out.x = (H[a + nx + 1] - H[a + nx]) / g; out.z = (H[a + nx] - H[a]) / g; } return out;
+}
+
+/* ---- Zerschneiden: ein Dreieck (x,z) wird an Rasterlinien und Diagonalen geteilt; jede Ecke trägt ihre Gewichte im Ausgangsdreieck ---- */
+const PA = new Float64Array(5 * 24), PB = new Float64Array(5 * 24), PC = new Float64Array(5 * 24);
+function halb(src, n, dst, a, c, d) {      // behält a*x + c*z + d >= 0
+  let m = 0; for (let i = 0; i < n; i++) { const o = i * 5, p = ((i + 1) % n) * 5, s0 = a * src[o] + c * src[o + 1] + d, s1 = a * src[p] + c * src[p + 1] + d;
+    if (s0 >= 0) { for (let k = 0; k < 5; k++) dst[m * 5 + k] = src[o + k]; m++; }
+    if ((s0 > 0 && s1 < 0) || (s0 < 0 && s1 > 0)) { const t = s0 / (s0 - s1); for (let k = 0; k < 5; k++) dst[m * 5 + k] = src[o + k] + (src[p + k] - src[o + k]) * t; m++; } }
+  return m;
+}
+/** ruft stueck(poly, n) für jedes Teilvieleck auf, das ganz in einem Rasterdreieck liegt */
+export function schneide(ax, az, bx, bz, cx, cz, stueck) {
+  const g = Hoehe.g, e = 1e-7, mnx = Math.min(ax, bx, cx), mxx = Math.max(ax, bx, cx), mnz = Math.min(az, bz, cz), mxz = Math.max(az, bz, cz);
+  const i0 = Math.min(Hoehe.nx - 2, Math.max(0, Math.floor(mnx / g + e))), i1 = Math.max(i0, Math.min(Hoehe.nx - 2, Math.floor(mxx / g - e))), j0 = Math.min(Hoehe.nz - 2, Math.max(0, Math.floor(mnz / g + e))), j1 = Math.max(j0, Math.min(Hoehe.nz - 2, Math.floor(mxz / g - e)));
+  PA[0] = ax; PA[1] = az; PA[2] = 1; PA[3] = 0; PA[4] = 0; PA[5] = bx; PA[6] = bz; PA[7] = 0; PA[8] = 1; PA[9] = 0; PA[10] = cx; PA[11] = cz; PA[12] = 0; PA[13] = 0; PA[14] = 1;
+  if (i1 === i0 && j1 === j0) { const x0 = i0 * g, z0 = j0 * g, da = (ax - x0) - (az - z0), db = (bx - x0) - (bz - z0), dc = (cx - x0) - (cz - z0); if ((da >= -1e-6 && db >= -1e-6 && dc >= -1e-6) || (da <= 1e-6 && db <= 1e-6 && dc <= 1e-6)) { stueck(PA, 3); return; } }
+  for (let i = i0; i <= i1; i++) { const x0 = i * g; let n = 3, src = PA;      // die erste und die letzte Spalte bleiben nach außen offen: was über den Kartenrand ragt, gehört zur Randzelle
+    if (i > i0) { n = halb(src, n, PB, 1, 0, -x0); src = PB; if (n < 3) continue; }
+    if (i < i1) { const dst = src === PB ? PC : PB; n = halb(src, n, dst, -1, 0, x0 + g); src = dst; if (n < 3) continue; }
+    for (let k = 0; k < n * 5; k++) SXB[k] = src[k]; const nS = n;
+    for (let j = j0; j <= j1; j++) { const z0 = j * g; n = nS; src = SXB;
+      if (j > j0) { n = halb(src, n, PB, 0, 1, -z0); src = PB; if (n < 3) continue; }
+      if (j < j1) { const dst = src === PB ? PC : PB; n = halb(src, n, dst, 0, -1, z0 + g); src = dst; if (n < 3) continue; }
+      for (let k = 0; k < n * 5; k++) TB[k] = src[k];
+      let m = halb(TB, n, PB, 1, -1, -x0 + z0); if (m >= 3) stueck(PB, m);
+      m = halb(TB, n, PC, -1, 1, x0 - z0); if (m >= 3) stueck(PC, m);
+    } }
+}
+const SXB = new Float64Array(5 * 24), TB = new Float64Array(5 * 24);
+
+/* ---- wachsender Puffer für fertige Dreiecke ---- */
+class Aus { constructor(n) { this.n = 0; this.cap = Math.max(64, n); this.p = new Float32Array(this.cap * 3); this.no = new Float32Array(this.cap * 3); this.u = new Float32Array(this.cap * 2); this.c = new Float32Array(this.cap * 3); }
+  platz(k) { if (this.n + k <= this.cap) return; const cap = Math.max(this.cap * 2, this.n + k); for (const [f, s] of [['p', 3], ['no', 3], ['u', 2], ['c', 3]]) { const a = new Float32Array(cap * s); a.set(this[f].subarray(0, this.n * s)); this[f] = a; } this.cap = cap; }
+  geo() { const g = new THREE.BufferGeometry(), n = this.n; g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.no.slice(0, n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.slice(0, n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, n * 3), 3)); return g; } }
+const nv = { x: 0, z: 0 };
+/** baut aus einem GeoB die fertige Geometrie: Bodenflächen zerschnitten aufs Gelände, alles Übrige Ecke für Ecke angehoben; gb.fx markiert Ecken, die schon ihre Endhöhe haben */
+export function bauen(gb) {
+  const P = gb.p, N = gb.n, U = gb.u, Cc = gb.c, IX = gb.ix, fx = gb.fx || [], A = new Aus(IX.length * 2), tm = gb.tmap = new Uint32Array(IX.length / 3 + 1);
+  for (let t = 0; t < IX.length; t += 3) { tm[t / 3] = A.n; const a = IX[t], b = IX[t + 1], c = IX[t + 2], ya = P[a * 3 + 1], yb = P[b * 3 + 1], yc = P[c * 3 + 1];
+    if (!fx[a] && N[a * 3 + 1] > 0.9 && ya < 0.4 && yb < 0.4 && yc < 0.4 && ya > -0.5) {
+      schneide(P[a * 3], P[a * 3 + 2], P[b * 3], P[b * 3 + 2], P[c * 3], P[c * 3 + 2], (Q, n) => { A.platz((n - 2) * 3);
+        for (let k = 1; k < n - 1; k++) { const e0 = 0, e1 = k * 5, e2 = (k + 1) * 5; if (Math.abs((Q[e1] - Q[0]) * (Q[e2 + 1] - Q[1]) - (Q[e2] - Q[0]) * (Q[e1 + 1] - Q[1])) < 1e-5) continue;
+          for (const e of [e0, e1, e2]) { const x = Q[e], z = Q[e + 1], w0 = Q[e + 2], w1 = Q[e + 3], w2 = Q[e + 4], o = A.n; hNeig(x, z, nv); const l = 1 / Math.hypot(nv.x, 1, nv.z);
+            A.p[o * 3] = x; A.p[o * 3 + 1] = ya * w0 + yb * w1 + yc * w2 + hy(x, z); A.p[o * 3 + 2] = z; A.no[o * 3] = -nv.x * l; A.no[o * 3 + 1] = l; A.no[o * 3 + 2] = -nv.z * l;
+            A.u[o * 2] = U[a * 2] * w0 + U[b * 2] * w1 + U[c * 2] * w2; A.u[o * 2 + 1] = U[a * 2 + 1] * w0 + U[b * 2 + 1] * w1 + U[c * 2 + 1] * w2; A.c[o * 3] = Cc[a * 3]; A.c[o * 3 + 1] = Cc[a * 3 + 1]; A.c[o * 3 + 2] = Cc[a * 3 + 2]; A.n++; } } });
+    } else { A.platz(3); for (const v of [a, b, c]) { const o = A.n, x = P[v * 3], z = P[v * 3 + 2]; A.p[o * 3] = x; A.p[o * 3 + 1] = P[v * 3 + 1] + (fx[v] ? 0 : hy(x, z)); A.p[o * 3 + 2] = z; A.no[o * 3] = N[v * 3]; A.no[o * 3 + 1] = N[v * 3 + 1]; A.no[o * 3 + 2] = N[v * 3 + 2]; A.u[o * 2] = U[v * 2]; A.u[o * 2 + 1] = U[v * 2 + 1]; A.c[o * 3] = Cc[v * 3]; A.c[o * 3 + 1] = Cc[v * 3 + 1]; A.c[o * 3 + 2] = Cc[v * 3 + 2]; A.n++; } }
+  }
+  tm[IX.length / 3] = A.n; return A.geo();
+}
+/** hebt die Ecken v0..v1 eines GeoB um dy an und merkt sie als fertig (Hausteile stehen auf der Höhe ihres Hauses, nicht auf dem Hang darunter) */
+export function heben(gb, v0, v1, dy) { if (!Hoehe.an) return; const fx = gb.fx || (gb.fx = []); for (let v = v0; v < v1; v++) if (!fx[v]) { gb.p[v * 3 + 1] += dy; fx[v] = 1; } }
+/** rechteckige Fläche (z. B. aufgemalter Straßenname) aufs Gelände gelegt; UV läuft über das ganze Rechteck */
+export function flaeche(x0, z0, x1, z1, y) {
+  const A = new Aus(64), W_ = x1 - x0, D_ = z1 - z0;
+  for (const [ax, az, bx, bz, cx, cz] of [[x0, z0, x0, z1, x1, z1], [x0, z0, x1, z1, x1, z0]]) schneide(ax, az, bx, bz, cx, cz, (Q, n) => { A.platz((n - 2) * 3); for (let k = 1; k < n - 1; k++) for (const e of [0, k * 5, (k + 1) * 5]) { const x = Q[e], z = Q[e + 1], o = A.n; A.p[o * 3] = x; A.p[o * 3 + 1] = y + hy(x, z); A.p[o * 3 + 2] = z; A.no[o * 3 + 1] = 1; A.u[o * 2] = (x - x0) / W_; A.u[o * 2 + 1] = 1 - (z - z0) / D_; A.c[o * 3] = A.c[o * 3 + 1] = A.c[o * 3 + 2] = 1; A.n++; } });
+  return A.geo();
+}
+/** Grundgelände in Kacheln: ein Netz genau auf dem Raster, Farbe je Rasterpunkt nach Bodenart, rundum ein Rand bis zum Horizont */
+export function gelaendeNetz(scene, mat, farben, y0, us) {
+  const g = Hoehe.g, nx = Hoehe.nx, nz = Hoehe.nz, H = Hoehe.H, K = Hoehe.K, GX = Hoehe.GX, GZ = Hoehe.GZ, KA = 32, netze = [];
+  for (let cj = 0; cj < nz - 1; cj += KA) for (let ci = 0; ci < nx - 1; ci += KA) { const w = Math.min(KA, nx - 1 - ci), d = Math.min(KA, nz - 1 - cj), n = (w + 1) * (d + 1), p = new Float32Array(n * 3), no = new Float32Array(n * 3), u = new Float32Array(n * 2), c = new Float32Array(n * 3), ix = new Uint16Array(w * d * 6); let o = 0, q = 0;
+    for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const a = (cj + j) * nx + ci + i, x = (ci + i) * g, z = (cj + j) * g, l = 1 / Math.hypot(GX[a], 1, GZ[a]), f = farben[K[a]] || farben[0]; p[o * 3] = x; p[o * 3 + 1] = H[a] + y0; p[o * 3 + 2] = z; no[o * 3] = -GX[a] * l; no[o * 3 + 1] = l; no[o * 3 + 2] = -GZ[a] * l; u[o * 2] = x / us; u[o * 2 + 1] = z / us; c[o * 3] = f[0]; c[o * 3 + 1] = f[1]; c[o * 3 + 2] = f[2]; o++; }
+    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i, b = a + 1, e = a + w + 1, f = e + 1; ix[q++] = a; ix[q++] = f; ix[q++] = b; ix[q++] = a; ix[q++] = e; ix[q++] = f; }      // Diagonale a–f wie in hy()
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(p, 3)); ge.setAttribute('normal', new THREE.BufferAttribute(no, 3)); ge.setAttribute('uv', new THREE.BufferAttribute(u, 2)); ge.setAttribute('color', new THREE.BufferAttribute(c, 3)); ge.setIndex(new THREE.BufferAttribute(ix, 1));
+    const m = new THREE.Mesh(ge, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); netze.push(m); }
+  // Rand: die äußerste Rasterreihe wird waagerecht nach außen gezogen
+  { const R = 2400, P = [], f = farben[0], rand = (xa, za, xb, zb, ox, oz) => { const ha = hy(xa, za) + y0, hb = hy(xb, zb) + y0; P.push(xa, ha, za, xb, hb, zb, xb + ox, hb, zb + oz, xa, ha, za, xb + ox, hb, zb + oz, xa + ox, ha, za + oz); }, X = (nx - 1) * g, Z = (nz - 1) * g;
+    for (let i = 0; i < nx - 1; i++) { rand((i + 1) * g, 0, i * g, 0, 0, -R); rand(i * g, Z, (i + 1) * g, Z, 0, R); } for (let j = 0; j < nz - 1; j++) { rand(0, j * g, 0, (j + 1) * g, -R, 0); rand(X, (j + 1) * g, X, j * g, R, 0); }
+    for (const [x, z, sx, sz] of [[0, 0, -1, -1], [X, 0, 1, -1], [0, Z, -1, 1], [X, Z, 1, 1]]) { const h = hy(x, z) + y0; const q4 = [[x, z], [x + sx * R, z], [x + sx * R, z + sz * R], [x, z + sz * R]]; const ord = sx * sz > 0 ? [0, 3, 2, 0, 2, 1] : [0, 1, 2, 0, 2, 3]; for (const k of ord) P.push(q4[k][0], h, q4[k][1]); }
+    const n = P.length / 3, no = new Float32Array(n * 3), u = new Float32Array(n * 2), c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { no[i * 3 + 1] = 1; u[i * 2] = P[i * 3] / us; u[i * 2 + 1] = P[i * 3 + 2] / us; c[i * 3] = f[0]; c[i * 3 + 1] = f[1]; c[i * 3 + 2] = f[2]; }
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute('normal', new THREE.BufferAttribute(no, 3)); ge.setAttribute('uv', new THREE.BufferAttribute(u, 2)); ge.setAttribute('color', new THREE.BufferAttribute(c, 3)); const m = new THREE.Mesh(ge, new THREE.MeshStandardMaterial({ map: mat.map, vertexColors: true, roughness: 0.94, side: THREE.DoubleSide })); m.matrixAutoUpdate = false; scene.add(m); }
+  return netze;
+}

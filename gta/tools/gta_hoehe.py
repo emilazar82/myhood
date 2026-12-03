@@ -1,0 +1,51 @@
+# Hoehenraster fuers Spiel: Vermessungshoehen (DGM1, LVermGeo RLP) im 16-m-Raster, Fahrbahnen quer eingeebnet, Bruecken gerade.
+# Aufruf: python3 gta_hoehe.py <stadt.json> <hoehe4.npy (4-m-Mosaik)> <ziel hoehe.json>
+import sys, json, base64, numpy as np, cv2
+d = json.load(open(sys.argv[1])); H = np.load(sys.argv[2]).astype(np.float32); SC = d['sc']; S = 4; ZELLE = 16; BASIS = 200.0
+K = np.array(d['knoten'], np.float64) / SC / S; A = d['arten']; AUTO = {'primary', 'primary_link', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'}
+ny, nx = H.shape; g = cv2.GaussianBlur(H, (0, 0), 1.0)
+def hb(p): x = min(max(p[0], 0), nx - 1.001); y = min(max(p[1], 0), ny - 1.001); x0 = int(x); y0 = int(y); fx = x - x0; fy = y - y0; return float(g[y0, x0] * (1 - fx) * (1 - fy) + g[y0, x0 + 1] * fx * (1 - fy) + g[y0 + 1, x0] * (1 - fx) * fy + g[y0 + 1, x0 + 1] * fx * fy)
+E_ = [k for k in d['kanten'] if A[k[2]] in AUTO or A[k[2]] in ('service', 'pedestrian', 'track')]
+kn = sorted({k[0] for k in E_} | {k[1] for k in E_}); hk = {i: hb(K[i]) for i in kn}; nb = {i: [] for i in kn}; fest = {i: False for i in kn}
+for k in E_: nb[k[0]].append((k[1], k[6] == 1)); nb[k[1]].append((k[0], k[6] == 1))
+for i in kn: fest[i] = not all(b for _, b in nb[i])      # nur Knoten, die ausschliesslich an Bruecken haengen, werden gespannt
+frei = [i for i in kn if not fest[i]]
+for _ in range(400):
+    for i in frei: hk[i] = sum(hk[j] for j, _ in nb[i]) / len(nb[i])
+for _ in range(3):      # leichtes Glaetten entlang der Strasse, Kreuzungen bleiben
+    neu = {}
+    for i in kn:
+        if len(nb[i]) == 2: neu[i] = 0.5 * hk[i] + 0.25 * (hk[nb[i][0][0]] + hk[nb[i][1][0]])
+    hk.update(neu)
+print('Brueckenknoten', len(frei), 'Strassenknoten', len(kn))
+# Fahrbahnhoehen ins Bild malen: erst Nebenwege, dann Autostrassen, Bruecken zuletzt (sie gewinnen ueber das Tal darunter)
+rh = np.zeros_like(H); rm = np.zeros(H.shape, np.uint8)
+def rang(k): return (2 if k[6] == 1 else 1 if A[k[2]] in AUTO else 0)
+for k in sorted(E_, key=rang):
+    a, b = K[k[0]], K[k[1]]; L = float(np.hypot(*(b - a))); n = max(1, int(L / 1.5)); br = int(round((k[3] / SC + (22 if A[k[2]] in AUTO else 8)) / S))
+    for j in range(n):
+        t0, t1 = j / n, (j + 1) / n; p0 = a + (b - a) * t0; p1 = a + (b - a) * t1; h = hk[k[0]] + (hk[k[1]] - hk[k[0]]) * (t0 + t1) / 2
+        cv2.line(rh, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), float(h), br); cv2.line(rm, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), 255, br)
+m = (rm > 0).astype(np.float32); sig = 5.0; ext = cv2.GaussianBlur(rh * m, (0, 0), sig) / np.maximum(cv2.GaussianBlur(m, (0, 0), sig), 1e-4); ext = np.where(m > 0, cv2.GaussianBlur(rh * m, (0, 0), 1.2) / np.maximum(cv2.GaussianBlur(m, (0, 0), 1.2), 1e-4), ext)
+dist = cv2.distanceTransform((rm == 0).astype(np.uint8), cv2.DIST_L2, 5) * S; w = np.clip(1 - dist / 30.0, 0, 1); w = w * w * (3 - 2 * w)
+gel = cv2.GaussianBlur(H, (0, 0), 1.6); fertig = gel * (1 - w) + ext * w; fertig = cv2.GaussianBlur(fertig, (0, 0), 1.0)
+q = ZELLE // S; gx = np.minimum(np.arange(0, nx + 1, q), nx - 1); gy = np.minimum(np.arange(0, ny + 1, q), ny - 1); R = fertig[np.ix_(gy, gx)]
+# Bodenart je Rasterpunkt: 1 Wald, 2/3 Acker, 4 Wiese, 5 Gewerbe
+kl = np.zeros(H.shape, np.uint8)
+for name, wert in (('wald', 1), ('acker1', 2), ('acker2', 3), ('gewerbe', 5), ('gruen', 4)):
+    t = np.array(d.get(name) or [], np.float64).reshape(-1, 3, 2) / SC / S
+    if len(t): cv2.fillPoly(kl, list(np.round(t).astype(np.int32)), wert)
+KL = kl[np.ix_(gy, gx)]
+v = np.clip(np.round((R - BASIS) * 100), 0, 65535).astype(np.uint16); bild = np.dstack([KL, (v & 255).astype(np.uint8), (v >> 8).astype(np.uint8)])      # BGR: R = oberes Byte, G = unteres, B = Bodenart
+ok, png = cv2.imencode('.png', bild, [cv2.IMWRITE_PNG_COMPRESSION, 9]); assert ok
+json.dump({'nx': int(R.shape[1]), 'nz': int(R.shape[0]), 'g': ZELLE * SC, 'basis': BASIS, 'f': 0.01 * SC, 'quelle': 'DGM1 © GeoBasis-DE / LVermGeoRP 2023, dl-de/by-2-0 (bearbeitet)', 'bild': 'data:image/png;base64,' + base64.b64encode(png.tobytes()).decode()}, open(sys.argv[3], 'w'))
+np.save(sys.argv[3].replace('.json', '_roh.npy'), R); print('Raster', R.shape, 'PNG', len(png) // 1024, 'KB', 'Hoehe', float(R.min()), float(R.max()))
+# Kontrolle: Laengs- und Querneigung der Autostrassen im fertigen Raster
+def rb(x, y): x = min(max(x / q, 0), R.shape[1] - 1.001); y = min(max(y / q, 0), R.shape[0] - 1.001); x0 = int(x); y0 = int(y); fx = x - x0; fy = y - y0; return R[y0, x0] * (1 - fx) * (1 - fy) + R[y0, x0 + 1] * fx * (1 - fy) + R[y0 + 1, x0] * (1 - fx) * fy + R[y0 + 1, x0 + 1] * fx * fy
+la, qu = [], []
+for k in d['kanten']:
+    if A[k[2]] not in AUTO: continue
+    a, b = K[k[0]], K[k[1]]; L = float(np.hypot(*(b - a))) * S
+    if L < 12: continue
+    u = (b - a) / (L / S); mid = (a + b) / 2; la.append(abs(rb(*b) - rb(*a)) / L * 100); qu.append(abs(rb(mid[0] - u[1] * 1.25, mid[1] + u[0] * 1.25) - rb(mid[0] + u[1] * 1.25, mid[1] - u[0] * 1.25)) / 10 * 100)
+print('laengs % 50/90/99/max', np.percentile(la, [50, 90, 99, 100]).round(1), 'quer % 50/90/99/max', np.percentile(qu, [50, 90, 99, 100]).round(1))

@@ -1,6 +1,7 @@
 // myhood – Orientierung: Straßennamen auf der Fahrbahn, Straßenschilder, Ortstafeln, Hausnummern, Namen auf den Häusern, Wahrzeichen
 import { THREE, G, C, M4, clamp, hash, WAHR } from './core.js';
 import { W, blockedPoint, districtAt } from './world.js';
+import { Hoehe, hy } from './hoehe.js';
 
 /* ---------------- Schriftatlas: alle Tafeln teilen sich wenige Texturen ---------------- */
 const AS = 2048, ATL = [], CACHE = new Map();
@@ -39,11 +40,13 @@ function ortstafel(l1, l2) {
   e = { a: r.a, u0: r.x / AS, u1: (r.x + w) / AS, v0: 1 - (r.y + h) / AS, v1: 1 - r.y / AS, asp: w / h }; CACHE.set(key, e); return e;
 }
 /** liegende Tafel: Mitte, Leserichtung (wird so gedreht, dass man sie bei Norden-oben lesen kann), Schrifthöhe */
+let BAS = null;
 function flach(e, x, y, z, dx, dz, h, maxLen = 1e9, drehen = true) {
   if (drehen && (dx < -0.25 || (Math.abs(dx) <= 0.25 && dz > 0))) { dx = -dx; dz = -dz; }
   let len = e.asp * h; if (len > maxLen) { h *= maxLen / len; len = maxLen; }
   const ux = dz, uz = -dx, a = e.a, hx = dx * len / 2, hz = dz * len / 2, qx = ux * h / 2, qz = uz * h / 2, v = a.n;
-  a.p.push(x - hx - qx, y, z - hz - qz, x + hx - qx, y, z + hz - qz, x + hx + qx, y, z + hz + qz, x - hx + qx, y, z - hz + qz);
+  const Y = (px, pz) => y + (BAS !== null ? BAS : hy(px, pz));      // am Haus auf Haushöhe, sonst auf dem Gelände
+  a.p.push(x - hx - qx, Y(x - hx - qx, z - hz - qz), z - hz - qz, x + hx - qx, Y(x + hx - qx, z + hz - qz), z + hz - qz, x + hx + qx, Y(x + hx + qx, z + hz + qz), z + hz + qz, x - hx + qx, Y(x - hx + qx, z - hz + qz), z - hz + qz);
   a.u.push(e.u0, e.v0, e.u1, e.v0, e.u1, e.v1, e.u0, e.v1); a.ix.push(v, v + 1, v + 2, v, v + 2, v + 3); a.n += 4; return { a, v, len, h };
 }
 
@@ -75,19 +78,20 @@ export function ortBauen(X) {
   /* ---- Häuser: Hausnummer auf dem Vordach, Name des Ortes auf dem Dach ---- */
   const gross = new Set(D.orte.filter(p => p.big).map(p => p.n)), hatGross = new Set(); let nNr = 0;
   for (const o of W.buildings) {
-    o.tf = []; const wx = (x, z) => [o.x + x * o.cR + z * o.sR, o.z - x * o.sR + z * o.cR];
+    o.tf = []; BAS = Hoehe.an ? o.y0 : null; const wx = (x, z) => [o.x + x * o.cR + z * o.sR, o.z - x * o.sR + z * o.cR];
     const nr = o.a ? o.a.split(' ').pop() : ''; if (/^\d/.test(nr) && o.Wc >= 3.4) { const [x, z] = wx(0, o.Dc / 2 + 0.8); o.tf.push(flach(eintrag(nr, 'nr'), x, 3.02, z, o.cR, -o.sR, 1.25, 3.0)); nNr++; }
     if (!o.n) continue;
     if (gross.has(o.n)) { if (hatGross.has(o.n)) continue; const best = W.buildings.filter(q => q.n === o.n).sort((a, b) => b.w * b.d - a.w * a.d)[0]; if (best !== o) continue; hatGross.add(o.n); o.tf.push(flach(eintrag(o.n, 'gross'), o.x, o.h + 1.2, o.z, 1, 0, 3.4, 46)); continue; }
     const t = o.n.length > 26 ? o.n.slice(0, 25) + '…' : o.n, [x, z] = wx(0, Math.max(0, o.Dc / 2 - 1.7)); o.tf.push(flach(eintrag(t, 'name'), x, o.h + 0.3, z, o.cR, -o.sR, 2.1, Math.max(4, o.Wc - 0.5)));
   }
+  BAS = null;
   /* ---- Wahrzeichen ---- */
   const stein = C(0xa89a80), steinD = C(0x8a7d68), ziegel = C(0x7a3324);
   for (const o of W.buildings) if (/Schloss Oberstein/i.test(o.n)) {      // Ecktürme mit Zinnen
-    const gr = g.roof.at(o.x, o.z), v0 = gr.v, hw = o.Wc / 2, hd = o.Dc / 2, th = o.h + 6;
+    const gr = g.roof.at(o.x, o.z), v0 = gr.v, i0 = gr.ix.length, hw = o.Wc / 2, hd = o.Dc / 2, th = o.h + 6;
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const cx = sx * hw, cz = sz * hd; obox(gr, o, cx - 2.3, cz - 2.3, cx + 2.3, cz + 2.3, 0, th, stein, steinD); for (const [ax, az] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) obox(gr, o, cx + ax * 1.85 - 0.45, cz + az * 1.85 - 0.45, cx + ax * 1.85 + 0.45, cz + az * 1.85 + 0.45, th, th + 1.1, stein, stein); }
     for (let x = -hw + 3.4; x < hw - 3; x += 2.2) for (const s of [-1, 1]) obox(gr, o, x, s * hd - 0.4, x + 1.1, s * hd + 0.4, o.h, o.h + 1.0, stein, stein);
-    o.rr.push([gr, v0, gr.v]);
+    o.rr.push([gr, v0, gr.v, i0, gr.ix.length]);
   }
   for (const o of W.buildings) if (!WAHR && /Felsenkirche/i.test(o.n)) {      // die Kirche steht in der Felswand: Fels an Rückseite und Flanken, höher als das Dach
     const hw = o.Wc / 2, hd = o.Dc / 2, fels = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62];

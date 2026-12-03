@@ -2,6 +2,7 @@
 // Der Grundriss ist die echte Grundfläche des Hauses, die Einrichtung richtet sich nach seinem Zweck.
 // Rechnung im "Türsystem" des Hauses: x quer zur Türwand, z von der Rückwand (-) zur Tür (+), Tür mittig bei x = 0.
 import { THREE, G, GeoB, C, clamp, rng, hash, INNEN } from './core.js';
+import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { W, gebZeigen } from './world.js';
 import { tafelZeigen } from './ort.js';
 
@@ -302,7 +303,7 @@ Innen.betreten = function (o) {
   const niedrig = k => { if (!INNEN || k.h < 2.5 || k.y0 > 0.01) return false; const dick = Math.min(k.x1 - k.x0, k.z1 - k.z0); if (dick > 1.3) return false;
     if (k.x0 <= -hw + e && k.x1 < 0) return -nX > 0.3; if (k.x1 >= hw - e && k.x0 > 0) return nX > 0.3; if (k.z0 <= -hd + e && k.z1 < 0) return -nZ > 0.3; if (k.z1 >= hd - e && k.z0 > 0) return nZ > 0.3; return false; };
   for (const k of P.K) { const c = C(k.col), s = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6], h = niedrig(k) ? 0.3 : k.h; if (k.h <= 0.021) gb.flat(k.x0, k.z0, k.x1, k.z1, Y + k.y0, C(k.top)); else gb.box(k.x0, Y + k.y0, k.z0, k.x1, Y + k.y0 + h, k.z1, s, 1, C(k.top)); }
-  const grp = new THREE.Group(), m = new THREE.Mesh(gb.build(), MAT); grp.add(m); grp.position.set(o.x, 0, o.z); grp.rotation.y = o.R; G.scene.add(grp);
+  const grp = new THREE.Group(), m = new THREE.Mesh(gb.build(), MAT); grp.add(m); grp.position.set(o.x, o.y0 || 0, o.z); grp.rotation.y = o.R; G.scene.add(grp); Hoehe.innen = Hoehe.an ? (o.y0 || 0) : null;
   if (INNEN) {      // Bühne: dunkler Boden rings ums Haus und dunkle Wände an den Seiten, die von der Kamera wegzeigen – die Umgebung lenkt nicht mehr ab
     const dunkel = new THREE.MeshBasicMaterial({ color: 0x0b0e14, side: THREE.DoubleSide, fog: false }), F = 1500, m = 1.0, a = hw + m, b = hd + m;
     const fl = (w, h, x, y, z, rx, ry) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dunkel); q.position.set(x, y, z); q.rotation.set(rx, ry, 0); grp.add(q); };
@@ -320,7 +321,7 @@ Innen.betreten = function (o) {
 Innen.verlassen = function (hinaus = true) {
   const o = Innen.b; if (!o) return; G.scene.remove(Innen.grp); Innen.grp.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material && m.material !== MAT) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); Innen.A = [];
   for (const q of Innen.leute) { const i = G.peds.indexOf(q); if (i >= 0) G.peds.splice(i, 1); }
-  for (const q of [o, ...(Innen.nachbarn || [])]) { gebZeigen(q, true); tafelZeigen(q, true); } Innen.nachbarn = []; Innen.b = null; Innen.grp = null; Innen.K = null; Innen.leute = []; Innen.sperre = 0.5;
+  for (const q of [o, ...(Innen.nachbarn || [])]) { gebZeigen(q, true); tafelZeigen(q, true); } Innen.nachbarn = []; Innen.b = null; Hoehe.innen = null; Innen.grp = null; Innen.K = null; Innen.leute = []; Innen.sperre = 0.5;
   if (hinaus) { const p = G.player, [wx, wz] = zuWelt(o, 0, o.Dc / 2 + 0.95); p.x = wx; p.z = wz; }
 };
 /** Spieler im Haus: Wände und Möbel halten ihn auf, durch die Türöffnung geht es hinaus */

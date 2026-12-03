@@ -1,5 +1,6 @@
 // TEHRAN 1405 – Effekte (Partikel, Bremsspuren) und prozeduraler Sound (Motor, Sirene, Radio im 6/8-Takt)
 import { THREE, G, clamp } from './core.js';
+import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 
 const MAXP = 420, parts = [];
 let pAdd, pAlp, skidGeo, skidPos, skidI = 0; const SK = 700;
@@ -16,7 +17,7 @@ function mkSys(scene, additive) {
   });
   const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = additive ? 6 : 5; scene.add(m); return { geo, a, n: 0 };
 }
-function P(o) { if (parts.length >= MAXP) parts.shift(); o.t = 0; parts.push(o); }
+function P(o) { if (parts.length >= MAXP) parts.shift(); o.t = 0; o.y += boden(o.x, o.z); parts.push(o); }
 const rnd = (a = 1) => (Math.random() - 0.5) * 2 * a;
 export const FX = {
   init(scene) {
@@ -38,7 +39,7 @@ export const FX = {
   glint(x, z, r = 1, gC = 0.85, b = 0.3) { for (let i = 0; i < 12; i++) P({ x, y: 1.2, z, vx: rnd(4), vy: 2, vz: rnd(4), s: 0.5, g: -0.5, rot: 0, life: 0.5 + Math.random() * 0.3, r, gC, b, a: 1, add: 1, drag: 2 }); },
   skid(x0, z0, x1, z1, w = 0.24) {
     const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz); if (l < 0.02 || l > 4) return; const nx = -dz / l * w / 2, nz = dx / l * w / 2, o = skidI * 12, y = 0.045;
-    skidPos.set([x0 - nx, y, z0 - nz, x0 + nx, y, z0 + nz, x1 + nx, y, z1 + nz, x1 - nx, y, z1 - nz], o); skidI = (skidI + 1) % SK; skidGeo.attributes.position.needsUpdate = true;
+    skidPos.set([x0 - nx, y + boden(x0 - nx, z0 - nz), z0 - nz, x0 + nx, y + boden(x0 + nx, z0 + nz), z0 + nz, x1 + nx, y + boden(x1 + nx, z1 + nz), z1 + nz, x1 - nx, y + boden(x1 - nx, z1 - nz), z1 - nz], o); skidI = (skidI + 1) % SK; skidGeo.attributes.position.needsUpdate = true;
   },
   update(dt) {
     pAdd.n = pAlp.n = 0;

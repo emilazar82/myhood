@@ -3,6 +3,7 @@ import { THREE, G, GeoB, C, M4, rng, hash, clamp, pick, GFX, WAHR } from './core
 import { wahrZonen, wahrBauen } from './wahr.js';
 import { typVon } from './innen.js';
 import { ortBauen, ortFertig } from './ort.js';
+import { Hoehe, hy, bauen, heben, flaeche, gelaendeNetz } from './hoehe.js';
 
 export const N = 0;
 export const W = { xs: [], zs: [], blocks: [], bg: [], buildings: [], teile: [], trees: [], glows: [], lights: [], signs: [], labels: [], poi: {}, sx: 0, sz: 0, map: null, mapS: 0.5, mapO: 40, data: null, noMissions: true };
@@ -184,10 +185,14 @@ function steeple(b, gb) { const c = Math.cos(b.r), s = Math.sin(b.r), lang = b.w
   gb.box(x - 2.6, 0, z - 2.6, x + 2.6, h, z + 2.6, wc, 1, C(0x3a3d42)); gb.add(new THREE.ConeGeometry(3.6, 9, 4).rotateY(Math.PI / 4), M4(x, h + 4.5, z), C(0x3f4348)); addAABB(x - 2.6, z - 2.6, x + 2.6, z + 2.6); }
 /** Quader im Türsystem eines Hauses (x quer zur Türwand, z zur Tür hin) */
 function obox(gb, o, x0, z0, x1, z1, y0, y1, col, top = col) {
-  const P = (x, z) => [o.x + x * o.cR + z * o.sR, o.z - x * o.sR + z * o.cR], a = P(x0, z0), b = P(x0, z1), c = P(x1, z1), d = P(x1, z0);
+  const v0_ = gb.v !== undefined ? gb.v : -1, P = (x, z) => [o.x + x * o.cR + z * o.sR, o.z - x * o.sR + z * o.cR], a = P(x0, z0), b = P(x0, z1), c = P(x1, z1), d = P(x1, z0);
   gb.q(a[0], y1, a[1], b[0], y1, b[1], c[0], y1, c[1], d[0], y1, d[1], top);
   for (const [m, n] of [[c, d], [a, b], [b, c], [d, a]]) gb.q(m[0], y0, m[1], n[0], y0, n[1], n[0], y1, n[1], m[0], y1, m[1], col);
+  if (o.y0 !== undefined && v0_ >= 0 && y1 > 0.4) heben(gb, v0_, gb.v, o.y0);      // Hausteile (Tür, Vordach, Dachaufbauten) stehen auf der Höhe ihres Hauses
 }
+/** Sockel: steht ein Haus am Hang, reicht das Mauerwerk auf der Talseite bis zum Boden */
+function sockel(q, col) { if (!Hoehe.an) return; const c = Math.cos(q.r), s = Math.sin(q.r), hw = q.w / 2, hd = q.d / 2; let mn = 1e9; for (const [lx, lz] of [[-hw, -hd], [-hw, hd], [hw, hd], [hw, -hd], [0, 0]]) mn = Math.min(mn, hy(q.x + lx * c + lz * s, q.z - lx * s + lz * c)); const t = q.y0 - mn; if (t < 0.2) return;
+  const k = C(col), f = [k[0] * 0.62, k[1] * 0.62, k[2] * 0.62]; obox(g.misc.at(q.x, q.z), { x: q.x, z: q.z, cR: c, sR: s, y0: mn - 0.4 }, -hw, -hd, hw, hd, 0, t + 0.46, f, f); }
 const TG = 24, tgrid = new Map();
 W.tuerenBei = (x, z) => tgrid.get(Math.floor(x / TG) * 4096 + Math.floor(z / TG));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
@@ -213,9 +218,9 @@ function dachWerte(b) {
 export function gebZeigen(o, an) {
   if (!!o.aus === !an) return; o.aus = !an;
   if (o.modell) o.modell.visible = an;
-  for (const q of [o, ...(o.teile || [])]) { if (an && !q.eigen) _m.compose(_p.set(q.x, 0.06, q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.hw ?? q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
+  for (const q of [o, ...(o.teile || [])]) { if (an && !q.eigen) _m.compose(_p.set(q.x, 0.06 + (q.y0 || 0), q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.hw ?? q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
   if (GFX > 1) for (const q of [o, ...(o.teile || [])]) for (const e of q.extra || []) { const [m, i, mx] = e; if (an) m.setMatrixAt(i, _m.fromArray(mx)); else m.setMatrixAt(i, _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z)); m.instanceMatrix.needsUpdate = true; }
-  for (const [gb, v0, v1] of o.rr) { const pa = gb.mesh.geometry.attributes.position; for (let v = v0; v < v1; v++) pa.array[v * 3 + 1] += an ? 900 : -900; pa.needsUpdate = true; }
+  for (const [gb, v0_, v1_, i0, i1] of o.rr) { const pa = gb.mesh.geometry.attributes.position, tm = gb.tmap, v0 = tm && i1 !== undefined ? tm[i0 / 3] : v0_, v1 = tm && i1 !== undefined ? tm[i1 / 3] : v1_; for (let v = v0; v < v1; v++) pa.array[v * 3 + 1] += an ? 900 : -900; pa.needsUpdate = true; }
 }
 const VORDACH = { wohnung: 0x6b5b4f, laden: 0xb23a2e, friseur: 0x8e44ad, lokal: 0x2e7d4f, hotel: 0x8a1f2a, amt: 0x2f4f8f, polizei: 0x1f3f7a, klinik: 0xe9edf0, kirche: 0x8a7d68, moschee: 0x1f8a8a, schule: 0xd99a12, museum: 0x7a5a2e, theater: 0x7a1f2a, halle: 0x6e747b, garage: 0x6e747b, schuppen: 0x6e5a44, sport: 0xd9772b };
 function tex(size, draw, rep) { const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size); if (GFX > 0) weich(cv); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -224,12 +229,14 @@ function weich(cv, f = 5) { const s = cv.width, k = Math.max(8, Math.round(s / f
 const speck = (c, s, n, cols, a = 1, sz = 1.6) => { for (let i = 0; i < n; i++) { c.fillStyle = cols[i % cols.length]; c.globalAlpha = a * Math.random(); c.fillRect(Math.random() * s, Math.random() * s, Math.random() * sz + 0.6, Math.random() * sz + 0.6); } c.globalAlpha = 1; };
 
 export function buildWorld(scene) {
+  const vorher = new Set(scene.children);
   const D = W.data; W.sx = D.sx; W.sz = D.sz; W.mapS = D.sx > 12000 ? 0.2 : D.sx > 4000 ? 0.25 : 0.5; graph(); CARE = ED.filter(e => e.auto);
   /* ---- Boden: Wiese als Grund, darauf Wald, Wasser, Plätze, Gehwege, Fahrbahn ---- */
-  g.grass.flat(-600, -600, W.sx + 600, W.sz + 600, -0.04, [0.6, 0.62, 0.46], 8);
-  tris(g.grass, D.wald, -0.02, [0.36, 0.5, 0.36], 8); tris(g.grass, D.gruen, -0.01, [0.8, 0.9, 0.62], 8);
+  W.h = hy; const HO = Hoehe.an;      // mit Höhendaten kommen Wiese, Wald, Acker und Gewerbeflächen als Farbe ins Geländenetz statt als eigene Flächen
+  if (!HO) { g.grass.flat(-600, -600, W.sx + 600, W.sz + 600, -0.04, [0.6, 0.62, 0.46], 8);
+  tris(g.grass, D.wald, -0.02, [0.36, 0.5, 0.36], 8); tris(g.grass, D.gruen, -0.01, [0.8, 0.9, 0.62], 8); }
   // Stadt und Land: Äcker als Flickenteppich in zwei Tönen, Gewerbeflächen grau, Steinbruch felsig, Kleingärten hell, Bauernhöfe erdig
-  if (D.acker1) { tris(g.dirt, D.acker1, -0.016, [1.1, 0.98, 0.6], 26); tris(g.dirt, D.acker2, -0.015, [0.84, 0.74, 0.5], 26); tris(g.side, D.gewerbe, -0.014, [0.6, 0.6, 0.6], 5); tris(g.dirt, D.bruch, -0.013, [0.82, 0.8, 0.8], 30); tris(g.grass, D.garten, -0.012, [1.25, 1.3, 0.85], 5); tris(g.dirt, D.hof, -0.011, [0.78, 0.7, 0.58], 30); }
+  if (D.acker1) { if (!HO) { tris(g.dirt, D.acker1, -0.016, [1.1, 0.98, 0.6], 26); tris(g.dirt, D.acker2, -0.015, [0.84, 0.74, 0.5], 26); tris(g.side, D.gewerbe, -0.014, [0.6, 0.6, 0.6], 5); } tris(g.dirt, D.bruch, -0.013, [0.82, 0.8, 0.8], 30); tris(g.grass, D.garten, -0.012, [1.25, 1.3, 0.85], 5); tris(g.dirt, D.hof, -0.011, [0.78, 0.7, 0.58], 30); }
   tris(g.water, D.wasser, 0.0, C(0x2f7f96)); if (D.bach) tris(g.water, D.bach, 0.03, C(0x3d93aa));      // Bäche: sichtbar, aber kein Hindernis tris(g.dirt, D.weg, 0.02, [1.05, 1.02, 0.95], 40);
   tris(g.plaza, D.zone, 0.04, WH, 4); tris(g.side, D.geh, 0.06, WH, 3); tris(g.asph, D.asph, 0.09, WH, 12);
   // Kartenrand
@@ -275,22 +282,22 @@ export function buildWorld(scene) {
     if (!kirche && !/schloss|burg/i.test(b.n || '')) { if (b.df) { if (style === 3) style = a > 420 || gew ? 0 : 1; } else style = 3; }
     if (!kirche && !klein && !hof && ((b.pk && SHOP.test(b.pk)) || (f === '2000' && a < 600 && R() < 0.4))) { shop = 1; lit = 0.7; }
     const t = WAHR && /Felsenkirche/i.test(b.n || '') ? 0 : WAHR > 2 && /Schloss Oberstein/i.test(b.n || '') ? 3 : b.t || 0, RR = b.r + t * Math.PI / 2;      // die Felsenkirche betritt man von der Stadtseite (Tunnel)
-    const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [], teile: [] };
+    const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [], teile: [] }; o.y0 = HO ? hy(o.x + o.Dc / 2 * o.sR, o.z + o.Dc / 2 * o.cR) : 0;
     // Firstrichtung: bei länglichen Häusern entlang der langen Seite, sonst wie in den Daten (g = quer zur w-Achse)
     if (style === 3 && Math.max(b.w, b.d) / Math.min(b.w, b.d) < 1.6 && (b.g ? b.w >= b.d : b.d > b.w)) { o.vw = b.d; o.vd = b.w; o.vr = b.r + Math.PI / 2; }
     if (/Felsenkirche/i.test(o.n)) o.col = 0xf3efe4; if (/b(ö|oe)rse/i.test(o.n)) { o.h = 62; o.style = 0; o.col = 0x8fa6b8; o.lit = 0.85; } if (/theater/i.test(o.n)) { o.style = 1; }
     const pflaster = !(wohn || klein || hof) || shop || istDicht(b.x, b.z); o.garten = !pflaster;
-    W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r);
+    W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r); sockel(o, o.col);
     // Anbauten und Flügel: der echte Grundriss besteht aus mehreren Rechtecken
     o.dx = b.dx; o.dc = b.dc;
-    if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td, tdx] of b.p) { const q = { dx: tdx, dc: b.dc, teil: 1, x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
+    if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td, tdx] of b.p) { const q = { y0: o.y0, dx: tdx, dc: b.dc, teil: 1, x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r); sockel(q, o.col);
       const hw = tw / 2 + 2.2, hd = td / 2 + 2.2, P = (ax, az) => [q.x + ax * c + az * s, q.z - ax * s + az * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); if (pflaster) g.side.q(p0[0], 0.034, p0[1], p1[0], 0.034, p1[1], p2[0], 0.034, p2[1], p3[0], 0.034, p3[1], [0.9, 0.9, 0.88], 3); } }
     { const c = Math.cos(b.r), s = Math.sin(b.r), rand = pflaster ? 3.0 : 5.5, hw = b.w / 2 + rand, hd = b.d / 2 + rand, P = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd);
       if (pflaster) g.side.q(p0[0], 0.035, p0[1], p1[0], 0.035, p1[1], p2[0], 0.035, p2[1], p3[0], 0.035, p3[1], [0.9, 0.9, 0.88], 3);
       else { const gt = hof ? [0.95, 0.98, 0.8] : [[1.14, 1.2, 0.86], [1.05, 1.16, 0.8], [1.22, 1.22, 0.9]][Math.floor(hash(b.x, b.z) * 3)]; g.grass.q(p0[0], 0.012, p0[1], p1[0], 0.012, p1[1], p2[0], 0.012, p2[1], p3[0], 0.012, p3[1], gt, 6); if (!klein) gaerten.push(o); } }
-    const rgb = g.roof.at(o.x, o.z), rv = rgb.v; if (kirche && a > 150) steeple(o, rgb); else if (style === 3) { if (!klein && R() < 0.7) chimney(o, rgb); } else if (!klein) flatRoof(o, rgb);
+    const rgb = g.roof.at(o.x, o.z), rv = rgb.v, ri = rgb.ix.length; if (kirche && a > 150) steeple(o, rgb); else if (style === 3) { if (!klein && R() < 0.7) chimney(o, rgb); } else if (!klein) flatRoof(o, rgb);
     if (/theater/i.test(o.n)) obox(rgb, o, -o.Wc * 0.22, -o.Dc * 0.42, o.Wc * 0.22, -o.Dc * 0.05, o.h, o.h + 6, C(0x9aa3ad), C(0x6e747b));
-    o.rr.push([rgb, rv, rgb.v]);
+    heben(rgb, rv, rgb.v, o.y0); o.rr.push([rgb, rv, rgb.v, ri, rgb.ix.length]);
     // Tür zur Straße: Türblatt, Fußmatte und ein Vordach in der Farbe des Zwecks – so sieht man von oben, wo es hineingeht
     { const hd = o.Dc / 2, typ = typVon(o), vc = C(VORDACH[typ] || 0x6b5b4f), bw = Math.min(1.9, o.Wc / 2 - 0.2);
       obox(g.misc, o, -1.0, hd, 1.0, hd + 0.16, 0, 2.7, C(0x4a3424), C(0x4a3424)); obox(g.misc, o, -bw, hd, bw, hd + 1.55, 2.78, 2.96, vc, vc);
@@ -346,12 +353,13 @@ export function buildWorld(scene) {
   const tG = tex(128, (c, s) => { c.fillStyle = '#56793a'; c.fillRect(0, 0, s, s); speck(c, s, 2600, ['#4a6c32', '#67893f', '#5d8238', '#476a30'], 0.9, 3); speck(c, s, 120, ['#c59a2e', '#b8742a'], 0.9, 2); });
   const tP = tex(128, (c, s) => { c.fillStyle = '#cdc2ab'; c.fillRect(0, 0, s, s); for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) { c.fillStyle = (x + y) % 2 ? 'rgba(160,145,120,.25)' : 'rgba(235,225,205,.25)'; c.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } speck(c, s, 500, ['#b5a88e', '#ddd3bd'], 0.5); });
   const tD = tex(256, (c, s) => { c.fillStyle = '#b29a74'; c.fillRect(0, 0, s, s); speck(c, s, 5000, ['#a48b66', '#c2aa83', '#98805c', '#7f8a55'], 0.6, 4); });
-  const mk = (gc, map, o = {}, schatten = false) => { const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.94, metalness: 0, ...o }); for (const gb of gc.m.values()) { if (!gb.v) continue; const m = new THREE.Mesh(gb.build(), mat); m.receiveShadow = true; m.castShadow = schatten; m.matrixAutoUpdate = false; gb.mesh = m; scene.add(m); gb.p = gb.n = gb.u = gb.c = gb.ix = null; } };      // Zwischenspeicher freigeben – bei der großen Karte sonst mehrere hundert MB
+  const mk = (gc, map, o = {}, schatten = false) => { const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.94, metalness: 0, ...o }); for (const gb of gc.m.values()) { if (!gb.v) continue; const m = new THREE.Mesh(HO ? bauen(gb) : gb.build(), mat); m.receiveShadow = true; m.castShadow = schatten; m.matrixAutoUpdate = false; gb.mesh = m; scene.add(m); gb.p = gb.n = gb.u = gb.c = gb.ix = null; } };      // Zwischenspeicher freigeben – bei der großen Karte sonst mehrere hundert MB
   mk(g.asph, tA, { roughness: 0.88 }); mk(g.dirt, tD); mk(g.side, tS); mk(g.grass, tG); mk(g.plaza, tP);
+  if (HO) gelaendeNetz(scene, new THREE.MeshStandardMaterial({ map: tG, vertexColors: true, roughness: 0.94, metalness: 0 }), [[0.6, 0.62, 0.46], [0.36, 0.5, 0.36], [1.02, 0.92, 0.52], [0.8, 0.7, 0.46], [0.8, 0.9, 0.62], [0.62, 0.62, 0.6]], -0.04, 8);
   mk(g.mark, null, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.7 });
   mk(g.water, null, { roughness: 0.1, metalness: 0.3, emissive: 0x0a3540, emissiveIntensity: 0.5 });
   mk(g.misc, null, { roughness: 0.8 }, true); mk(g.roof, null, { roughness: 0.85 }, true);
-  for (const d of decals) { const t = new THREE.CanvasTexture(d.cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(d.x1 - d.x0, d.z1 - d.z0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 })); m.position.set((d.x0 + d.x1) / 2, d.y, (d.z0 + d.z1) / 2); m.receiveShadow = true; scene.add(m); }
+  for (const d of decals) { const t = new THREE.CanvasTexture(d.cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = HO ? new THREE.Mesh(flaeche(d.x0, d.z0, d.x1, d.z1, d.y), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) : new THREE.Mesh(new THREE.PlaneGeometry(d.x1 - d.x0, d.z1 - d.z0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 })); if (!HO) m.position.set((d.x0 + d.x1) / 2, d.y, (d.z0 + d.z1) / 2); m.receiveShadow = true; scene.add(m); }
 
   /* ---- Gebäude (instanziert, Fenster/Dächer prozedural im Shader) ---- */
   const bgeo0 = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -429,9 +437,9 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   const kacheln = list => { const by = new Map(); for (const t of list) { const k = ck(t.x, t.z); let L = by.get(k); if (!L) by.set(k, L = []); L.push(t); } return [...by.values()]; };
   for (const L of kacheln(W.buildings.concat(W.teile))) {
     const n = L.length, bgeo = bgeo0.clone(), aS = new Float32Array(n * 3), aI = new Float32Array(n * 4), bm = new THREE.InstancedMesh(bgeo, bmat, n);
-    L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; if (GFX > 2) dachWerte(b); const bh = b.hw ?? b.h; mt.compose(bp.set(b.x, 0.06, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw, bh, vd)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([vw, bh, vd], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
+    L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; if (GFX > 2) dachWerte(b); const bh = b.hw ?? b.h; mt.compose(bp.set(b.x, (b.y0 || 0) + 0.06, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw, bh, vd)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([vw, bh, vd], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
     bgeo.setAttribute('aSize', new THREE.InstancedBufferAttribute(aS, 3)); bgeo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(aI, 4));
-    bm.castShadow = bm.receiveShadow = true; bm.computeBoundingSphere(); bm.boundingSphere.radius += 40; scene.add(bm);
+    bm.userData.fest = true; bm.castShadow = bm.receiveShadow = true; bm.computeBoundingSphere(); bm.boundingSphere.radius += 40; scene.add(bm);
   }
   /* ---- Grafikstufe 2: weicher Schatten am Hausfuß ---- */
   const merk = (b, m, i) => { (b.extra || (b.extra = [])).push([m, i, new Float32Array(mt.elements)]); };
@@ -441,8 +449,8 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
       vertexShader: 'attribute vec2 aSz; varying vec2 vP; varying vec2 vS; void main(){ vP = position.xz * (aSz + ' + (RAND * 2).toFixed(1) + '); vS = aSz * 0.5; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 vP; varying vec2 vS; void main(){ vec2 d = abs(vP) - vS; float e = length(max(d, 0.0)); float a = 1.0 - smoothstep(0.0, ' + RAND.toFixed(1) + ', e); gl_FragColor = vec4(0.03, 0.04, 0.07, a * a * 0.5); }' });
     for (const L of kacheln(W.buildings.concat(W.teile))) { const geo = sg.clone(), aZ = new Float32Array(L.length * 2), m = new THREE.InstancedMesh(geo, smat, L.length);
-      L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; mt.compose(bp.set(b.x, 0.1, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw + RAND * 2, 1, vd + RAND * 2)); m.setMatrixAt(i, mt); aZ[i * 2] = vw; aZ[i * 2 + 1] = vd; merk(b, m, i); });
-      geo.setAttribute('aSz', new THREE.InstancedBufferAttribute(aZ, 2)); m.computeBoundingSphere(); m.renderOrder = 1; scene.add(m); }
+      L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; mt.compose(bp.set(b.x, (b.y0 || 0) + 0.1, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw + RAND * 2, 1, vd + RAND * 2)); m.setMatrixAt(i, mt); aZ[i * 2] = vw; aZ[i * 2 + 1] = vd; merk(b, m, i); });
+      geo.setAttribute('aSz', new THREE.InstancedBufferAttribute(aZ, 2)); m.userData.fest = true; m.computeBoundingSphere(); m.renderOrder = 1; scene.add(m); }
   }
   /* ---- Grafikstufe 3: Dächer nach den Vermessungsdaten – Sattel-, Walm-, Zelt- und Pultdach mit gemessener Höhe und Firstrichtung, dazu Schornsteine ---- */
   if (GFX > 2) {
@@ -472,22 +480,22 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
       for (const b of L0) { if (!b.dt) continue; let k = b.dt === 1 ? 's' : b.dt === 4 ? 'z' : b.dt === 3 ? 'p' : b.dt === 5 ? 'k' : b.dt === 6 ? 'm' : b.dt === 7 ? 'n' : 'w' + WG.reduce((m, t, i) => Math.abs(t - b.dm) < Math.abs(WG[m] - b.dm) ? i : m, 0); let l = nach.get(k); if (!l) nach.set(k, l = []); l.push(b);
         if (b.dt !== 3 && !b.teil && hash(b.seed * 977 | 0, 5) < 0.75 && Math.min(b.w, b.d) > 4) KL.push(b);
         if (b.dg && b.dt !== 3) for (const g of b.dg) GL.push([b, g[0], g[1]]); }
-      const fertig = m => { m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 40; scene.add(m); };
+      const fertig = m => { m.userData.fest = true; m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 40; scene.add(m); };
       for (const [k, L] of nach) {
         const md = new THREE.InstancedMesh(GEO[k], dmat, L.length), wg = WAND[k] || null, mg = wg ? new THREE.InstancedMesh(wg, gmat, L.length) : null;
         L.forEach((b, i) => { const r = b.dr_, ueb = k === 'p' ? 0.5 : 0.9;
-          mt.compose(bp.set(b.x, 0.06 + b.hw - 0.12, b.z), bq.setFromAxisAngle(bY, r), bs.set(b.dl + (k === 's' ? 0.5 : ueb), b.dh + 0.12, b.dk + ueb)); md.setMatrixAt(i, mt); md.setColorAt(i, dachFarbe(b)); merk(b, md, i);
-          if (mg) { mt.compose(bp.set(b.x, 0.06 + b.hw, b.z), bq, bs.set(b.dl, b.dh, b.dk)); mg.setMatrixAt(i, mt); mg.setColorAt(i, col.set(b.col)); merk(b, mg, i); } });
+          mt.compose(bp.set(b.x, (b.y0 || 0) + 0.06 + b.hw - 0.12, b.z), bq.setFromAxisAngle(bY, r), bs.set(b.dl + (k === 's' ? 0.5 : ueb), b.dh + 0.12, b.dk + ueb)); md.setMatrixAt(i, mt); md.setColorAt(i, dachFarbe(b)); merk(b, md, i);
+          if (mg) { mt.compose(bp.set(b.x, (b.y0 || 0) + 0.06 + b.hw, b.z), bq, bs.set(b.dl, b.dh, b.dk)); mg.setMatrixAt(i, mt); mg.setColorAt(i, col.set(b.col)); merk(b, mg, i); } });
         fertig(md); if (mg) fertig(mg); }
       if (KL.length) { const mk_ = new THREE.InstancedMesh(kg, kmat, KL.length);
         KL.forEach((b, i) => { const r = b.dr_, frei = b.dl * (b.dt === 1 ? 0.6 : Math.max(0.05, 0.9 - 2 * (b.dt === 4 ? 0.5 : b.dm)) * 0.6), ox = (hash(b.seed * 127 | 0, 1) - 0.5) * frei, oz = (hash(b.seed * 53 | 0, 4) < 0.5 ? -1 : 1) * b.dk * 0.14, c = Math.cos(r), s = Math.sin(r);
-          mt.compose(bp.set(b.x + ox * c + oz * s, 0.06 + b.hw + b.dh * 0.5, b.z - ox * s + oz * c), bq.setFromAxisAngle(bY, r), bs.set(0.6, b.dh * 0.5 + 0.9, 0.6)); mk_.setMatrixAt(i, mt); merk(b, mk_, i); });
+          mt.compose(bp.set(b.x + ox * c + oz * s, (b.y0 || 0) + 0.06 + b.hw + b.dh * 0.5, b.z - ox * s + oz * c), bq.setFromAxisAngle(bY, r), bs.set(0.6, b.dh * 0.5 + 0.9, 0.6)); mk_.setMatrixAt(i, mt); merk(b, mk_, i); });
         fertig(mk_); }
       if (GL.length) { const gk = new THREE.InstancedMesh(kg, gmat, GL.length), gd = new THREE.InstancedMesh(GEO.s, dmat, GL.length);      // Gauben und Zwerchgiebel an ihren vermessenen Orten
         GL.forEach(([b, lx, lz], i) => { const c = Math.cos(b.r), s = Math.sin(b.r), laengsX = Math.abs(Math.sin(b.dr_ - b.r)) < 0.5, quer = laengsX ? lz : lx, f = clamp(Math.abs(quer) / (b.dk / 2), 0.12, 0.85), ys = b.hw + b.dh * (1 - f), tief = Math.min(2.8, b.dk * 0.3), breit = 2.3, hk = b.dh * 0.3 + 1.0;
           const px = b.x + lx * c + lz * s, pz = b.z - lx * s + lz * c;
-          mt.compose(bp.set(px, 0.06 + ys - b.dh * 0.3, pz), bq.setFromAxisAngle(bY, b.dr_), bs.set(breit, hk, tief)); gk.setMatrixAt(i, mt); gk.setColorAt(i, col.set(b.col)); merk(b, gk, i);
-          mt.compose(bp.set(px, 0.06 + ys - b.dh * 0.3 + hk - 0.05, pz), bq.setFromAxisAngle(bY, b.dr_ + Math.PI / 2), bs.set(tief + 0.4, 0.75, breit + 0.5)); gd.setMatrixAt(i, mt); gd.setColorAt(i, dachFarbe(b)); merk(b, gd, i); });
+          mt.compose(bp.set(px, (b.y0 || 0) + 0.06 + ys - b.dh * 0.3, pz), bq.setFromAxisAngle(bY, b.dr_), bs.set(breit, hk, tief)); gk.setMatrixAt(i, mt); gk.setColorAt(i, col.set(b.col)); merk(b, gk, i);
+          mt.compose(bp.set(px, (b.y0 || 0) + 0.06 + ys - b.dh * 0.3 + hk - 0.05, pz), bq.setFromAxisAngle(bY, b.dr_ + Math.PI / 2), bs.set(tief + 0.4, 0.75, breit + 0.5)); gd.setMatrixAt(i, mt); gd.setColorAt(i, dachFarbe(b)); merk(b, gd, i); });
         fertig(gk); fertig(gd); }
     }
   }
@@ -498,7 +506,7 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
     for (const L of kacheln(FE)) { const fm = new THREE.InstancedMesh(fgeo, fmat, L.length); L.forEach((e, i) => { const f = e.f, h = Math.round(f[0] * 3 + f[1]); mt.makeRotationY(f[4]).scale(bs.set(f[2], f[3], f[2])).setPosition(f[0], 0, f[1]); fm.setMatrixAt(i, mt); fm.setColorAt(i, col.set(pick(FC, hash(h, 5))).multiplyScalar(0.85 + hash(h, 9) * 0.3)); }); fm.castShadow = fm.receiveShadow = true; fm.computeBoundingSphere(); scene.add(fm); }
   }
   wahrBauen(scene, W, addOBB); for (const o of W.buildings) if (o.eigen) { o.aus = true; gebZeigen(o, true); }
-  new THREE.TextureLoader().load('relief.jpg', rt => { rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = 4;
+  if (!HO) new THREE.TextureLoader().load('relief.jpg', rt => { rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = 4;
     const rm = new THREE.Mesh(new THREE.PlaneGeometry(W.sx, W.sz).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor }));
     rm.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = max(0.5 + (diffuseColor.rgb - 0.5) * 0.85, vec3(0.3));'); };      // Steilhänge nicht bis ins Schwarze abdunkeln
     rm.position.set(W.sx / 2, 0.075, W.sz / 2); rm.renderOrder = -1; scene.add(rm); });
@@ -526,11 +534,14 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
     const S = [['Achat', 'EDELSTEINE', '#7a1830', '#f2b01e'], ['Braten', 'SPIESSBRATEN', '#3a1410', '#f2b01e'], ['Brot', 'BÄCKEREI', '#f4ead2', '#7a3b1a'], ['Gold', 'SCHMUCK', '#1c2a5a', '#f2d27a'], ['Kaffee', 'CAFÉ NAHE', '#2e8b57', '#fff'], ['myhood', 'IDAR-OBERSTEIN', '#0b1020', '#19b5a5'], ['Markt', 'WOCHENMARKT', '#c8203a', '#f4ead2'], ['Kino', 'LICHTSPIELE', '#19b5a5', '#0b1020']];
     S.forEach((s, i) => { const x = (i % 4) * 256, y = Math.floor(i / 4) * 256; c.fillStyle = s[2]; c.fillRect(x, y, 256, 256); c.strokeStyle = s[3]; c.lineWidth = 8; c.strokeRect(x + 10, y + 10, 236, 236); c.fillStyle = s[3]; c.textAlign = 'center'; c.font = '800 64px Rubik, sans-serif'; c.fillText(s[0], x + 128, y + 130, 216); c.font = '700 30px Rubik, sans-serif'; c.fillText(s[1], x + 128, y + 200, 216); });
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const p = [], u = [], ix = [];
-    W.signs.forEach((s, k) => { const hw = s.w / 2, u0 = (s.i % 4) / 4, v0 = 1 - (Math.floor(s.i / 4) + 1) / 2; p.push(s.x - hw, s.y + 0.5, s.z + hw * 0.55, s.x + hw, s.y + 0.5, s.z + hw * 0.55, s.x + hw, s.y + 3.4, s.z - hw * 0.55, s.x - hw, s.y + 3.4, s.z - hw * 0.55); u.push(u0, v0, u0 + 0.25, v0, u0 + 0.25, v0 + 0.5, u0, v0 + 0.5); ix.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); });
+    W.signs.forEach((s, k) => { const hw = s.w / 2, u0 = (s.i % 4) / 4, v0 = 1 - (Math.floor(s.i / 4) + 1) / 2; const sy_ = s.y; s = { ...s, y: sy_ + hy(s.x, s.z) }; p.push(s.x - hw, s.y + 0.5, s.z + hw * 0.55, s.x + hw, s.y + 0.5, s.z + hw * 0.55, s.x + hw, s.y + 3.4, s.z - hw * 0.55, s.x - hw, s.y + 3.4, s.z - hw * 0.55); u.push(u0, v0, u0 + 0.25, v0, u0 + 0.25, v0 + 0.5, u0, v0 + 0.5); ix.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); });
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); sg.setIndex(ix);
     W.signMat = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }); scene.add(new THREE.Mesh(sg, W.signMat));
   }
 
+
+  /* ---- Gelände: alles, was als Instanz frei in der Welt steht (Bäume, Felsen, Lichtkegel, Ampellichter), auf seine Geländehöhe setzen ---- */
+  if (HO) { const hm = new THREE.Matrix4(); for (const o of scene.children) { if (vorher.has(o) || !o.isInstancedMesh || o.userData.fest) continue; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, hm); hm.elements[13] += hy(hm.elements[12], hm.elements[14]); o.setMatrixAt(i, hm); } o.instanceMatrix.needsUpdate = true; o.computeBoundingSphere(); } }
 
   /* ---- Stadtplan ---- */
   const S = W.mapS, O = W.mapO, mc = document.createElement('canvas'); mc.width = Math.ceil((W.sx + O * 2) * S); mc.height = Math.ceil((W.sz + O * 2) * S); const c = mc.getContext('2d');

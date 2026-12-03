@@ -1,5 +1,6 @@
 // TEHRAN 1405 – Spielsysteme: Missionen, €-Wirtschaft, Marker, HUD, Minimap, Speichern
 import { THREE, G, clamp, fmtT, In } from './core.js';
+import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { Innen, hausName } from './innen.js';
 import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors, fuehrung } from './world.js';
 import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate, WAFFEN, waffeGeben, waffeHat } from './actors.js';
@@ -26,7 +27,7 @@ export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = 
 export function addMarker(x, z, color, r = 4, o = {}) {
   const g = new THREE.Group(), mat = c => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: c, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 36).rotateX(-Math.PI / 2), mat(0.95)), disc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.82, 36).rotateX(-Math.PI / 2), mat(0.16)), beam = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 9, 28, 1, true), mat(0.13));
-  beam.position.y = 4.5; g.add(ring, disc, beam); g.position.set(x, 0.3, z); g.renderOrder = 4; G.scene.add(g);
+  beam.position.y = 4.5; g.add(ring, disc, beam); g.position.set(x, 0.3 + boden(x, z), z); g.renderOrder = 4; G.scene.add(g);
   const m = { x, z, r, color, g, follow: o.follow || null, blip: o.blip || '●', big: !!o.big }; markers.push(m); return m;
 }
 export function delMarker(m) { if (!m) return; const i = markers.indexOf(m); if (i >= 0) markers.splice(i, 1); G.scene.remove(m.g); m.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); }
@@ -193,7 +194,7 @@ export function updateGame(dt) {
   if (frozen > 0) { frozen -= dt; if (frozen <= 0.6 && frozenFn) { frozenFn(); frozenFn = null; } if (frozen <= 0) $('fade').classList.remove('on'); }
   else { updateMission(dt); updateTaxi(dt); updateWorld(dt); Auftrag.update(dt); Leben.update(dt); }
   // Marker-Animation
-  for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; m.g.position.set(m.x, 0.3, m.z); } const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
+  for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; m.g.position.set(m.x, 0.3 + boden(m.x, m.z), m.z); } const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
 }
 const PFEIL = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗']; let ortN = '';
 /** "wo bin ich": Stadtteil und das nächste Wahrzeichen mit Richtung (Norden ist oben) und Entfernung in echten Metern */

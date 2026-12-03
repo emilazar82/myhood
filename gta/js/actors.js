@@ -1,5 +1,6 @@
 // TEHRAN 1405 – Fahrzeuge, Fahrphysik, Verkehrs-KI, Passanten, Polizei, Spielerfigur
 import { THREE, G, GeoB, C, clamp, angDiff, hash, pick, In } from './core.js';
+import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
 import { Innen } from './innen.js';
 import { FX, Sfx } from './fx.js';
@@ -168,7 +169,7 @@ export function spawnVehicle(type, x, z, h, o = {}) {
     v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.13; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
   }
   if (m3 && v.bar) v.bar.forEach(b => { b.position.x = -spec.L * 0.02; b.position.y = m3.scale.y * m3.userData.hoch - (m3.userData.psx ? 0.06 : 0.03); });
-  grp.position.set(x, 0, z); grp.rotation.y = -h; G.scene.add(grp); G.vehicles.push(v); return v;
+  grp.rotation.order = 'YXZ'; grp.position.set(x, boden(x, z), z); grp.rotation.y = -h; G.scene.add(grp); G.vehicles.push(v); return v;
 }
 export function removeVehicle(v) {
   const i = G.vehicles.indexOf(v); if (i >= 0) G.vehicles.splice(i, 1); G.scene.remove(v.grp); if (v.body.userData.lack) v.body.userData.lack.dispose(); if (v.fern) v.fern.userData.lack.dispose(); if (v.body.userData.psx) { v.body.userData.psx.mat.dispose(); if (v.body.userData.psx.wrack) v.body.userData.psx.wrack.dispose(); }
@@ -349,13 +350,13 @@ function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !fig
   for (const q of G.peds) { if (q.inVeh) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (q.isPlayer || d < 7225) { q.fd = q.isPlayer ? -1 : d; fnah.push(q); } }
   fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
   for (let i = 0; i < fnah.length; i++) { const q = fnah[i], f = FSLOT[i] || (FSLOT[i] = figurNeu(figScene)); q.fz = 1; if (!q.stil) q.stil = q.isPlayer ? stilSpieler() : stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); figurStil(f, q.stil); const an = figAnim(q, dt), liegt = an.kipp * an.kipp * (3 - 2 * an.kipp);
-    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, 0.15 + 0.1 * sz, q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
+    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, boden(q.x, q.z) + 0.15 + 0.1 * sz, q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
   for (let i = fnah.length; i < FSLOT.length; i++) figurAus(FSLOT[i]); }
 function renderPeds() {
   let n = 0, na = 0, nl = 0; const S = 1.3; figuren();
   for (const q of G.peds) {
     if (q.inVeh || q.fz || n >= PMAX) continue; const down = q.state === 'down';
-    pe.set(0, -q.h, down ? Math.PI / 2 : 0, 'YXZ'); pq.setFromEuler(pe); pb.compose(pv.set(q.x, down ? 0.45 : 0.16, q.z), pq, ps1.set(S, S, S));
+    pe.set(0, -q.h, down ? Math.PI / 2 : 0, 'YXZ'); pq.setFromEuler(pe); pb.compose(pv.set(q.x, (down ? 0.45 : 0.16) + boden(q.x, q.z), q.z), pq, ps1.set(S, S, S));
     const sw = down ? 0.5 : Math.sin(q.ph) * clamp(q.sp / 3, 0, 1) * 0.75;
     pm.makeTranslation(0, 1.1, 0).premultiply(pb); pedM.torso.setMatrixAt(n, pm); pedM.torso.setColorAt(n, pc.set(q.c0));
     pm.makeTranslation(0.02, 1.58, 0).premultiply(pb); pedM.head.setMatrixAt(n, pm); pedM.head.setColorAt(n, pc.set(q.c1)); n++;
@@ -363,7 +364,7 @@ function renderPeds() {
   }
   pedM.torso.count = pedM.head.count = n; pedM.arm.count = na; pedM.leg.count = nl;
   for (const k in pedM) { pedM[k].instanceMatrix.needsUpdate = true; if (pedM[k].instanceColor) pedM[k].instanceColor.needsUpdate = true; }
-  const p = G.player; ring.visible = p.onFoot && G.started; ring.position.set(p.x, 0.25, p.z); ring.scale.setScalar(1 + 0.12 * Math.sin(G.t * 5));
+  const p = G.player; ring.visible = p.onFoot && G.started; ring.position.set(p.x, 0.25 + boden(p.x, p.z), p.z); ring.scale.setScalar(1 + 0.12 * Math.sin(G.t * 5));
 }
 function pedSnap(q) { const n = nearestAny(q.x, q.z); q.na = n; q.nb = n; if (!q.side) q.side = Math.random() < 0.5 ? 1 : -1; }
 /** Ziel eines Passanten: der nächste Knoten, seitlich auf den Gehweg versetzt */
@@ -539,7 +540,7 @@ function spawnTraffic(force) {
 /* Abgestellte Wagen stehen nicht mehr am Fahrbahnrand, sondern quer auf einer gepflasterten Einfahrt vor einem Haus – dort kann man sie holen, und die Straße bleibt frei */
 let einfMat = null, einfGeo = null; const einfahrten = new Map();
 function einfahrt(key, x, z, h, lang) { if (einfahrten.has(key) || !G.scene) return; einfMat = einfMat || new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); einfGeo = einfGeo || new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(einfGeo, einfMat); m.scale.set(lang, 1, 3.3); m.position.set(x, 0.045, z); m.rotation.y = -h; m.receiveShadow = true; G.scene.add(m); einfahrten.set(key, m); }
+  const m = new THREE.Mesh(einfGeo, einfMat); m.scale.set(lang, 1, 3.3); m.position.set(x, 0.05 + boden(x, z), z); m.rotation.order = 'YXZ'; m.rotation.y = -h; if (Hoehe.an) { const n = hFlach(x, z, { x: 0, z: 0 }), c = Math.cos(h), s = Math.sin(h); m.rotation.z = Math.atan(n.x * c + n.z * s); m.rotation.x = -Math.atan(-n.x * s + n.z * c); } m.receiveShadow = true; G.scene.add(m); einfahrten.set(key, m); }
 function updateParked(force) {
   const p = G.player;
   for (const e of edgesNear(p.x, p.z, 125)) {
@@ -601,9 +602,9 @@ function heliUpdate(dt) {
   const sp = Math.hypot(H.vx, H.vz); if (sp > 1.5) H.h += angDiff(H.h, Math.atan2(H.vz, H.vx)) * Math.min(1, dt * 2.5); else if (!H.weg) H.h += angDiff(H.h, Math.atan2(p.z - H.z, p.x - H.x)) * Math.min(1, dt * 2);
   H.lx += (p.x - H.lx) * Math.min(1, dt * 2.4); H.lz += (p.z - H.lz) * Math.min(1, dt * 2.4); const pd = Math.hypot(p.x - H.x, p.z - H.z), ld = Math.hypot(p.x - H.lx, p.z - H.lz);
   H.sieht = !H.weg && pd < 60 && ld < 9 && !Innen.b;
-  H.g.position.set(H.x, H.y + Math.sin(H.t * 1.3) * 0.6, H.z); H.g.rotation.set(0, -H.h, 0); H.g.rotateZ(-clamp(sp / vmax, 0, 1) * 0.22); H.rotor.rotation.y += dt * 32; H.heck.rotation.z += dt * 40; H.bl.material.color.setHex(Math.floor(H.t * 6) % 2 ? 0x3070ff : 0x0a1840);
+  H.g.position.set(H.x, boden(p.x, p.z) + H.y + Math.sin(H.t * 1.3) * 0.6, H.z); H.g.rotation.set(0, -H.h, 0); H.g.rotateZ(-clamp(sp / vmax, 0, 1) * 0.22); H.rotor.rotation.y += dt * 32; H.heck.rotation.z += dt * 40; H.bl.material.color.setHex(Math.floor(H.t * 6) % 2 ? 0x3070ff : 0x0a1840);
   const an = !H.weg && pd < 90; H.kegel.visible = H.fleck.visible = an;
-  if (an) { const mx = (H.x + H.lx) / 2, mz = (H.z + H.lz) / 2, hx = H.lx - H.x, hz = H.lz - H.z, len = Math.hypot(hx, H.y, hz); H.fleck.position.set(H.lx, 0.5, H.lz); H.fleck.material.opacity = 0.16 + G.night * 0.3; H.kegel.position.set(mx, H.y / 2, mz); H.kegel.scale.set(1, len, 1); H.kegel.quaternion.setFromUnitVectors(_up, _v3.set(-hx, H.y, -hz).normalize()); H.kegel.material.opacity = 0.04 + G.night * 0.08; }
+  if (an) { const mx = (H.x + H.lx) / 2, mz = (H.z + H.lz) / 2, hx = H.lx - H.x, hz = H.lz - H.z, len = Math.hypot(hx, H.y, hz); H.fleck.position.set(H.lx, 0.5 + boden(H.lx, H.lz), H.lz); H.fleck.material.opacity = 0.16 + G.night * 0.3; H.kegel.position.set(mx, boden(p.x, p.z) + H.y / 2, mz); H.kegel.scale.set(1, len, 1); H.kegel.quaternion.setFromUnitVectors(_up, _v3.set(-hx, H.y, -hz).normalize()); H.kegel.material.opacity = 0.04 + G.night * 0.08; }
   H.ton -= dt; if (H.ton <= 0 && pd < 160) { H.ton = 0.1; Sfx.tone(58, 0.07, 'sawtooth', clamp(0.07 - pd / 2600, 0.008, 0.07), 40); }
   if (G.wanted >= 5 && H.sieht) { H.schuss -= dt; if (H.schuss <= 0) { H.schuss = 0.22 + (Math.random() < 0.2 ? 1.1 : 0); const treffer = Math.random() < (p.onFoot ? 0.22 : 0.3), mx = treffer ? 0 : (Math.random() - 0.5) * 7, mz = treffer ? 0 : (Math.random() - 0.5) * 7; FX.tracer(H.x, H.z, p.x + mx, p.z + mz); FX.sparks(p.x + mx, 0.6, p.z + mz, 2); Sfx.play('shot', 0.45); if (treffer) { if (p.onFoot) hurtPlayer(5); else hurt(p.inVeh, 3.5); } } }
   if (H.weg && pd > 300) { G.scene.remove(H.g, H.kegel, H.fleck); H.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); H.kegel.geometry.dispose(); H.fleck.geometry.dispose(); G.heli = null; }
@@ -652,7 +653,8 @@ let radT = 0;
 export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2, radDt = clamp(G.t - radT, 0, 0.1), kx = G.camera ? G.camera.position.x : G.player.x, kz = G.camera ? G.camera.position.z : G.player.z, nah2 = NAH() * NAH(); radT = G.t;
   for (const v of G.vehicles) {
-    v.grp.position.set(v.x, 0, v.z); v.grp.rotation.y = -v.h; { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck; v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
+    v.grp.position.set(v.x, boden(v.x, v.z), v.z); v.grp.rotation.y = -v.h; if (Hoehe.an) { const c = Math.cos(v.h), s = Math.sin(v.h), L2 = v.spec.L * 0.32, B2 = v.spec.Wd * 0.4, hv = boden(v.x + c * L2, v.z + s * L2), hh = boden(v.x - c * L2, v.z - s * L2), hr = boden(v.x - s * B2, v.z + c * B2), hl = boden(v.x + s * B2, v.z - c * B2), nick = Math.atan2(hv - hh, 2 * L2), kipp = -Math.atan2(hr - hl, 2 * B2), k = Math.min(1, radDt * 12); v.nick = (v.nick || 0) + (nick - (v.nick || 0)) * k; v.kipp = (v.kipp || 0) + (kipp - (v.kipp || 0)) * k; v.grp.rotation.z = v.nick; v.grp.rotation.x = v.kipp; v.grp.position.y = (hv + hh + hr + hl) / 4; }      // der Wagen liegt mit allen vier Rädern auf dem Hang
+    { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck; v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
     if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();

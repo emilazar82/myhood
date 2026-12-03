@@ -1,5 +1,6 @@
 // myhood – Stadtleben: die Nahe als Hindernis, Einkaufen an der Theke, Bank, eigenes Zuhause, Edelsteine, Wetter, Zeugen, Sprachausgabe
 import { THREE, G, clamp, hash, In } from './core.js';
+import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { W, curbNear, edgesNear, nodePos } from './world.js';
 import { Innen, typVon, istDoener, hausName } from './innen.js';
 import { say, big, addMoney, addMarker, delMarker, objective, S, speichern } from './game.js';
@@ -149,7 +150,7 @@ function fussball(dt) {
     const FORM = [[-0.46, 0], [-0.3, -0.3], [-0.3, 0.3], [-0.32, 0], [-0.12, -0.36], [-0.12, 0.36], [-0.1, 0], [0.08, -0.22], [0.08, 0.22], [0.22, -0.1], [0.24, 0.12]];
     for (let t = 0; t < 2; t++) FORM.forEach(([u, v], i) => FB.sp.push({ t, i, hu: (t ? -u : u) * P.L, hv: v * P.B, u: (t ? -u : u) * P.L, v: v * P.B, g: fig(i === 0 ? 0x1c1c1f : t ? 0xd9342b : 0xf4f1e6, [0xd9a47a, 0x8a5a3a, 0xe6c29a][i % 3]) }));
     FB.sr = { u: 0, v: 4, g: fig(0xf2d21e, 0xd9a47a) }; FB.ball = { u: 0, v: 0, vu: 0, vv: 0, g: new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff })) }; FB.ball.g.castShadow = true; FB.g.add(FB.ball.g);
-    for (let k = 0; k < 14; k++) { const z = fig([0x2f3b55, 0x8a3b3b, 0x4a7a4a, 0xb5892e, 0x3d4047][k % 5], 0xd9a47a), [x, y] = fbW(P, (k - 6.5) * 2.2, P.B / 2 + 3.5); z.position.set(x, 0.1, y); }
+    for (let k = 0; k < 14; k++) { const z = fig([0x2f3b55, 0x8a3b3b, 0x4a7a4a, 0xb5892e, 0x3d4047][k % 5], 0xd9a47a), [x, y] = fbW(P, (k - 6.5) * 2.2, P.B / 2 + 3.5); z.position.set(x, 0.1 + hy(x, y), y); }
   }
   if (FB.an && d > 330) { G.scene.remove(FB.g); FB.g.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); FB.an = false; return; }
   if (!FB.an) return; const b = FB.ball, hl = P.L / 2, hb = P.B / 2;
@@ -162,9 +163,9 @@ function fussball(dt) {
       if (s.i === 0) { zu = -ri * (hl - 1.5); zv = clamp(b.v, -3.2, 3.2); v = 3.4; } else if (jagt) { zu = b.u - ri * 0.4; zv = b.v; v = s === mann[0] ? 6.2 : 5.2; } else { zu = clamp(s.hu + b.u * 0.45, -hl + 2, hl - 2); zv = clamp(s.hv + b.v * 0.25, -hb + 1, hb - 1); }
       const du = zu - s.u, dv = zv - s.v, dd = Math.hypot(du, dv); if (dd > 0.2) { s.u += du / dd * Math.min(v * dt, dd); s.v += dv / dd * Math.min(v * dt, dd); s.h = Math.atan2(dv, du); s.lauf = true; } else s.lauf = false;
       if (Math.hypot(s.u - b.u, s.v - b.v) < 0.9 && Math.hypot(b.vu, b.vv) < 9) { const tu = ri * hl - b.u, tv = (Math.random() - 0.5) * 9 - b.v, tl = Math.hypot(tu, tv) || 1, kraft = s.i === 0 ? 20 : Math.abs(tu) < 22 ? 21 : 9 + Math.random() * 8, st = (Math.random() - 0.5) * 0.5; b.vu = (tu / tl * Math.cos(st) - tv / tl * Math.sin(st)) * kraft; b.vv = (tv / tl * Math.cos(st) + tu / tl * Math.sin(st)) * kraft; }
-      const [x, z] = fbW(P, s.u, s.v); s.g.position.set(x, 0.1 + (s.lauf ? Math.abs(Math.sin(G.t * 11 + s.i)) * 0.15 : 0), z); s.g.rotation.y = -((s.h || 0) + Math.atan2(-P.s, P.c)); }); }
-  FB.sr.u += (b.u * 0.7 - FB.sr.u) * dt; FB.sr.v += (b.v * 0.5 + 5 - FB.sr.v) * dt; { const [x, z] = fbW(P, FB.sr.u, FB.sr.v); FB.sr.g.position.set(x, 0.1, z); }
-  const [bx, bz] = fbW(P, b.u, b.v); b.g.position.set(bx, 0.42 + Math.min(1.2, Math.hypot(b.vu, b.vv) * 0.04) * Math.abs(Math.sin(G.t * 6)), bz);
+      const [x, z] = fbW(P, s.u, s.v); s.g.position.set(x, hy(x, z) + 0.1 + (s.lauf ? Math.abs(Math.sin(G.t * 11 + s.i)) * 0.15 : 0), z); s.g.rotation.y = -((s.h || 0) + Math.atan2(-P.s, P.c)); }); }
+  FB.sr.u += (b.u * 0.7 - FB.sr.u) * dt; FB.sr.v += (b.v * 0.5 + 5 - FB.sr.v) * dt; { const [x, z] = fbW(P, FB.sr.u, FB.sr.v); FB.sr.g.position.set(x, 0.1 + hy(x, z), z); }
+  const [bx, bz] = fbW(P, b.u, b.v); b.g.position.set(bx, hy(bx, bz) + 0.42 + Math.min(1.2, Math.hypot(b.vu, b.vv) * 0.04) * Math.abs(Math.sin(G.t * 6)), bz);
 }
 
 /* ---------------- Zug auf der Nahetalbahn: fährt hin und her, hält am Bahnhof ---------------- */
@@ -180,7 +181,7 @@ function zugInit() {
 function zugPunkt(s) { s = clamp(s, 0, ZG.len); let i = 1; while (i < ZG.cum.length - 1 && ZG.cum[i] < s) i++; const a = ZG.l[i - 1], b = ZG.l[i], f = (s - ZG.cum[i - 1]) / ((ZG.cum[i] - ZG.cum[i - 1]) || 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[1] - a[1], b[0] - a[0])]; }
 function zug(dt) {
   if (!ZG.g) return; if (ZG.halt > 0) ZG.halt -= dt; else { const alt = ZG.s; ZG.s += ZG.ri * 24 * dt; if (ZG.bf >= 0 && (alt - ZG.bf) * (ZG.s - ZG.bf) < 0) ZG.halt = 9; if (ZG.s > ZG.len - 25) { ZG.ri = -1; ZG.halt = 4; } else if (ZG.s < 25) { ZG.ri = 1; ZG.halt = 4; } }
-  const p = G.player; ZG.w.forEach((w, k) => { const [x, z, h] = zugPunkt(ZG.s - (k - 1) * 15.6); w.position.set(x, 0, z); w.rotation.y = -h;
+  const p = G.player; ZG.w.forEach((w, k) => { const [x, z, h] = zugPunkt(ZG.s - (k - 1) * 15.6); w.position.set(x, hy(x, z), z); w.rotation.y = -h;
     if (ZG.halt <= 0 && !Innen.b) { const rx = p.x - x, rz = p.z - z, c = Math.cos(h), s_ = Math.sin(h), lu = rx * c + rz * s_, lv = -rx * s_ + rz * c; if (Math.abs(lu) < 7.8 && Math.abs(lv) < 2.3) { if (p.inVeh) { hurt(p.inVeh, 70); p.inVeh.vx += -s_ * Math.sign(lv || 1) * 14; p.inVeh.vz += c * Math.sign(lv || 1) * 14; } else hurtPlayer(60); p.x += -s_ * Math.sign(lv || 1) * 2.6; p.z += c * Math.sign(lv || 1) * 2.6; Sfx.play('crash', 1); say('Der Zug hat Vorfahrt!', 2.5); } } });
   const d = Math.hypot(ZG.w[1].position.x - p.x, ZG.w[1].position.z - p.z); if (ZG.halt <= 0 && d < 140) { ZG.ton = (ZG.ton || 0) - dt; if (ZG.ton <= 0) { ZG.ton = 0.33; Sfx.tone(46, 0.12, 'square', clamp(0.06 - d / 3000, 0.005, 0.06), 38); } }
 }
