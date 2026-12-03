@@ -278,6 +278,19 @@ function aiCop(v, dt) {
   }
 }
 
+/* ---------------- Niemand läuft durch Autos oder andere Menschen ---------------- */
+/** Schiebt eine Figur aus stehenden oder langsam rollenden Fahrzeugen heraus (schnelle Wagen fahren weiterhin an). */
+function ausAutos(q, r) { let hit = false;
+  for (const v of G.vehicles) { const dx = q.x - v.x, dz = q.z - v.z; if (dx > 9 || dx < -9 || dz > 9 || dz < -9 || v === q.inVeh) continue; if (Math.hypot(v.vx || 0, v.vz || 0) > 3.5) continue;
+    const ch = Math.cos(v.h), sh = Math.sin(v.h), lx = dx * ch + dz * sh, lz = -dx * sh + dz * ch, hw = v.spec.L / 2, hd = v.spec.Wd / 2, px = clamp(lx, -hw, hw), pz = clamp(lz, -hd, hd), ex = lx - px, ez = lz - pz, d2 = ex * ex + ez * ez; if (d2 >= r * r) continue; let nx, nz, t;
+    if (d2 > 1e-6) { const d = Math.sqrt(d2); nx = ex / d; nz = ez / d; t = r - d; } else { const a = hw - Math.abs(lx), b = hd - Math.abs(lz); if (a < b) { nx = Math.sign(lx) || 1; nz = 0; t = a + r; } else { nx = 0; nz = Math.sign(lz) || 1; t = b + r; } }
+    q.x += (nx * ch - nz * sh) * t; q.z += (nx * sh + nz * ch) * t; hit = true; }
+  return hit; }
+/** Schiebt die Figur q aus anderen Menschen heraus; teil = Anteil, um den der andere nachgibt. */
+function ausMenschen(q, r, teil) { let hit = false; const drin = !!q.innen || (q.isPlayer && !!Innen.b);
+  for (const o of G.peds) { if (o === q || o.inVeh || o.state === 'down') continue; const dx = q.x - o.x, dz = q.z - o.z; if (dx > 1.2 || dx < -1.2 || dz > 1.2 || dz < -1.2) continue; if (!!o.innen !== drin) continue; const rr = r + 0.38, d2 = dx * dx + dz * dz; if (d2 >= rr * rr) continue; const d = Math.sqrt(d2) || 0.01, t = rr - d, nx = d > 0.02 ? dx / d : Math.cos(q.h + 1.57), nz = d > 0.02 ? dz / d : Math.sin(q.h + 1.57);
+    q.x += nx * t * (1 - teil); q.z += nz * t * (1 - teil); if (teil > 0 && !o.innen) { o.x -= nx * t * teil; o.z -= nz * t * teil; } hit = true; }
+  return hit; }
 /* ---------------- Passanten ---------------- */
 const PMAX = 72, pedM = {}, pm = new THREE.Matrix4(), pb = new THREE.Matrix4(), pq = new THREE.Quaternion(), pe = new THREE.Euler(), pv = new THREE.Vector3(), ps1 = new THREE.Vector3(1, 1, 1), pc = new THREE.Color();
 const CLOTH = [0x2b2f3a, 0x4a5568, 0x7b6a58, 0x8a2f3a, 0x2f5d50, 0xc9b79c, 0x1f2a44, 0x6b4e71, 0x9aa0a6, 0xd8d2c4, 0x355e7a, 0x8c5a2b], HEAD = [0x1a1410, 0x2a1e16, 0x3a3a3a, 0x0f0f10, 0x7a1830, 0x2f5d8a, 0xd8c9a8, 0x355e3b, 0x101014, 0x5b3a8a, 0x6e6e6e], LEG = [0x1c1f26, 0x2a3140, 0x3b3b3b, 0x4a3f35, 0x202838];
@@ -339,6 +352,7 @@ function updatePeds(dt) {
     }
     q.sp = sp; q.ph += sp * dt * 5.2; q.x += Math.cos(q.h) * sp * dt; q.z += Math.sin(q.h) * sp * dt;
     if (q.state === 'flee' && collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; q.h += 1.2 * dt * 8; }
+    if (!q.innen) { ausAutos(q, 0.4); if (ausMenschen(q, 0.38, 0.5) && collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } }
     q.x = clamp(q.x, -9, W.sx + 9); q.z = clamp(q.z, -9, W.sz + 9);
   }
   // Fahrzeuge gegen Passanten/Spieler
@@ -465,7 +479,7 @@ function updatePlayer(dt) {
     if (G.k3 && !Innen.b) { const dreh = (In.jOn ? In.jx : In.kx) || 0, vor = (In.jOn ? In.jy : In.ky) || 0; if (!isFinite(G.k3yaw)) G.k3yaw = isFinite(p.h) ? p.h : 0; const zu = dreh * 2.5 * dt; if (isFinite(zu)) G.k3yaw += zu; const g = Math.abs(vor) < 0.12 ? 0 : vor * (vor < 0 ? 0.55 : 1); mx = Math.cos(G.k3yaw) * g; mz = Math.sin(G.k3yaw) * g; blick = G.k3yaw; }
     if (p.stun > 0) { p.stun -= dt; p.x += p.kx * dt; p.z += p.kz * dt; p.kx *= 0.9; p.kz *= 0.9; mx = mz = 0; }
     const sp = 6.2; p.vx = mx * sp; p.vz = mz * sp; p.sp = Math.hypot(p.vx, p.vz); if (blick !== null) p.h = blick; else if (p.sp > 0.3) p.h = Math.atan2(mz, mx); p.ph += p.sp * dt * 3.2; p.state = p.stun > 0.3 ? 'down' : 'walk';
-    p.x += p.vx * dt; p.z += p.vz * dt; if (Innen.b) Innen.schritt(p); else { if (collideCircle(p.x, p.z, 0.45, out)) { p.x = out.x; p.z = out.z; } if (p.stun <= 0) Innen.tuer(p, dt); } p.x = clamp(p.x, -9.5, W.sx + 9.5); p.z = clamp(p.z, -9.5, W.sz + 9.5);
+    p.x += p.vx * dt; p.z += p.vz * dt; if (Innen.b) { ausMenschen(p, 0.42, 0); Innen.schritt(p); } else { const m1 = ausMenschen(p, 0.42, 0.25), m2 = ausAutos(p, 0.45); if (collideCircle(p.x, p.z, 0.45, out)) { p.x = out.x; p.z = out.z; if (m1 || m2) { ausAutos(p, 0.45); } } if (p.stun <= 0) Innen.tuer(p, dt); } p.x = clamp(p.x, -9.5, W.sx + 9.5); p.z = clamp(p.z, -9.5, W.sz + 9.5);
     if (In.press.waffe && !G.beimHaendler) { In.press.waffe = false; waffeWechsel(); G.ev.hud(); }
     p.shootT -= dt; if (!Innen.b && !G.keinSchuss && !G.aktLabel && (In.press.act || ((In.kAct || In.act) && p.shootT <= 0)) && p.shootT <= 0) shoot();
     if (p.health < 100 && G.wanted === 0) p.health = Math.min(100, p.health + dt * 1.5);

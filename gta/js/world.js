@@ -159,7 +159,7 @@ export function nearestAny(x, z) { let b = 0, bd = 1e18; for (const n of NO) { c
 
 /* ---------------- Bausteine ---------------- */
 function tree(x, z, t = 0, s = 1) { W.trees.push({ x, z, t, s: s * (0.85 + R() * 0.3), r: R() }); if (t < 2 && s > 0.7) addCircle(x, z, 0.38); }
-function lamp(x, z, nx, nz) {
+function lamp(x, z, nx, nz) { addCircle(x, z, 0.22);
   const c = C(0x50555c); g.misc.box(x - 0.1, 0, z - 0.1, x + 0.1, 7.2, z + 0.1, c);
   const ex = x + nx * 2.4, ez = z + nz * 2.4; g.misc.box(Math.min(x, ex) - 0.07, 7.05, Math.min(z, ez) - 0.07, Math.max(x, ex) + 0.07, 7.2, Math.max(z, ez) + 0.07, c);
   g.misc.box(ex - 0.28, 6.92, ez - 0.28, ex + 0.28, 7.06, ez + 0.28, C(0xfff2c0)); W.glows.push(ex + nx * 1.2, ez + nz * 1.2);
@@ -315,7 +315,7 @@ export function buildWorld(scene) {
     const nb = [...new Set(n.car.concat(n.carIn))]; if (nb.length < 3) continue; const big = nb.filter(m => n.em.get(m).w >= 14); if (big.length < 2 || nb.some(m => n.em.get(m).kv)) continue;
     const e0 = n.em.get(big[0]), L = { i: n.i, j: 0, x: n.x, z: n.z, off: hash(n.i, 7) * 18, heads: [], ux: e0.dx, uz: e0.dz }; n.light = L;
     for (const m of n.carIn) { const e = n.em.get(m), s = e.b === n.i ? 1 : -1, dx = e.dx * s, dz = e.dz * s, sb = setback(n.i, e.len) + 0.6, px = n.x - dx * sb - dz * (e.w / 2 + 0.7), pz = n.z - dz * sb + dx * (e.w / 2 + 0.7);
-      g.misc.box(px - 0.09, 0, pz - 0.09, px + 0.09, 5.2, pz + 0.09, C(0x33373c)); g.misc.box(px - 0.25, 4.7, pz - 0.25, px + 0.25, 5.9, pz + 0.25, C(0x1c1e21)); L.heads.push({ x: px, z: pz, ax: Math.abs(e.dx * L.ux + e.dz * L.uz) > 0.7 ? 0 : 1 });
+      g.misc.box(px - 0.09, 0, pz - 0.09, px + 0.09, 5.2, pz + 0.09, C(0x33373c)); addCircle(px, pz, 0.2); g.misc.box(px - 0.25, 4.7, pz - 0.25, px + 0.25, 5.9, pz + 0.25, C(0x1c1e21)); L.heads.push({ x: px, z: pz, ax: Math.abs(e.dx * L.ux + e.dz * L.uz) > 0.7 ? 0 : 1 });
       const o0 = e.ow ? -e.w / 2 + 0.6 : 0.3; strip(g.mark, n.x - dx * (sb + 0.4) - dz * (o0 + (e.w / 2 - 0.6 - o0) / 2), n.z - dz * (sb + 0.4) + dx * (o0 + (e.w / 2 - 0.6 - o0) / 2), -dz, dx, e.w / 2 - 0.6 - o0, 0.45, Y, wh); }
     W.lights.push(L);
   }
