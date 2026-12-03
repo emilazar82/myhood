@@ -1,5 +1,5 @@
 // TEHRAN 1405 – Start, Renderer, Tag/Nacht-Licht, Kamera, Hauptschleife
-import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff, GFX } from './core.js';
+import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angDiff, GFX, INNEN } from './core.js';
 import { W, buildWorld } from './world.js';
 import { FX, Sfx, Radio } from './fx.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle } from './actors.js';
@@ -90,6 +90,7 @@ function updateCamera(dt) {
   let sx = 0, sz = 0; if (G.shake > 0.01) { sx = (Math.random() - 0.5) * G.shake * 2.2; sz = (Math.random() - 0.5) * G.shake * 2.2; G.shake *= Math.exp(-5 * dt); }
   camera.up.set(Math.cos(camA), 0, Math.sin(camA)); { const fov = Innen.b ? FOV : FOV3; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } }      // draußen weiter Blickwinkel aus geringerer Höhe: Häuser kippen zum Bildrand wie im alten GTA
   const yK = Innen.b ? H : Math.max(H * Math.tan(FOV / 2 * Math.PI / 180) / Math.tan(FOV3 / 2 * Math.PI / 180), 70); camera.position.set(cx + sx - Math.cos(camA) * 0.01, yK, cz + sz - Math.sin(camA) * 0.01); camera.lookAt(cx + sx, 0, cz + sz);
+  if (Innen.b && INNEN > 0 && G.started) { const w = INNEN * Math.PI / 180, ux = Math.cos(camA), uz = Math.sin(camA); camera.up.set(0, 1, 0); camera.position.set(cx + sx - ux * H * Math.sin(w), H * Math.cos(w), cz + sz - uz * H * Math.sin(w)); camera.lookAt(cx + sx, 1.2, cz + sz); }      // Puppenhaus-Blick: Kamera kippt nach hinten weg, die Steuerung bleibt gleich
   const vh = H * Math.tan(FOV / 2 * Math.PI / 180); G.viewR = vh * Math.hypot(1, asp) * 1.03;
 }
 
