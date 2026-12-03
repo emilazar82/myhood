@@ -3,7 +3,7 @@ import { THREE, G, GeoB, C, M4, rng, hash, clamp, pick, GFX, WAHR } from './core
 import { wahrZonen, wahrBauen } from './wahr.js';
 import { typVon } from './innen.js';
 import { ortBauen, ortFertig } from './ort.js';
-import { Hoehe, hy, bauen, heben, flaeche, gelaendeNetz } from './hoehe.js';
+import { Hoehe, hy, bauen, heben, flaeche, gelaendeNetz, strassenSetzen } from './hoehe.js';
 
 export const N = 0;
 export const W = { xs: [], zs: [], blocks: [], bg: [], buildings: [], teile: [], trees: [], glows: [], lights: [], signs: [], labels: [], poi: {}, sx: 0, sz: 0, map: null, mapS: 0.5, mapO: 40, data: null, noMissions: true };
@@ -232,7 +232,7 @@ export function buildWorld(scene) {
   const vorher = new Set(scene.children);
   const D = W.data; W.sx = D.sx; W.sz = D.sz; W.mapS = D.sx > 12000 ? 0.2 : D.sx > 4000 ? 0.25 : 0.5; graph(); CARE = ED.filter(e => e.auto);
   /* ---- Boden: Wiese als Grund, darauf Wald, Wasser, Plätze, Gehwege, Fahrbahn ---- */
-  W.h = hy; const HO = Hoehe.an;      // mit Höhendaten kommen Wiese, Wald, Acker und Gewerbeflächen als Farbe ins Geländenetz statt als eigene Flächen
+  strassenSetzen(D); W.h = hy; const HO = Hoehe.an;      // mit Höhendaten kommen Wiese, Wald, Acker und Gewerbeflächen als Farbe ins Geländenetz statt als eigene Flächen
   if (!HO) { g.grass.flat(-600, -600, W.sx + 600, W.sz + 600, -0.04, [0.6, 0.62, 0.46], 8);
   tris(g.grass, D.wald, -0.02, [0.36, 0.5, 0.36], 8); tris(g.grass, D.gruen, -0.01, [0.8, 0.9, 0.62], 8); }
   // Stadt und Land: Äcker als Flickenteppich in zwei Tönen, Gewerbeflächen grau, Steinbruch felsig, Kleingärten hell, Bauernhöfe erdig

@@ -12,11 +12,27 @@ export async function ladeHoehe() {
     for (let i = 0; i < n; i++) H[i] -= mn;
     let HW = H; if (d.damm) { try { const im2 = new Image(); await new Promise((ok, no) => { im2.onload = ok; im2.onerror = no; im2.src = d.damm; }); cx.drawImage(im2, 0, 0); const p2 = cx.getImageData(0, 0, d.nx, d.nz).data; HW = new Float32Array(n); for (let i = 0; i < n; i++) HW[i] = H[i] - p2[i * 4] * 10 * d.f; } catch (e) { HW = H; } }      // Wasserhöhe: der gewachsene Boden ohne die Dämme der Straßen      // der tiefste Punkt der Karte liegt auf null
     const GX = new Float32Array(n), GZ = new Float32Array(n), g = d.g; for (let j = 0; j < d.nz; j++) for (let i = 0; i < d.nx; i++) { const a = j * d.nx + i, il = Math.max(0, i - 1), ir = Math.min(d.nx - 1, i + 1), ju = Math.max(0, j - 1), jo = Math.min(d.nz - 1, j + 1); GX[a] = (H[j * d.nx + ir] - H[j * d.nx + il]) / ((ir - il) * g); GZ[a] = (H[jo * d.nx + i] - H[ju * d.nx + i]) / ((jo - ju) * g); }
-    Object.assign(Hoehe, { an: true, g, nx: d.nx, nz: d.nz, H, HW, K, GX, GZ, quelle: d.quelle, null0: d.basis + mn / (d.f * 100) });
+    Object.assign(Hoehe, { kh: d.kh || null, mn, f: d.f, an: true, g, nx: d.nx, nz: d.nz, H, HW, K, GX, GZ, quelle: d.quelle, null0: d.basis + mn / (d.f * 100) });
   } catch (e) { console.warn('Höhendaten nicht geladen – die Welt bleibt flach', e); }
 }
 /** Geländehöhe an einem Punkt: eben innerhalb jedes Rasterdreiecks (Diagonale von links oben nach rechts unten) */
-export function hy(x, z, H_) {
+/* ---- Fahrbahnen: jede Straße hat ihr eigenes glattes Längsprofil (Höhe je Knoten, dazwischen gerade, quer eben). In ihrem Bereich gilt dieses Profil, nicht das grobe Geländenetz – so gibt es keine Knicke quer über die Fahrbahn. ---- */
+const SZ = 48, sgrid = new Map(), AUTOS = new Set(['primary', 'primary_link', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street']), NEBEN = new Set(['service', 'pedestrian', 'track']); let SE = 0;
+export function strassenSetzen(D) {
+  sgrid.clear(); SE = 0; if (!Hoehe.an || !Hoehe.kh) return; const kh = Hoehe.kh, K = D.knoten;
+  for (const k of D.kanten) { const art = D.arten[k[2]], auto = AUTOS.has(art); if (!auto && !NEBEN.has(art)) continue; if (kh[k[0]] < 0 || kh[k[1]] < 0) continue;
+    const ax = K[k[0]][0], az = K[k[0]][1], bx = K[k[1]][0], bz = K[k[1]][1], len = Math.hypot(bx - ax, bz - az); if (len < 0.01) continue; const rim = k[3] / 2 + (auto ? 7.5 : 3.5);
+    const e = { ax, az, dx: (bx - ax) / len, dz: (bz - az) / len, len, ha: kh[k[0]] * Hoehe.f - Hoehe.mn, hb: kh[k[1]] * Hoehe.f - Hoehe.mn, rim, gw: auto ? 1 : 0.002 }; SE++;
+    for (let cx = Math.floor((Math.min(ax, bx) - rim) / SZ); cx <= Math.floor((Math.max(ax, bx) + rim) / SZ); cx++) for (let cz = Math.floor((Math.min(az, bz) - rim) / SZ); cz <= Math.floor((Math.max(az, bz) + rim) / SZ); cz++) { const key = cx * 8192 + cz; let L = sgrid.get(key); if (!L) sgrid.set(key, L = []); L.push(e); } }
+}
+const _st = { h: 0, s: 0 };
+/** Fahrbahnhöhe und Zugehörigkeit (0 = freies Gelände, 1 = auf Fahrbahn oder Gehweg) an einem Punkt */
+export function strasse(x, z) { _st.s = 0; if (!SE) return _st; const L = sgrid.get(Math.floor(x / SZ) * 8192 + Math.floor(z / SZ)); if (!L) return _st; let sw = 0, sh = 0, sm = 0;
+  for (let i = 0; i < L.length; i++) { const e = L[i], px = x - e.ax, pz = z - e.az; let t = px * e.dx + pz * e.dz; if (t < 0) t = 0; else if (t > e.len) t = e.len; const qx = px - e.dx * t, qz = pz - e.dz * t, d2 = qx * qx + qz * qz; if (d2 >= e.rim * e.rim) continue;
+    let gg = (e.rim - Math.sqrt(d2)) / 4; if (gg > 1) gg = 1; const w = gg * gg * e.gw; sw += w; sh += w * (e.ha + (e.hb - e.ha) * t / e.len); if (gg > sm) sm = gg; }
+  if (sw > 0) { _st.h = sh / sw; _st.s = sm * sm * (3 - 2 * sm); } return _st; }
+export function hy(x, z, H_) { const r = hyRoh(x, z, H_); if (H_ || !SE) return r; const st = strasse(x, z); return st.s > 0 ? r + (st.h - r) * st.s : r; }
+function hyRoh(x, z, H_) {
   if (!Hoehe.an) return 0; const g = Hoehe.g, nx = Hoehe.nx; let fx = x / g, fz = z / g; if (fx < 0) fx = 0; else if (fx > nx - 1.0001) fx = nx - 1.0001; if (fz < 0) fz = 0; else if (fz > Hoehe.nz - 1.0001) fz = Hoehe.nz - 1.0001;
   const i = fx | 0, j = fz | 0, a = j * nx + i, H = H_ || Hoehe.H, h00 = H[a]; fx -= i; fz -= j;
   return fx >= fz ? h00 + fx * (H[a + 1] - h00) + fz * (H[a + nx + 1] - H[a + 1]) : h00 + fx * (H[a + nx + 1] - H[a + nx]) + fz * (H[a + nx] - h00);
@@ -74,11 +90,16 @@ export function bauen(gb) {
   const HA = gb.wasser ? Hoehe.HW : Hoehe.H, P = gb.p, N = gb.n, U = gb.u, Cc = gb.c, IX = gb.ix, fx = gb.fx || [], A = new Aus(IX.length * 2), tm = gb.tmap = new Uint32Array(IX.length / 3 + 1);
   for (let t = 0; t < IX.length; t += 3) { tm[t / 3] = A.n; const a = IX[t], b = IX[t + 1], c = IX[t + 2], ya = P[a * 3 + 1], yb = P[b * 3 + 1], yc = P[c * 3 + 1];
     if (!fx[a] && N[a * 3 + 1] > 0.9 && ya < 0.4 && yb < 0.4 && yc < 0.4 && ya > -0.5) {
-      schneide(P[a * 3], P[a * 3 + 2], P[b * 3], P[b * 3 + 2], P[c * 3], P[c * 3 + 2], (Q, n) => { A.platz((n - 2) * 3);
-        for (let k = 1; k < n - 1; k++) { const e0 = 0, e1 = k * 5, e2 = (k + 1) * 5; if (Math.abs((Q[e1] - Q[0]) * (Q[e2 + 1] - Q[1]) - (Q[e2] - Q[0]) * (Q[e1 + 1] - Q[1])) < 1e-5) continue;
-          for (const e of [e0, e1, e2]) { const x = Q[e], z = Q[e + 1], w0 = Q[e + 2], w1 = Q[e + 3], w2 = Q[e + 4], o = A.n; hNeig(x, z, nv); const l = 1 / Math.hypot(nv.x, 1, nv.z);
-            A.p[o * 3] = x; A.p[o * 3 + 1] = ya * w0 + yb * w1 + yc * w2 + hy(x, z, HA); A.p[o * 3 + 2] = z; A.no[o * 3] = -nv.x * l; A.no[o * 3 + 1] = l; A.no[o * 3 + 2] = -nv.z * l;
-            A.u[o * 2] = U[a * 2] * w0 + U[b * 2] * w1 + U[c * 2] * w2; A.u[o * 2 + 1] = U[a * 2 + 1] * w0 + U[b * 2 + 1] * w1 + U[c * 2 + 1] * w2; A.c[o * 3] = Cc[a * 3]; A.c[o * 3 + 1] = Cc[a * 3 + 1]; A.c[o * 3 + 2] = Cc[a * 3 + 2]; A.n++; } } });
+      const ecke = (x, z, w0, w1, w2) => { A.platz(1); const o = A.n; hNeig(x, z, nv); const l = 1 / Math.hypot(nv.x, 1, nv.z);
+        A.p[o * 3] = x; A.p[o * 3 + 1] = ya * w0 + yb * w1 + yc * w2 + hy(x, z, gb.wasser ? HA : undefined); A.p[o * 3 + 2] = z; A.no[o * 3] = -nv.x * l; A.no[o * 3 + 1] = l; A.no[o * 3 + 2] = -nv.z * l;
+        A.u[o * 2] = U[a * 2] * w0 + U[b * 2] * w1 + U[c * 2] * w2; A.u[o * 2 + 1] = U[a * 2 + 1] * w0 + U[b * 2 + 1] * w1 + U[c * 2 + 1] * w2; A.c[o * 3] = Cc[a * 3]; A.c[o * 3 + 1] = Cc[a * 3 + 1]; A.c[o * 3 + 2] = Cc[a * 3 + 2]; A.n++; };
+      const noetig = (u, v) => { const l = (u[0] - v[0]) ** 2 + (u[1] - v[1]) ** 2; return l > 16 && Math.abs(hy((u[0] + v[0]) / 2, (u[1] + v[1]) / 2) - (hy(u[0], u[1]) + hy(v[0], v[1])) / 2) > 0.03 ? l : 0; };      // ob eine Kante geteilt wird, hängt nur von der Kante ab – so teilen beide Nachbarn gleich und es bleibt kein Spalt
+      const teil = (p, q, r, fein, tiefe) => {      // im Straßenbereich dort unterteilen, wo das Profil gekrümmt ist; gerade Rampen bleiben große Flächen
+        if (fein && tiefe < 10) { const l0 = noetig(q, r), l1 = noetig(r, p), l2 = noetig(p, q), mx = Math.max(l0, l1, l2);
+          if (mx > 0) { const [u, v, w] = mx === l0 ? [q, r, p] : mx === l1 ? [r, p, q] : [p, q, r], m = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2, (u[2] + v[2]) / 2, (u[3] + v[3]) / 2, (u[4] + v[4]) / 2]; teil(w, u, m, fein, tiefe + 1); teil(w, m, v, fein, tiefe + 1); return; } }
+        ecke(p[0], p[1], p[2], p[3], p[4]); ecke(q[0], q[1], q[2], q[3], q[4]); ecke(r[0], r[1], r[2], r[3], r[4]); };
+      schneide(P[a * 3], P[a * 3 + 2], P[b * 3], P[b * 3 + 2], P[c * 3], P[c * 3 + 2], (Q, n) => { let fein = false; if (!gb.wasser) { let mx_ = 0, mz_ = 0; for (let k = 0; k < n; k++) { mx_ += Q[k * 5]; mz_ += Q[k * 5 + 1]; if (strasse(Q[k * 5], Q[k * 5 + 1]).s > 0) fein = true; } if (!fein && strasse(mx_ / n, mz_ / n).s > 0) fein = true; }
+        const V0 = [Q[0], Q[1], Q[2], Q[3], Q[4]]; for (let k = 1; k < n - 1; k++) { const e1 = k * 5, e2 = (k + 1) * 5; if (Math.abs((Q[e1] - Q[0]) * (Q[e2 + 1] - Q[1]) - (Q[e2] - Q[0]) * (Q[e1 + 1] - Q[1])) < 1e-5) continue; teil(V0, [Q[e1], Q[e1 + 1], Q[e1 + 2], Q[e1 + 3], Q[e1 + 4]], [Q[e2], Q[e2 + 1], Q[e2 + 2], Q[e2 + 3], Q[e2 + 4]], fein, 0); } });
     } else { A.platz(3); for (const v of [a, b, c]) { const o = A.n, x = P[v * 3], z = P[v * 3 + 2]; A.p[o * 3] = x; A.p[o * 3 + 1] = P[v * 3 + 1] + (fx[v] ? 0 : hy(x, z)); A.p[o * 3 + 2] = z; A.no[o * 3] = N[v * 3]; A.no[o * 3 + 1] = N[v * 3 + 1]; A.no[o * 3 + 2] = N[v * 3 + 2]; A.u[o * 2] = U[v * 2]; A.u[o * 2 + 1] = U[v * 2 + 1]; A.c[o * 3] = Cc[v * 3]; A.c[o * 3 + 1] = Cc[v * 3 + 1]; A.c[o * 3 + 2] = Cc[v * 3 + 2]; A.n++; } }
   }
   tm[IX.length / 3] = A.n; return A.geo();

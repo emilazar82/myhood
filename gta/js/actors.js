@@ -4,7 +4,7 @@ import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
 import { Innen } from './innen.js';
 import { FX, Sfx } from './fx.js';
-import { Figur, ladeFiguren, figurNeu, figurStil, figurPose, figurAus, stilAus, stilSpieler, clipDauer, clipTempo } from './figur.js';
+import { figurGriff, Figur, ladeFiguren, figurNeu, figurStil, figurPose, figurAus, stilAus, stilSpieler, clipDauer, clipTempo } from './figur.js';
 export { ladeFiguren };
 
 export const SPECS = {
@@ -189,7 +189,10 @@ export function addCrime(p) { G.crime += p; let s = 0; for (let i = 1; i < CR.le
 export function setWanted(n) { stufe(n); G.crime = CR[n]; }
 
 /* ---------------- Physik ---------------- */
-export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; d *= (v.spec.zaeh || 1) * (G.isTouch && v.driver === 'player' ? 0.65 : 1); v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
+export function hurt(v, d, byPlayer) { if (v.wreck) return; if (byPlayer) v.hitT = 0; d *= (v.spec.zaeh || 1) * (G.isTouch && v.driver === 'player' ? 0.65 : 1); v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.spec.still) {      // Fahrrad und Tretroller brennen und explodieren nicht: sie gehen kaputt, der Fahrer muss absteigen
+    v.wreck = true; v.burn = 0; v.vx *= 0.3; v.vz *= 0.3; v.ai = null; v.kaputt = true; Sfx.play('crash', 0.5); FX.sparks(v.x, 0.6, v.z, 6);
+    if (v.driver === 'player') { const p = G.player; v.driver = null; p.inVeh = null; p.onFoot = true; p.x = v.x - Math.sin(v.h) * 1.1; p.z = v.z + Math.cos(v.h) * 1.1; p.vx = p.vz = 0; G.ev.exit(v); G.ev.say(v.type === 'fahrrad' ? 'Das Fahrrad ist hin.' : 'Der Roller ist hin.', 2.5); } else v.driver = null; return; }
+  if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
 function explode(v) {
   v.wreck = true; v.burn = 0; if (v.body.userData.sf) { v.body.material = wreckMat; if (v.fern) v.fern.material = wreckMat; for (const r of v.body.userData.sf.raeder) r.w.material = wreckMat; } else if (v.body.userData.psx) { const px = v.body.userData.psx; px.wrack = px.wrack || new THREE.MeshStandardMaterial({ map: px.mat.map, color: 0x3a342f, roughness: 0.95 }); v.body.material = px.wrack; for (const w of px.raeder) w.material = px.wrack; } else v.body.material = wreckMat; v.lights.visible = false; v.cone.visible = false; if (v.bar) { v.bar.forEach(m => m.visible = false); v.glow.visible = false; }
   FX.boom(v.x, v.z); const p = G.player, d = Math.hypot(p.x - v.x, p.z - v.z); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.4 - d / 40, 0, 1));
@@ -234,7 +237,7 @@ function stepVehicle(v, dt) {
   v.hitT += dt;
   if (!v.wreck && v.health < 45 && Math.random() < dt * (v.health < 20 ? 14 : 6)) FX.smoke(v.x + ch * s.L * 0.32, 1.2, v.z + sh * s.L * 0.32, v.health < 20 ? 0.08 : 0.5);
   if (v.burn > 0) { v.burn -= dt; if (Math.random() < dt * 30) FX.fire(v.x + ch * s.L * 0.3, 1.3, v.z + sh * s.L * 0.3); if (v.burn <= 0) explode(v); }
-  else if (v.wreck && Math.random() < dt * 3) FX.smoke(v.x, 1.5, v.z, 0.08, 1.4);
+  else if (v.wreck && !v.kaputt && Math.random() < dt * 3) FX.smoke(v.x, 1.5, v.z, 0.08, 1.4);
 }
 function impact(v, sp, x, z, pl, noHurt) {
   if (sp < 2.5) return; if (sp > 4 && !noHurt) hurt(v, (sp - 4) * (v.driver === 'player' ? 1.5 : 2.2)); FX.sparks(x, 0.8, z, Math.min(10, 2 + sp * 0.5));
@@ -348,6 +351,7 @@ function figAnim(q, dt) { if (q.rad) { const an = q.an || (q.an = { c: 'fahr', t
   else an.t += dt * (c === 'tot' ? 1.55 : c === 'steh' || c === 'sitz' ? 1 : rueck * clamp(sp / clipTempo(c), c === 'geh' ? 0.8 : 0.75, c === 'geh' ? 2.0 : 1.5));
   if (q.akt) { const k = q.akt, d = clipDauer(k.c); k.t += dt * (k.r || 1); if (k.t >= d || unten) q.akt = null; else { k.w = clamp(Math.min((k.t - (k.t0 || 0)) / 0.07, (d - k.t) / 0.18), 0, 1); k.oben = sp > 0.6 || k.nurOben; } }
   an.kipp = 0; an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
+const GRIFF = { fahrrad: [0.135, 0.47, 0.11], escooter: [0.225, 1.0, 0.18], roller: [0.16, 0.48, 0.13], motorrad: [0.07, 0.45, 0.17] }, _gl = new THREE.Vector3(), _gr = new THREE.Vector3();      // Lenkergriffe je Modell: vor der Mitte, Höhe, halbe Breite (Anteile der Länge)
 const SITZ = { fahrrad: [-0.2, 0.02], roller: [-0.12, -0.24], motorrad: [-0.21, -0.32], escooter: [-0.14, 0.1] };      // Sitz: Anteil der Länge hinter der Mitte, Höhe
 function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !figScene) return; const p = G.player, dt = clamp(G.t - figT, 0, 0.1); figT = G.t; fnah.length = 0;
   for (const q of G.peds) { if (q.inVeh) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (q.isPlayer || d < 7225) { q.fd = q.isPlayer ? -1 : d; fnah.push(q); } }
@@ -355,7 +359,8 @@ function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !fig
     const spieler = v.driver === 'player'; if (q.isPlayer !== spieler) { q.isPlayer = spieler; q.stil = null; } const c = Math.cos(v.h), s = Math.sin(v.h), sp = SITZ[v.type] || SITZ.roller; q.x = v.x + c * sp[0] * v.spec.L; q.z = v.z + s * sp[0] * v.spec.L; q.h = v.h; q.sy = sp[1]; const d = (v.x - p.x) ** 2 + (v.z - p.z) ** 2; if (spieler || d < 7225) { q.fd = spieler ? -1 : d; fnah.push(q); } }
   fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
   for (let i = 0; i < fnah.length; i++) { const q = fnah[i], f = FSLOT[i] || (FSLOT[i] = figurNeu(figScene)); q.fz = 1; if (!q.stil) q.stil = q.isPlayer ? stilSpieler() : stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); figurStil(f, q.stil); const an = figAnim(q, dt), liegt = an.kipp * an.kipp * (3 - 2 * an.kipp);
-    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, boden(q.x, q.z) + 0.15 + 0.1 * sz + (q.rad ? q.sy : 0), q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
+    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, boden(q.x, q.z) + 0.15 + 0.1 * sz + (q.rad ? q.sy : 0), q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt);
+    if (q.rad) { const v = q.rad, gr = GRIFF[v.type]; if (gr) { const c = Math.cos(v.h), s = Math.sin(v.h), L = v.spec.L, y = v.grp.position.y + STRASSE + gr[1] * L + 0.05, fx = v.x + c * (gr[0] * L - 0.09), fz = v.z + s * (gr[0] * L - 0.09), b = gr[2] * L; figurGriff(f, _gl.set(fx + s * b, y, fz - c * b), _gr.set(fx - s * b, y, fz + c * b)); } } }
   for (let i = fnah.length; i < FSLOT.length; i++) figurAus(FSLOT[i]); }
 function renderPeds() {
   let n = 0, na = 0, nl = 0; const S = 1.3; figuren();
@@ -483,21 +488,23 @@ function shoot() {
   Sfx.play(k === 'schrot' ? 'boom' : 'shot'); addCrime(k === 'mp' ? 1.2 : 3); scare(p.x, p.z, 32); if (k === 'schrot') G.shake = Math.max(G.shake || 0, 0.5); G.ev.hud();
 }
 /** Schnellfahrt: auf Knopfdruck folgt der Wagen der blauen Navi-Linie von selbst mit hohem Tempo, bis kurz vor das Ziel.
- *  Verkehr und Passanten machen dabei Platz. Bremsen oder Lenken beendet sie. */
+ *  Verkehr und Passanten werden dabei umfahren. Bremsen oder Lenken beendet sie. */
 function schnellfahrt(p, v, dt) {
   const f = G.fuP, will = In.press.tempo; if (will) In.press.tempo = false;
   const grund = () => !f || !f.pfad || f.pfad.length < 2 ? 'Schnellfahrt braucht ein Ziel: Auftrag annehmen oder im NAVI eines eingeben.' : f.ges < 150 ? 'Das Ziel ist gleich da.' : G.wanted > 0 ? 'Solange die Polizei dich sucht, geht keine Schnellfahrt.' : G.zeitLaeuft || G.keinSchnell ? 'Bei diesem Auftrag musst du selbst fahren.' : v.wreck || v.spec.still ? 'Mit diesem Fahrzeug geht das nicht.' : f.ab > 25 ? 'Fahr erst auf die Straße mit der blauen Linie.' : '';
   if (will) { if (p.schnell) p.schnell = false; else { const g = grund(); if (g) G.ev.say(g, 3); else { p.schnell = true; G.ev.say('Schnellfahrt – Bremsen oder Lenken beendet sie.', 2.5); } } }
   if (p.schnell && (grund() || In.held.brems || In.held.links || In.held.rechts || (In.ky || 0) < -0.5 || In.jOn || Math.abs(In.kx || 0) > 0.5)) { p.schnell = false; if (f && f.ges < 150) G.ev.say('Gleich da – das letzte Stück fährst du selbst.', 2.5); }
-  if (!p.schnell) { if (v.geist) { v.geist = false; const sp = Math.hypot(v.vx, v.vz); if (sp > 16) { v.vx *= 16 / sp; v.vz *= 16 / sp; } p.autoGas = true; } return false; }
+  if (!p.schnell) { p.ausw = 0; if (v.geist) { v.geist = false; const sp = Math.hypot(v.vx, v.vz); if (sp > 16) { v.vx *= 16 / sp; v.vz *= 16 / sp; } p.autoGas = true; } return false; }
   // nächstgelegene Stelle auf der Route suchen und 16 Einheiten voraus zielen
   const P = f.pfad; let bi = 0, bt = 0, bd = 1e18; for (let i = 0; i < Math.min(P.length - 1, 8); i++) { const ax = P[i][0], az = P[i][1], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, l2 = dx * dx + dz * dz || 1, t = clamp(((v.x - ax) * dx + (v.z - az) * dz) / l2, 0, 1), d = (v.x - ax - dx * t) ** 2 + (v.z - az - dz * t) ** 2; if (d < bd) { bd = d; bi = i; bt = t; } }
   let rest = 16, i = bi, t = bt, zx = P[P.length - 1][0], zz = P[P.length - 1][1]; for (; i < P.length - 1; i++, t = 0) { const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], l = Math.hypot(dx, dz), frei = l * (1 - t); if (rest <= frei) { const u = t + rest / (l || 1); zx = P[i][0] + dx * u; zz = P[i][1] + dz * u; break; } rest -= frei; }
-  const soll = Math.atan2(zz - v.z, zx - v.x), da = angDiff(v.h, soll); v.h += da * Math.min(1, dt * 9); const S = Math.abs(da) > 0.45 ? 55 : 130;
-  { // Rettungsgasse: alles, was voraus in der Spur ist, weicht rechtzeitig zur Seite – man fährt an Autos und Menschen vorbei, nicht durch sie hindurch
-    const ch = Math.cos(v.h), sh = Math.sin(v.h);
-    for (const o of G.vehicles) { if (o === v) continue; const rx = o.x - v.x, rz = o.z - v.z, vor = rx * ch + rz * sh; if (vor < -o.spec.L || vor > 120) continue; const lat = -rx * sh + rz * ch, frei = (v.spec.Wd + o.spec.Wd) / 2 + 0.9; if (Math.abs(lat) >= frei) continue; if (!(o.gasseT > G.t)) { let si = lat >= 0 ? 1 : -1; if (blockedPoint(o.x - sh * si * (frei + 1.2), o.z + ch * si * (frei + 1.2)) && !blockedPoint(o.x + sh * si * (frei + 2.5), o.z - ch * si * (frei + 2.5))) si = -si; o.gasse = si; } o.gasseT = G.t + 2; const si = o.gasse, k = Math.min(Math.max(0, frei - lat * si), dt * 22); o.x += -sh * si * k; o.z += ch * si * k; }
-    for (const q of G.peds) { if (q.isPlayer || q.inVeh || q.innen) continue; const rx = q.x - v.x, rz = q.z - v.z, vor = rx * ch + rz * sh; if (vor < -2 || vor > 90) continue; const lat = -rx * sh + rz * ch, frei = v.spec.Wd / 2 + 0.9; if (Math.abs(lat) >= frei) continue; const si = lat >= 0 ? 1 : -1, k = Math.min(frei - Math.abs(lat), dt * 10); q.x += -sh * si * k; q.z += ch * si * k; } }
+  // Überholen: was voraus im Weg ist, wird umfahren – der Wagen zieht rechtzeitig zur freien Seite hinüber und nimmt dabei etwas Tempo heraus
+  let eng = false; { const ch = Math.cos(v.h), sh = Math.sin(v.h); let bv = 1e9, ziel = 0;
+    const pruef = (ox, oz, breit, weit) => { const rx = ox - v.x, rz = oz - v.z, vor = rx * ch + rz * sh; if (vor < 1 || vor > weit || vor > bv) return; const lat = -rx * sh + rz * ch, frei = v.spec.Wd / 2 + breit + 1.0; if (Math.abs(lat) >= frei) return; let ps = lat > 0 ? -1 : 1; if (blockedPoint(ox - sh * ps * (frei + 1), oz + ch * ps * (frei + 1)) && !blockedPoint(ox + sh * ps * (frei + 1), oz - ch * ps * (frei + 1))) ps = -ps; bv = vor; ziel = lat + ps * frei; };
+    for (const o of G.vehicles) if (o !== v) pruef(o.x, o.z, o.spec.Wd / 2 + (Math.abs(Math.sin(o.h - v.h)) > 0.5 ? o.spec.L / 2 : 0), 95);
+    for (const q of G.peds) if (!q.isPlayer && !q.inVeh && !q.innen) pruef(q.x, q.z, 0.4, 70);
+    eng = bv < 60; const soll_ = bv < 1e8 ? clamp((p.ausw || 0) + ziel, -9, 9) : 0, r = dt * (bv < 1e8 ? 20 : 7); p.ausw = (p.ausw || 0) + clamp(soll_ - (p.ausw || 0), -r, r); zx += -sh * p.ausw; zz += ch * p.ausw; }
+  const soll = Math.atan2(zz - v.z, zx - v.x), da = angDiff(v.h, soll); v.h += da * Math.min(1, dt * 9); const S = Math.abs(da) > 0.45 ? 55 : eng ? 85 : 130;
   v.vx = Math.cos(v.h) * S; v.vz = Math.sin(v.h) * S; v.av = 0; v.steerIn = 0; v.throttle = 0; v.brake = 0; v.hb = false; v.geist = true; v.festT = 0; return true;
 }
 function updatePlayer(dt) {
@@ -666,7 +673,7 @@ export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2, radDt = clamp(G.t - radT, 0, 0.1), kx = G.camera ? G.camera.position.x : G.player.x, kz = G.camera ? G.camera.position.z : G.player.z, nah2 = NAH() * NAH(); radT = G.t;
   for (const v of G.vehicles) {
     v.grp.position.set(v.x, boden(v.x, v.z), v.z); v.grp.rotation.y = -v.h; if (Hoehe.an) { const c = Math.cos(v.h), s = Math.sin(v.h), L2 = v.spec.L * 0.32, B2 = v.spec.Wd * 0.4, hv = boden(v.x + c * L2, v.z + s * L2), hh = boden(v.x - c * L2, v.z - s * L2), hr = boden(v.x - s * B2, v.z + c * B2), hl = boden(v.x + s * B2, v.z - c * B2), nick = Math.atan2(hv - hh, 2 * L2), kipp = -Math.atan2(hr - hl, 2 * B2), k = Math.min(1, radDt * 12); v.nick = (v.nick || 0) + (nick - (v.nick || 0)) * k; v.kipp = (v.kipp || 0) + (kipp - (v.kipp || 0)) * k; v.grp.rotation.z = v.nick; v.grp.rotation.x = v.kipp; v.grp.position.y = (hv + hh + hr + hl) / 4; }      // der Wagen liegt mit allen vier Rädern auf dem Hang
-    { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
+    { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.kaputt ? 1.4 : v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
     if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();

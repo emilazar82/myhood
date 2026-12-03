@@ -25,11 +25,11 @@ def schneiden(p1, p2, p3, p4):
     d1 = p2 - p1; d2 = p4 - p3; den = d1[0] * d2[1] - d1[1] * d2[0]
     if abs(den) < 1e-9: return False
     t = ((p3[0] - p1[0]) * d2[1] - (p3[1] - p1[1]) * d2[0]) / den; u = ((p3[0] - p1[0]) * d1[1] - (p3[1] - p1[1]) * d1[0]) / den; return 0 < t < 1 and 0 < u < 1
-BR = [k for k in E_ if k[6] == 1]; nkreuz = 0
+BR = [k for k in E_ if k[6] in (1, 2) and A[k[2]] in AUTO]; nkreuz = 0      # Bruecken und Tunnel: wo sie eine andere Strasse kreuzen, liegen beide auf einer Hoehe
 for b in BR:
     pm = (K[b[0]] + K[b[1]]) / 2; lb = float(np.hypot(*(K[b[1]] - K[b[0]])))
     for k in E_:
-        if k is b or k[6] == 1 or len({k[0], k[1], b[0], b[1]}) < 4 or A[k[2]] not in AUTO: continue
+        if k is b or (k[6] in (1, 2) and id(k) < id(b)) or len({k[0], k[1], b[0], b[1]}) < 4 or A[k[2]] not in AUTO: continue
         if abs(K[k[0]][0] - pm[0]) > lb + 60 or abs(K[k[0]][1] - pm[1]) > lb + 60: continue
         if schneiden(K[b[0]], K[b[1]], K[k[0]], K[k[1]]):
             nkreuz += 1
@@ -48,14 +48,42 @@ rh = np.zeros_like(H); rm = np.zeros(H.shape, np.uint8)
 def rang(k): return (2 if k[6] == 1 else 1 if A[k[2]] in AUTO else 0)
 for breit in (1, 0):
     for k in sorted(E_, key=rang):
+        if k[6] == 1: continue      # Bruecken bleiben frei: das Gelaende darunter behaelt seine Form, die Fahrbahn spannt sich darueber
         a, b = K[k[0]], K[k[1]]; L = float(np.hypot(*(b - a))); n = max(1, int(L / 1.5)); br = max(2, int(round((k[3] / SC + ((22 if A[k[2]] in AUTO else 8) if breit else 5)) / S)))
         for j in range(n):
             t0, t1 = j / n, (j + 1) / n; p0 = a + (b - a) * t0; p1 = a + (b - a) * t1; h = hk[k[0]] + (hk[k[1]] - hk[k[0]]) * (t0 + t1) / 2
             cv2.line(rh, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), float(h), br); cv2.line(rm, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), 255, br)
 m = (rm > 0).astype(np.float32); sig = 5.0; ext = cv2.GaussianBlur(rh * m, (0, 0), sig) / np.maximum(cv2.GaussianBlur(m, (0, 0), sig), 1e-4); ext = np.where(m > 0, cv2.GaussianBlur(rh * m, (0, 0), 1.2) / np.maximum(cv2.GaussianBlur(m, (0, 0), 1.2), 1e-4), ext)
 dist = cv2.distanceTransform((rm == 0).astype(np.uint8), cv2.DIST_L2, 5) * S; w = np.clip(1 - dist / 30.0, 0, 1); w = w * w * (3 - 2 * w)
-gel = cv2.GaussianBlur(H, (0, 0), 1.6); fertig = gel * (1 - w) + ext * w; fertig = cv2.GaussianBlur(fertig, (0, 0), 1.0)
+TIEFER = 0.42      # das Gelaendenetz liegt im Strassenbereich etwas unter der Fahrbahn: die Fahrbahn selbst folgt im Spiel glatt ihrem eigenen Laengsprofil und darf nirgends vom groben Netz durchstossen werden
+gel = cv2.GaussianBlur(H, (0, 0), 1.6); fertig = gel * (1 - w) + (ext - TIEFER) * w; fertig = cv2.GaussianBlur(fertig, (0, 0), 1.0)
 q = ZELLE // S; gx = np.minimum(np.arange(0, nx + 1, q), nx - 1); gy = np.minimum(np.arange(0, ny + 1, q), ny - 1); R = fertig[np.ix_(gy, gx)]
+# Netz an die Fahrbahnen anpassen: an dichten Messpunkten laengs und quer zu jeder Strasse soll das Dreiecksnetz knapp unter dem wahren Fahrbahnprofil liegen -
+# erst ausgleichen (heben und senken), dann alles absenken, was noch durchstoesst
+R = R.astype(np.float64); SX_, SY_, ST_, SB_ = [], [], [], []
+for k in E_:
+    a, b = K[k[0]], K[k[1]]; L = float(np.hypot(*(b - a))) * S
+    if L < 0.5: continue
+    u = (b - a) / (L / S); n = max(1, int(L / 4)); hw = k[3] / SC / 2 + (3.4 if A[k[2]] in AUTO else 1.5)
+    for j in range(n + 1):
+        t = j / n; pm = a + (b - a) * t; h = hk[k[0]] + (hk[k[1]] - hk[k[0]]) * t
+        for q_ in (-hw, -hw / 2, 0, hw / 2, hw): SX_.append((pm[0] - u[1] * q_ / S) / q); SY_.append((pm[1] + u[0] * q_ / S) / q); ST_.append(h); SB_.append(k[6] == 1)
+SX_ = np.clip(np.array(SX_), 0, R.shape[1] - 1.001); SY_ = np.clip(np.array(SY_), 0, R.shape[0] - 1.001); ST_ = np.array(ST_); SB_ = np.array(SB_); ii = SX_.astype(int); jj = SY_.astype(int); fx = SX_ - ii; fy = SY_ - jj; ob = fx >= fy; NX_ = R.shape[1]
+n0 = jj * NX_ + ii; n1 = np.where(ob, n0 + 1, n0 + NX_ + 1); n2 = np.where(ob, n0 + NX_ + 1, n0 + NX_); b0 = np.where(ob, 1 - fx, 1 - fy); b1 = np.where(ob, fx - fy, fx); b2 = np.where(ob, fy, fy - fx)
+Rf = R.reshape(-1)
+def interp(): return b0 * Rf[n0] + b1 * Rf[n1] + b2 * Rf[n2]
+for it in range(120):
+    err = np.where(SB_, 0, (ST_ - TIEFER) - interp()); num = np.zeros_like(Rf); den = np.zeros_like(Rf)
+    d2 = np.zeros_like(Rf)
+    for nn, bb in ((n0, b0), (n1, b1), (n2, b2)): np.add.at(num, nn, bb * err); np.add.at(den, nn, np.where(SB_, 0, bb)); np.add.at(d2, nn, np.where(SB_, 0, bb * bb))
+    Rf += np.where(den > 1e-6, num / np.maximum(den, 1e-6) * np.minimum(1, 1.6 * d2 / np.maximum(den, 1e-6)), 0)      # schwach beteiligte Rasterpunkte bewegen sich kaum - sonst laufen sie davon
+for it in range(14):
+    v = interp() - (ST_ - 0.2); v = np.maximum(v, 0); senk = np.zeros_like(Rf)
+    for nn, bb in ((n0, b0), (n1, b1), (n2, b2)): np.maximum.at(senk, nn, np.where(bb > 0.12, v, 0))
+    if senk.max() < 0.005: break
+    Rf -= senk
+ab_ = (ST_ - interp())[~SB_]; print('Messpunkte', len(ST_), 'davon Bruecke', int(SB_.sum()), 'Fahrbahn ueber dem Netz ohne Bruecken (m): 0/1/50/99/99.9/100 %', np.percentile(ab_, [0, 1, 50, 99, 99.9, 100]).round(2))
+R = Rf.reshape(R.shape).astype(np.float32)
 # Bodenart je Rasterpunkt: 1 Wald, 2/3 Acker, 4 Wiese, 5 Gewerbe
 kl = np.zeros(H.shape, np.uint8)
 for name, wert in (('wald', 1), ('acker1', 2), ('acker2', 3), ('gewerbe', 5), ('gruen', 4)):
@@ -64,8 +92,10 @@ for name, wert in (('wald', 1), ('acker1', 2), ('acker2', 3), ('gewerbe', 5), ('
 KL = kl[np.ix_(gy, gx)]
 v = np.clip(np.round((R - BASIS) * 100), 0, 65535).astype(np.uint16); bild = np.dstack([KL, (v & 255).astype(np.uint8), (v >> 8).astype(np.uint8)])      # BGR: R = oberes Byte, G = unteres, B = Bodenart
 ok, png = cv2.imencode('.png', bild, [cv2.IMWRITE_PNG_COMPRESSION, 9]); assert ok
-dz = np.clip(np.round((R - gel[np.ix_(gy, gx)]) * 10), 0, 255).astype(np.uint8); ok2, png2 = cv2.imencode('.png', dz, [cv2.IMWRITE_PNG_COMPRESSION, 9])      # Aufschuettung in dm: so hoch liegt die Fahrbahn ueber dem gewachsenen Boden - Wasser bleibt darunter
-json.dump({'damm': 'data:image/png;base64,' + base64.b64encode(png2.tobytes()).decode(), 'nx': int(R.shape[1]), 'nz': int(R.shape[0]), 'g': ZELLE * SC, 'basis': BASIS, 'f': 0.01 * SC, 'quelle': 'DGM1 © GeoBasis-DE / LVermGeoRP 2023, dl-de/by-2-0 (bearbeitet)', 'bild': 'data:image/png;base64,' + base64.b64encode(png.tobytes()).decode()}, open(sys.argv[3], 'w'))
+dz = np.clip(np.round((R + TIEFER * w[np.ix_(gy, gx)] - gel[np.ix_(gy, gx)]) * 10), 0, 255).astype(np.uint8); ok2, png2 = cv2.imencode('.png', dz, [cv2.IMWRITE_PNG_COMPRESSION, 9])      # Aufschuettung in dm: so hoch liegt die Fahrbahn ueber dem gewachsenen Boden - Wasser bleibt darunter
+KH = [-1] * len(d['knoten'])
+for i in kn: KH[i] = int(round((hk[i] - BASIS) * 100))
+json.dump({'kh': KH, 'damm': 'data:image/png;base64,' + base64.b64encode(png2.tobytes()).decode(), 'nx': int(R.shape[1]), 'nz': int(R.shape[0]), 'g': ZELLE * SC, 'basis': BASIS, 'f': 0.01 * SC, 'quelle': 'DGM1 © GeoBasis-DE / LVermGeoRP 2023, dl-de/by-2-0 (bearbeitet)', 'bild': 'data:image/png;base64,' + base64.b64encode(png.tobytes()).decode()}, open(sys.argv[3], 'w'))
 np.save(sys.argv[3].replace('.json', '_roh.npy'), R); print('Raster', R.shape, 'PNG', len(png) // 1024, 'KB', 'Hoehe', float(R.min()), float(R.max()))
 # Kontrolle: Laengs- und Querneigung der Autostrassen im fertigen Raster
 def rb(x, y): x = min(max(x / q, 0), R.shape[1] - 1.001); y = min(max(y / q, 0), R.shape[0] - 1.001); x0 = int(x); y0 = int(y); fx = x - x0; fy = y - y0; return R[y0, x0] * (1 - fx) * (1 - fy) + R[y0, x0 + 1] * fx * (1 - fy) + R[y0 + 1, x0] * (1 - fx) * fy + R[y0 + 1, x0 + 1] * fx * fy
@@ -76,3 +106,4 @@ for k in d['kanten']:
     if L < 12: continue
     u = (b - a) / (L / S); mid = (a + b) / 2; la.append(abs(rb(*b) - rb(*a)) / L * 100); qu.append(abs(rb(mid[0] - u[1] * 1.25, mid[1] + u[0] * 1.25) - rb(mid[0] + u[1] * 1.25, mid[1] - u[0] * 1.25)) / 10 * 100)
 print('laengs % 50/90/99/max', np.percentile(la, [50, 90, 99, 100]).round(1), 'quer % 50/90/99/max', np.percentile(qu, [50, 90, 99, 100]).round(1))
+

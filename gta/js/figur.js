@@ -71,3 +71,13 @@ export function figurAus(f) { f.m.g.visible = f.w.g.visible = false; }
 /** Tempo in Welteinheiten je Sekunde, bei dem die Füße dieser Gangart nicht rutschen */
 export const clipTempo = n => (CLIP[n] ? CLIP[n].v * Figur.HOCH / 1.8 : 1);
 export const clipDauer = n => (CLIP[n] ? CLIP[n].d : 1);
+
+/* ---- Hände an den Lenker: Oberarm und Unterarm werden so gedreht, dass das Handgelenk den Griff erreicht (zwei Gelenke, geschlossen gelöst) ---- */
+const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _W = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _n = new THREE.Vector3(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+function drehWelt(bone, qw) { bone.parent.getWorldQuaternion(_qp); _qi.copy(_qp).invert(); bone.quaternion.premultiply(_qp).premultiply(qw).premultiply(_qi); bone.updateMatrixWorld(true); }
+export function figurGriff(f, links, rechts) { const a = f.akt; if (!a) return; a.g.updateMatrixWorld(true);
+  for (const [seite, ziel] of [['l', links], ['r', rechts]]) { const ob = a.bones[KN.indexOf('upperarm_' + seite)], un = a.bones[KN.indexOf('lowerarm_' + seite)], ha = a.bones[KN.indexOf('hand_' + seite)]; if (!ob || !un || !ha || !ziel) continue;
+    ob.getWorldPosition(_S); un.getWorldPosition(_E); ha.getWorldPosition(_W); const la = _S.distanceTo(_E), lb = _E.distanceTo(_W), d = Math.min(_S.distanceTo(ziel), (la + lb) * 0.985);
+    _a.copy(_S).sub(_E); _b.copy(_W).sub(_E); const w0 = _a.angleTo(_b), w1 = Math.acos(Math.max(-1, Math.min(1, (la * la + lb * lb - d * d) / (2 * la * lb)))); _n.crossVectors(_a, _b); if (_n.lengthSq() < 1e-8) _n.set(0, 0, seite === 'l' ? 1 : -1).applyQuaternion(a.g.quaternion); _n.normalize();
+    drehWelt(un, _qw.setFromAxisAngle(_n, w1 - w0)); ha.getWorldPosition(_W);
+    _a.copy(_W).sub(_S).normalize(); _b.copy(ziel).sub(_S).normalize(); drehWelt(ob, _qw.setFromUnitVectors(_a, _b)); } }
