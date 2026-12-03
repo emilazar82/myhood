@@ -17,15 +17,41 @@ for _ in range(3):      # leichtes Glaetten entlang der Strasse, Kreuzungen blei
     for i in kn:
         if len(nb[i]) == 2: neu[i] = 0.5 * hk[i] + 0.25 * (hk[nb[i][0][0]] + hk[nb[i][1][0]])
     hk.update(neu)
-print('Brueckenknoten', len(frei), 'Strassenknoten', len(kn))
-# Fahrbahnhoehen ins Bild malen: erst Nebenwege, dann Autostrassen, Bruecken zuletzt (sie gewinnen ueber das Tal darunter)
+# Steigungen begrenzen: keine Fahrbahn steiler als ihre Klasse erlaubt - das Gelaende wird dort eingeschnitten oder aufgeschuettet wie beim echten Strassenbau.
+# Wo eine Bruecke eine andere Strasse kreuzt, treffen sich beide auf einer Hoehe (eine Flaeche kann nicht zwei Ebenen tragen) und laufen mit sanften Rampen dorthin.
+GRENZE = {'primary': 0.09, 'primary_link': 0.10, 'secondary': 0.10, 'tertiary': 0.12, 'residential': 0.16, 'unclassified': 0.15, 'living_street': 0.16}
+ZW = [(k[0], k[1], float(np.hypot(*(K[k[1]] - K[k[0]]))) * S, GRENZE.get(A[k[2]], 0.24)) for k in E_]
+def schneiden(p1, p2, p3, p4):
+    d1 = p2 - p1; d2 = p4 - p3; den = d1[0] * d2[1] - d1[1] * d2[0]
+    if abs(den) < 1e-9: return False
+    t = ((p3[0] - p1[0]) * d2[1] - (p3[1] - p1[1]) * d2[0]) / den; u = ((p3[0] - p1[0]) * d1[1] - (p3[1] - p1[1]) * d1[0]) / den; return 0 < t < 1 and 0 < u < 1
+BR = [k for k in E_ if k[6] == 1]; nkreuz = 0
+for b in BR:
+    pm = (K[b[0]] + K[b[1]]) / 2; lb = float(np.hypot(*(K[b[1]] - K[b[0]])))
+    for k in E_:
+        if k is b or k[6] == 1 or len({k[0], k[1], b[0], b[1]}) < 4 or A[k[2]] not in AUTO: continue
+        if abs(K[k[0]][0] - pm[0]) > lb + 60 or abs(K[k[0]][1] - pm[1]) > lb + 60: continue
+        if schneiden(K[b[0]], K[b[1]], K[k[0]], K[k[1]]):
+            nkreuz += 1
+            for i in (b[0], b[1]):
+                for j in (k[0], k[1]): ZW.append((i, j, float(np.hypot(*(K[i] - K[j]))) * S, 0.10))
+print('Bruecken ueber Strassen:', nkreuz)
+for it in range(600):
+    mx = 0.0
+    for a_, b_, L_, g_ in ZW:
+        dh = hk[b_] - hk[a_]; m_ = g_ * max(L_, 1.0)
+        if abs(dh) > m_: c = (abs(dh) - m_) * 0.5 * (1 if dh > 0 else -1); hk[a_] += c; hk[b_] -= c; mx = max(mx, abs(c))
+    if mx < 0.01: break
+print('Steigungsbegrenzung: Durchlaeufe', it + 1, 'Rest', round(mx, 3))
+# Fahrbahnhoehen ins Bild malen: erst breit (Bankett und Boeschungsfuss), dann jede Fahrbahn noch einmal schmal - so behaelt jede Strasse ihre eigene Hoehe, auch wenn eine andere dicht daneben liegt
 rh = np.zeros_like(H); rm = np.zeros(H.shape, np.uint8)
 def rang(k): return (2 if k[6] == 1 else 1 if A[k[2]] in AUTO else 0)
-for k in sorted(E_, key=rang):
-    a, b = K[k[0]], K[k[1]]; L = float(np.hypot(*(b - a))); n = max(1, int(L / 1.5)); br = int(round((k[3] / SC + (22 if A[k[2]] in AUTO else 8)) / S))
-    for j in range(n):
-        t0, t1 = j / n, (j + 1) / n; p0 = a + (b - a) * t0; p1 = a + (b - a) * t1; h = hk[k[0]] + (hk[k[1]] - hk[k[0]]) * (t0 + t1) / 2
-        cv2.line(rh, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), float(h), br); cv2.line(rm, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), 255, br)
+for breit in (1, 0):
+    for k in sorted(E_, key=rang):
+        a, b = K[k[0]], K[k[1]]; L = float(np.hypot(*(b - a))); n = max(1, int(L / 1.5)); br = max(2, int(round((k[3] / SC + ((22 if A[k[2]] in AUTO else 8) if breit else 5)) / S)))
+        for j in range(n):
+            t0, t1 = j / n, (j + 1) / n; p0 = a + (b - a) * t0; p1 = a + (b - a) * t1; h = hk[k[0]] + (hk[k[1]] - hk[k[0]]) * (t0 + t1) / 2
+            cv2.line(rh, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), float(h), br); cv2.line(rm, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), 255, br)
 m = (rm > 0).astype(np.float32); sig = 5.0; ext = cv2.GaussianBlur(rh * m, (0, 0), sig) / np.maximum(cv2.GaussianBlur(m, (0, 0), sig), 1e-4); ext = np.where(m > 0, cv2.GaussianBlur(rh * m, (0, 0), 1.2) / np.maximum(cv2.GaussianBlur(m, (0, 0), 1.2), 1e-4), ext)
 dist = cv2.distanceTransform((rm == 0).astype(np.uint8), cv2.DIST_L2, 5) * S; w = np.clip(1 - dist / 30.0, 0, 1); w = w * w * (3 - 2 * w)
 gel = cv2.GaussianBlur(H, (0, 0), 1.6); fertig = gel * (1 - w) + ext * w; fertig = cv2.GaussianBlur(fertig, (0, 0), 1.0)
@@ -38,7 +64,8 @@ for name, wert in (('wald', 1), ('acker1', 2), ('acker2', 3), ('gewerbe', 5), ('
 KL = kl[np.ix_(gy, gx)]
 v = np.clip(np.round((R - BASIS) * 100), 0, 65535).astype(np.uint16); bild = np.dstack([KL, (v & 255).astype(np.uint8), (v >> 8).astype(np.uint8)])      # BGR: R = oberes Byte, G = unteres, B = Bodenart
 ok, png = cv2.imencode('.png', bild, [cv2.IMWRITE_PNG_COMPRESSION, 9]); assert ok
-json.dump({'nx': int(R.shape[1]), 'nz': int(R.shape[0]), 'g': ZELLE * SC, 'basis': BASIS, 'f': 0.01 * SC, 'quelle': 'DGM1 © GeoBasis-DE / LVermGeoRP 2023, dl-de/by-2-0 (bearbeitet)', 'bild': 'data:image/png;base64,' + base64.b64encode(png.tobytes()).decode()}, open(sys.argv[3], 'w'))
+dz = np.clip(np.round((R - gel[np.ix_(gy, gx)]) * 10), 0, 255).astype(np.uint8); ok2, png2 = cv2.imencode('.png', dz, [cv2.IMWRITE_PNG_COMPRESSION, 9])      # Aufschuettung in dm: so hoch liegt die Fahrbahn ueber dem gewachsenen Boden - Wasser bleibt darunter
+json.dump({'damm': 'data:image/png;base64,' + base64.b64encode(png2.tobytes()).decode(), 'nx': int(R.shape[1]), 'nz': int(R.shape[0]), 'g': ZELLE * SC, 'basis': BASIS, 'f': 0.01 * SC, 'quelle': 'DGM1 © GeoBasis-DE / LVermGeoRP 2023, dl-de/by-2-0 (bearbeitet)', 'bild': 'data:image/png;base64,' + base64.b64encode(png.tobytes()).decode()}, open(sys.argv[3], 'w'))
 np.save(sys.argv[3].replace('.json', '_roh.npy'), R); print('Raster', R.shape, 'PNG', len(png) // 1024, 'KB', 'Hoehe', float(R.min()), float(R.max()))
 # Kontrolle: Laengs- und Querneigung der Autostrassen im fertigen Raster
 def rb(x, y): x = min(max(x / q, 0), R.shape[1] - 1.001); y = min(max(y / q, 0), R.shape[0] - 1.001); x0 = int(x); y0 = int(y); fx = x - x0; fy = y - y0; return R[y0, x0] * (1 - fx) * (1 - fy) + R[y0, x0 + 1] * fx * (1 - fy) + R[y0 + 1, x0] * (1 - fx) * fy + R[y0 + 1, x0 + 1] * fx * fy

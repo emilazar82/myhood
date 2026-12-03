@@ -53,7 +53,7 @@ async function ladeAutos2() {
 }
 /* ---- Detailmodelle mit vier einzelnen Rädern (Low-Poly-Autos von Daniel Zhabotinsky, CC-BY 4.0, sketchfab.com/DanielZhabotinsky), aus autos3.json; höchster Vorrang ---- */
 const STRASSE = 0.09;      // Höhe der Fahrbahn über null: die Räder stehen darauf, nicht darin
-const SFM = { paykar: 'Murphy', soren: 'Tozzo', parsa: 'Phoenix', saba: 'Kiri', mini: 'Kiri', kombi: 'Kombi', taxi: 'Taxi', vanet: 'Pickup', alborz: 'Canyon', gt: 'Stinger', van: 'Van', khavar: 'Pritsche', polis: 'Streife', polis2: 'Thunder', fahrrad: 'Rad', escooter: 'EScooter', roller: 'Vespa', motorrad: 'Chopper' }, S3 = {};
+const SFM = { paykar: 'Murphy', soren: 'Tozzo', parsa: 'Phoenix', saba: 'Kiri', mini: 'Kiri', kombi: 'Kombi', taxi: 'Taxi', vanet: 'Pickup', alborz: 'Canyon', gt: 'Stinger', van: 'Van', khavar: 'Pritsche', polis: 'Streife', polis2: 'Thunder', cabrio: 'Roadster', fahrrad: 'Rad', escooter: 'EScooter', roller: 'Vespa', motorrad: 'Chopper' }, S3 = {};
 const NAH = () => (G.isTouch ? 55 : 95);      // bis hierhin das Detailmodell, dahinter das einfache – ein Detailwagen hat gut 12 000 Dreiecke
 async function ladeAutos3() {
   try { const d = await (await fetch('autos3.json')).json(), by = s => { const r = atob(s), u = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) u[i] = r.charCodeAt(i); return u; }, tx = u => new Promise(ok => new THREE.TextureLoader().load(u, x => { x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.flipY = false; ok(x); }, undefined, () => ok(null)));
@@ -382,7 +382,7 @@ function updatePeds(dt) {
   for (let i = G.peds.length - 1; i >= 0; i--) {
     const q = G.peds[i]; if (q.isPlayer) continue;
     if (q.innen) { if (q.state === 'down') { q.t -= dt; if (q.t <= 0) q.state = 'walk'; } q.sp = 0; continue; }
-    if (!q.mis && Math.hypot(q.x - P.x, q.z - P.z) > 150) { G.peds.splice(i, 1); continue; }
+    if (!q.mis && Math.hypot(q.x - P.x, q.z - P.z) > Math.max(150, G.viewR + 65)) { G.peds.splice(i, 1); continue; }
     if (q.state === 'down') { q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-4 * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { if (q.wut) { q.state = 'wut'; q.t = 9; } else { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } } continue; }
     if (q.stoss > 0) { q.stoss -= dt; q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-6 * dt); q.vx *= k; q.vz *= k; q.sp = 0; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } continue; }
     let sp = q.ws;
@@ -398,7 +398,9 @@ function updatePeds(dt) {
     }
     q.sp = sp; q.ph += sp * dt * 5.2; q.x += Math.cos(q.h) * sp * dt; q.z += Math.sin(q.h) * sp * dt;
     if (q.state === 'flee' && collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; q.h += 1.2 * dt * 8; }
-    if (!q.innen) { ausAutos(q, 0.4); if (ausMenschen(q, 0.38, 0.5) && collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } }
+    if (!q.innen) { const amAuto = ausAutos(q, 0.4); q.stauT = (q.stauT || 0) + dt; if (q.stauT > 3) q.stau = 0;      // steht ein Wagen im Weg: kurz warten, dann umdrehen und auf der anderen Seite weiter – nicht dagegen anlaufen
+      if (amAuto && q.state === 'walk' && sp > 0) { q.stauT = 0; q.stau = (q.stau || 0) + 1; if (q.stau === 1) q.wait = 0.7 + Math.random() * 0.8; else { const t = q.na; q.na = q.nb; q.nb = t; q.side = -q.side; q.stau = 0; q.wait = 0.2; } }
+      if (ausMenschen(q, 0.38, 0.5) && collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } }
     q.x = clamp(q.x, -9, W.sx + 9); q.z = clamp(q.z, -9, W.sz + 9);
   }
   // Fahrzeuge gegen Passanten/Spieler
@@ -548,13 +550,14 @@ function einfahrt(key, x, z, h, lang) { if (einfahrten.has(key) || !G.scene) ret
   const m = new THREE.Mesh(einfGeo, einfMat); m.scale.set(lang, 1, 3.3); m.position.set(x, 0.05 + boden(x, z), z); m.rotation.order = 'YXZ'; m.rotation.y = -h; if (Hoehe.an) { const n = hFlach(x, z, { x: 0, z: 0 }), c = Math.cos(h), s = Math.sin(h); m.rotation.z = Math.atan(n.x * c + n.z * s); m.rotation.x = -Math.atan(-n.x * s + n.z * c); } m.receiveShadow = true; G.scene.add(m); einfahrten.set(key, m); }
 function updateParked(force) {
   const p = G.player;
-  for (const e of edgesNear(p.x, p.z, 125)) {
+  const weit = Math.max(125, G.viewR + 45);
+  for (const e of edgesNear(p.x, p.z, weit)) {
     if (!e.auto || e.ow || e.st || e.w < 8 || e.w >= 17 || e.len < 22) continue; const A = nodePos(e.a), n = Math.max(1, Math.floor((e.len - 8) / 9));
     for (let k = 0; k < n; k++) for (const sd of [1, -1]) {
       const key = e.a + '_' + e.b + '_' + k + sd; if (slotState.has(key) || hash(e.a * 37 + e.b, k, sd + 5) > G.q.park * 5) continue;
       const hsh = hash(e.a, e.b * 13 + k, sd + 2); let t = pick(hsh < 0.3 ? TR_N : TR_M, hsh); if (t === 'bus' || t === 'khavar' || t === 'polis' || (t === 'taxi' && hsh > 0.5)) t = 'saba'; { const h2 = hash(e.a * 3 + 1, e.b + k * 7, sd + 9); if (h2 < 0.2) t = pick(ZWEI, h2 / 0.2); }
       const L = SPECS[t].L, nx = -e.dz * sd, nz = e.dx * sd, u = Math.min(e.len - 5, 6 + k * 9), rand = e.w / 2 + 2.7, po = rand + L / 2 + 0.5, bx = A.x + e.dx * u, bz = A.z + e.dz * u, x = bx + nx * po, z = bz + nz * po, d = Math.hypot(x - p.x, z - p.z);
-      if (d > 125 || (!force && d < G.viewR + 6) || !freeSpot(x, z, 4)) continue;
+      if (d > weit || (!force && d < G.viewR + 6) || !freeSpot(x, z, 4)) continue;
       let frei = true; for (let a = rand - 0.6; a <= po + L / 2 + 0.8 && frei; a += 1.1) for (const q of [-1.3, 0, 1.3]) if (blockedPoint(bx + nx * a + e.dx * q, bz + nz * a + e.dz * q)) { frei = false; break; }
       if (!frei || W.aufFahrbahn(x, z, L / 2 + 1.5)) { slotState.set(key, 0); continue; }
       let haus = false; for (let a = po + L / 2 + 1.5; a <= po + L / 2 + 26 && !haus; a += 2) for (const q of [0, -5, 5]) if (blockedPoint(bx + nx * a + e.dx * q, bz + nz * a + e.dz * q)) { haus = true; break; }
@@ -565,9 +568,9 @@ function updateParked(force) {
   }
 }
 function spawnPeds(force) {
-  const p = G.player, L = edgesNear(p.x, p.z, 110); if (!L.length) return; const e = L[Math.floor(Math.random() * L.length)]; if (e.art === 'steps' || e.st === 2 || (e.auto && e.w >= 14 && Math.random() < 0.6)) return;
+  const p = G.player, weit = Math.max(130, G.viewR + 45), L = edgesNear(p.x, p.z, weit - 15); if (!L.length) return; const e = L[Math.floor(Math.random() * L.length)]; if (e.art === 'steps' || e.st === 2 || (e.auto && e.w >= 14 && Math.random() < 0.6)) return;
   const A = nodePos(e.a), t = Math.random(), side = Math.random() < 0.5 ? 1 : -1, o = (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) * side, x = A.x + e.dx * e.len * t - e.dz * o, z = A.z + e.dz * e.len * t + e.dx * o, d = Math.hypot(x - p.x, z - p.z);
-  if (d > 130 || (!force && d < G.viewR + 4) || d < 6 || blockedPoint(x, z)) return; const q = spawnPed(x, z); q.side = side; q.na = e.a; q.nb = e.b; if (Math.random() < 0.5) { q.na = e.b; q.nb = e.a; q.side = -side; }
+  if (d > weit || (!force && d < G.viewR + 4) || d < 6 || blockedPoint(x, z)) return; const q = spawnPed(x, z); q.side = side; q.na = e.a; q.nb = e.b; if (Math.random() < 0.5) { q.na = e.b; q.nb = e.a; q.side = -side; }
 }
 export function populate() { for (let i = 0; i < 80; i++) { if (G.vehicles.filter(v => v.driver === 'ai').length < G.q.traffic * (G.dichte || 1)) spawnTraffic(true); if (G.peds.length < G.q.peds * (G.dichte || 1)) spawnPeds(true); } updateParked(true); }
 function updatePopulation(dt) {

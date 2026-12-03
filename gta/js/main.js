@@ -97,7 +97,7 @@ function kam3(dt, p) {
   const zx = p.x - fx * frei, zz = p.z - fz * frei, zy = hoch + (ab - frei) * 0.35, k = Math.min(1, dt * 9); k3x += (zx - k3x) * k; k3z += (zz - k3z) * k; k3y += (zy - k3y) * Math.min(1, dt * 6);
   const tag = clamp(sun.intensity / 3.3, 0, 1); scene.background.copy(himmelN).lerp(himmelT, tag); scene.fog.color.copy(k3far.copy(himmelN).lerp(dunstT, tag));
   const gy = boden(p.x, p.z), lx_ = p.x + fx * (v ? 9 : 6), lz_ = p.z + fz * (v ? 9 : 6), zielY = Hoehe.an ? Math.max(gy + k3y, boden(k3x, k3z) + 1.3) : k3y; k3g += (zielY - k3g) * (Math.abs(zielY - k3g) > 30 ? 1 : Math.min(1, dt * 10));
-  camera.up.set(0, 1, 0); camera.position.set(k3x, Hoehe.an ? Math.max(k3g, boden(k3x, k3z) + 0.9) : k3y, k3z); camera.lookAt(lx_, 1.7 + (Hoehe.an ? gy * 0.55 + boden(lx_, lz_) * 0.45 : 0), lz_); G.viewR = 300;
+  camera.up.set(0, 1, 0); camera.position.set(k3x, Hoehe.an ? Math.max(k3g, boden(k3x, k3z) + 0.9) : k3y, k3z); camera.lookAt(lx_, 1.7 + (Hoehe.an ? gy * 0.55 + boden(lx_, lz_) * 0.45 : 0), lz_); G.viewR = 105;      // Umkreis, außerhalb dessen Verkehr und Passanten entstehen: nah genug, dass die Stadt belebt bleibt
 }
 function updateCamera(dt) {
   const p = G.player, sp = Math.hypot(p.vx, p.vz), asp = camera.aspect; let H;

@@ -9,15 +9,16 @@ export async function ladeHoehe() {
     const d = await (await fetch('hoehe.json')).json(), im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = d.bild; });
     const cv = document.createElement('canvas'); cv.width = d.nx; cv.height = d.nz; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0); const px = cx.getImageData(0, 0, d.nx, d.nz).data, n = d.nx * d.nz;
     const H = new Float32Array(n), K = new Uint8Array(n); let mn = 1e9; for (let i = 0; i < n; i++) { H[i] = (px[i * 4] * 256 + px[i * 4 + 1]) * d.f; K[i] = px[i * 4 + 2]; if (H[i] < mn) mn = H[i]; }
-    for (let i = 0; i < n; i++) H[i] -= mn;      // der tiefste Punkt der Karte liegt auf null
+    for (let i = 0; i < n; i++) H[i] -= mn;
+    let HW = H; if (d.damm) { try { const im2 = new Image(); await new Promise((ok, no) => { im2.onload = ok; im2.onerror = no; im2.src = d.damm; }); cx.drawImage(im2, 0, 0); const p2 = cx.getImageData(0, 0, d.nx, d.nz).data; HW = new Float32Array(n); for (let i = 0; i < n; i++) HW[i] = H[i] - p2[i * 4] * 10 * d.f; } catch (e) { HW = H; } }      // Wasserhöhe: der gewachsene Boden ohne die Dämme der Straßen      // der tiefste Punkt der Karte liegt auf null
     const GX = new Float32Array(n), GZ = new Float32Array(n), g = d.g; for (let j = 0; j < d.nz; j++) for (let i = 0; i < d.nx; i++) { const a = j * d.nx + i, il = Math.max(0, i - 1), ir = Math.min(d.nx - 1, i + 1), ju = Math.max(0, j - 1), jo = Math.min(d.nz - 1, j + 1); GX[a] = (H[j * d.nx + ir] - H[j * d.nx + il]) / ((ir - il) * g); GZ[a] = (H[jo * d.nx + i] - H[ju * d.nx + i]) / ((jo - ju) * g); }
-    Object.assign(Hoehe, { an: true, g, nx: d.nx, nz: d.nz, H, K, GX, GZ, quelle: d.quelle, null0: d.basis + mn / (d.f * 100) });
+    Object.assign(Hoehe, { an: true, g, nx: d.nx, nz: d.nz, H, HW, K, GX, GZ, quelle: d.quelle, null0: d.basis + mn / (d.f * 100) });
   } catch (e) { console.warn('Höhendaten nicht geladen – die Welt bleibt flach', e); }
 }
 /** Geländehöhe an einem Punkt: eben innerhalb jedes Rasterdreiecks (Diagonale von links oben nach rechts unten) */
-export function hy(x, z) {
+export function hy(x, z, H_) {
   if (!Hoehe.an) return 0; const g = Hoehe.g, nx = Hoehe.nx; let fx = x / g, fz = z / g; if (fx < 0) fx = 0; else if (fx > nx - 1.0001) fx = nx - 1.0001; if (fz < 0) fz = 0; else if (fz > Hoehe.nz - 1.0001) fz = Hoehe.nz - 1.0001;
-  const i = fx | 0, j = fz | 0, a = j * nx + i, H = Hoehe.H, h00 = H[a]; fx -= i; fz -= j;
+  const i = fx | 0, j = fz | 0, a = j * nx + i, H = H_ || Hoehe.H, h00 = H[a]; fx -= i; fz -= j;
   return fx >= fz ? h00 + fx * (H[a + 1] - h00) + fz * (H[a + nx + 1] - H[a + 1]) : h00 + fx * (H[a + nx + 1] - H[a + nx]) + fz * (H[a + nx] - h00);
 }
 /** Höhe, auf der gerade gespielt wird: im Haus der Hausboden, sonst das Gelände */
@@ -70,13 +71,13 @@ class Aus { constructor(n) { this.n = 0; this.cap = Math.max(64, n); this.p = ne
 const nv = { x: 0, z: 0 };
 /** baut aus einem GeoB die fertige Geometrie: Bodenflächen zerschnitten aufs Gelände, alles Übrige Ecke für Ecke angehoben; gb.fx markiert Ecken, die schon ihre Endhöhe haben */
 export function bauen(gb) {
-  const P = gb.p, N = gb.n, U = gb.u, Cc = gb.c, IX = gb.ix, fx = gb.fx || [], A = new Aus(IX.length * 2), tm = gb.tmap = new Uint32Array(IX.length / 3 + 1);
+  const HA = gb.wasser ? Hoehe.HW : Hoehe.H, P = gb.p, N = gb.n, U = gb.u, Cc = gb.c, IX = gb.ix, fx = gb.fx || [], A = new Aus(IX.length * 2), tm = gb.tmap = new Uint32Array(IX.length / 3 + 1);
   for (let t = 0; t < IX.length; t += 3) { tm[t / 3] = A.n; const a = IX[t], b = IX[t + 1], c = IX[t + 2], ya = P[a * 3 + 1], yb = P[b * 3 + 1], yc = P[c * 3 + 1];
     if (!fx[a] && N[a * 3 + 1] > 0.9 && ya < 0.4 && yb < 0.4 && yc < 0.4 && ya > -0.5) {
       schneide(P[a * 3], P[a * 3 + 2], P[b * 3], P[b * 3 + 2], P[c * 3], P[c * 3 + 2], (Q, n) => { A.platz((n - 2) * 3);
         for (let k = 1; k < n - 1; k++) { const e0 = 0, e1 = k * 5, e2 = (k + 1) * 5; if (Math.abs((Q[e1] - Q[0]) * (Q[e2 + 1] - Q[1]) - (Q[e2] - Q[0]) * (Q[e1 + 1] - Q[1])) < 1e-5) continue;
           for (const e of [e0, e1, e2]) { const x = Q[e], z = Q[e + 1], w0 = Q[e + 2], w1 = Q[e + 3], w2 = Q[e + 4], o = A.n; hNeig(x, z, nv); const l = 1 / Math.hypot(nv.x, 1, nv.z);
-            A.p[o * 3] = x; A.p[o * 3 + 1] = ya * w0 + yb * w1 + yc * w2 + hy(x, z); A.p[o * 3 + 2] = z; A.no[o * 3] = -nv.x * l; A.no[o * 3 + 1] = l; A.no[o * 3 + 2] = -nv.z * l;
+            A.p[o * 3] = x; A.p[o * 3 + 1] = ya * w0 + yb * w1 + yc * w2 + hy(x, z, HA); A.p[o * 3 + 2] = z; A.no[o * 3] = -nv.x * l; A.no[o * 3 + 1] = l; A.no[o * 3 + 2] = -nv.z * l;
             A.u[o * 2] = U[a * 2] * w0 + U[b * 2] * w1 + U[c * 2] * w2; A.u[o * 2 + 1] = U[a * 2 + 1] * w0 + U[b * 2 + 1] * w1 + U[c * 2 + 1] * w2; A.c[o * 3] = Cc[a * 3]; A.c[o * 3 + 1] = Cc[a * 3 + 1]; A.c[o * 3 + 2] = Cc[a * 3 + 2]; A.n++; } } });
     } else { A.platz(3); for (const v of [a, b, c]) { const o = A.n, x = P[v * 3], z = P[v * 3 + 2]; A.p[o * 3] = x; A.p[o * 3 + 1] = P[v * 3 + 1] + (fx[v] ? 0 : hy(x, z)); A.p[o * 3 + 2] = z; A.no[o * 3] = N[v * 3]; A.no[o * 3 + 1] = N[v * 3 + 1]; A.no[o * 3 + 2] = N[v * 3 + 2]; A.u[o * 2] = U[v * 2]; A.u[o * 2 + 1] = U[v * 2 + 1]; A.c[o * 3] = Cc[v * 3]; A.c[o * 3 + 1] = Cc[v * 3 + 1]; A.c[o * 3 + 2] = Cc[v * 3 + 2]; A.n++; } }
   }
