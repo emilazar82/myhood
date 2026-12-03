@@ -79,7 +79,7 @@ function updateLight(dt) {
 /* ---- Ansicht von hinten (wie ein 3D-Spiel): Kamera folgt Figur oder Auto, weicht Hauswänden aus; Himmel und Dunst je nach Tageszeit.
         Umschalten mit V oder über die Kamera-Taste; die Wahl bleibt gespeichert. Drinnen gilt weiter der Schrägblick. ---- */
 let k3x = 0, k3y = 4, k3z = 0, k3h = 0, k3an = false; const himmelT = new THREE.Color(0x9fc4e8), himmelN = new THREE.Color(0x0b1226), dunstT = new THREE.Color(0xb9d2e8), k3far = new THREE.Color();
-G.k3 = KAM3 > 0 || (() => { try { return localStorage.getItem('myhood_k3') === '1'; } catch (e) { return false; } })(); G.k3yaw = -Math.PI / 2;
+G.k3 = KAM3 > 0 || (() => { try { const s = localStorage.getItem('myhood_k3'); return s === '1' || (s == null && !('ontouchstart' in window) && !(navigator.maxTouchPoints > 0)); } catch (e) { return false; } })();      // am PC ist die Ansicht von hinten der Standard, am Handy wählt man sie über die Kamera-Taste G.k3yaw = -Math.PI / 2;
 function k3Schalten(an) { G.k3 = an; try { localStorage.setItem('myhood_k3', an ? '1' : '0'); } catch (e) {} const p = G.player; G.k3yaw = p.inVeh ? p.inVeh.h : p.h; k3h = G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; }
 function kam3(dt, p) {
   const aktiv = G.k3 && G.started && !Innen.b;
