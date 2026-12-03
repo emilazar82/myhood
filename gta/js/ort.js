@@ -1,5 +1,5 @@
 // myhood – Orientierung: Straßennamen auf der Fahrbahn, Straßenschilder, Ortstafeln, Hausnummern, Namen auf den Häusern, Wahrzeichen
-import { THREE, G, C, M4, clamp, hash } from './core.js';
+import { THREE, G, C, M4, clamp, hash, WAHR } from './core.js';
 import { W, blockedPoint, districtAt } from './world.js';
 
 /* ---------------- Schriftatlas: alle Tafeln teilen sich wenige Texturen ---------------- */
@@ -89,7 +89,7 @@ export function ortBauen(X) {
     for (let x = -hw + 3.4; x < hw - 3; x += 2.2) for (const s of [-1, 1]) obox(gr, o, x, s * hd - 0.4, x + 1.1, s * hd + 0.4, o.h, o.h + 1.0, stein, stein);
     o.rr.push([gr, v0, gr.v]);
   }
-  for (const o of W.buildings) if (/Felsenkirche/i.test(o.n)) {      // die Kirche steht in der Felswand: Fels an Rückseite und Flanken, höher als das Dach
+  for (const o of W.buildings) if (!WAHR && /Felsenkirche/i.test(o.n)) {      // die Kirche steht in der Felswand: Fels an Rückseite und Flanken, höher als das Dach
     const hw = o.Wc / 2, hd = o.Dc / 2, fels = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62];
     for (let k = 0; k < 26; k++) { const r1 = hash(k, 3), r2 = hash(k, 7), r3 = hash(k, 11), seite = k % 3, gr = 4 + r1 * 5, x = seite === 0 ? (r2 - 0.5) * (o.Wc + 14) : (seite === 1 ? -1 : 1) * (hw + 2 + r2 * 6), z = seite === 0 ? -hd - 2 - r3 * 9 : -hd + r3 * (o.Dc * 0.75), h = o.h + 4 + r1 * 14 - (seite ? r3 * 8 : 0);
       obox(g.misc, o, x - gr / 2, z - gr / 2, x + gr / 2, z + gr / 2, 0, h, C(fels[k % 4]), C(fels[(k + 1) % 4])); addOBB(o.x + x * o.cR + z * o.sR, o.z - x * o.sR + z * o.cR, gr, gr, o.R); }

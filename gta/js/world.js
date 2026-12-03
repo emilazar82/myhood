@@ -1,5 +1,6 @@
 // myhood – Idar-Oberstein im GTA1-Stil: echte Straßen und Gebäudemaße (stadt.json), flach, in der Draufsicht
-import { THREE, G, GeoB, C, M4, rng, hash, clamp, pick, GFX } from './core.js';
+import { THREE, G, GeoB, C, M4, rng, hash, clamp, pick, GFX, WAHR } from './core.js';
+import { wahrZonen, wahrBauen } from './wahr.js';
 import { typVon } from './innen.js';
 import { ortBauen, ortFertig } from './ort.js';
 
@@ -208,7 +209,8 @@ function dachWerte(b) {
 }
 export function gebZeigen(o, an) {
   if (!!o.aus === !an) return; o.aus = !an;
-  for (const q of [o, ...(o.teile || [])]) { if (an) _m.compose(_p.set(q.x, 0.06, q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.hw ?? q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
+  if (o.modell) o.modell.visible = an;
+  for (const q of [o, ...(o.teile || [])]) { if (an && !q.eigen) _m.compose(_p.set(q.x, 0.06, q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.hw ?? q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
   if (GFX > 1) for (const q of [o, ...(o.teile || [])]) for (const e of q.extra || []) { const [m, i, mx] = e; if (an) m.setMatrixAt(i, _m.fromArray(mx)); else m.setMatrixAt(i, _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z)); m.instanceMatrix.needsUpdate = true; }
   for (const [gb, v0, v1] of o.rr) { const pa = gb.mesh.geometry.attributes.position; for (let v = v0; v < v1; v++) pa.array[v * 3 + 1] += an ? 900 : -900; pa.needsUpdate = true; }
 }
@@ -265,7 +267,7 @@ export function buildWorld(scene) {
     if (hof) { col = pick([0x6b4a32, 0x7a5a3c, 0x5a4030, 0x8a6a4a, 0x94785a], R()); lit = 0.03; } else if (gew && !klein) { col = pick(PAL.gewerbe, R()); lit = 0.3; }
     if (!kirche && !/schloss|burg/i.test(b.n || '')) { if (b.df) { if (style === 3) style = a > 420 || gew ? 0 : 1; } else style = 3; }
     if (!kirche && !klein && !hof && ((b.pk && SHOP.test(b.pk)) || (f === '2000' && a < 600 && R() < 0.4))) { shop = 1; lit = 0.7; }
-    const t = b.t || 0, RR = b.r + t * Math.PI / 2;
+    const t = WAHR && /Felsenkirche/i.test(b.n || '') ? 0 : b.t || 0, RR = b.r + t * Math.PI / 2;      // die Felsenkirche betritt man von der Stadtseite (Tunnel)
     const o = { i: W.buildings.length, x: b.x, z: b.z, w: b.w, d: b.d, h: b.h + (hash(b.x * 10, b.z * 10) - 0.5) * 0.3, r: b.r, col, seed: R() * 100, shop, style, lit, n: b.n || '', a: b.a || '', pk: b.pk || '', f, t, R: RR, cR: Math.cos(RR), sR: Math.sin(RR), Wc: t % 2 ? b.d : b.w, Dc: t % 2 ? b.w : b.d, rr: [], teile: [] };
     // Firstrichtung: bei länglichen Häusern entlang der langen Seite, sonst wie in den Daten (g = quer zur w-Achse)
     if (style === 3 && Math.max(b.w, b.d) / Math.min(b.w, b.d) < 1.6 && (b.g ? b.w >= b.d : b.d > b.w)) { o.vw = b.d; o.vd = b.w; o.vr = b.r + Math.PI / 2; }
@@ -304,6 +306,7 @@ export function buildWorld(scene) {
         obox(g.misc, o, s * hl - 0.2, -6.6, s * hl + 0.2, -6.2, 0, 4.2, li, li); obox(g.misc, o, s * hl - 0.2, 6.2, s * hl + 0.2, 6.6, 0, 4.2, li, li); obox(g.misc, o, s * hl - 0.2, -6.6, s * hl + 0.2, 6.6, 4.0, 4.3, li, li); }
     }
   }
+  { const Z = wahrZonen(D); if (Z.length) D.fels = (D.fels || []).filter(f => !Z.some(z => Math.hypot(f[0] - z.x, f[1] - z.z) < z.r)); }
   for (const f of D.fels || []) addCircle(f[0], f[1], f[2] * 0.42);
   for (const t of D.baeume) if (!blockedPoint(t[0], t[1])) tree(t[0], t[1], t[2], 0.9 + R() * 0.5);
 
@@ -486,6 +489,7 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
     const fgeo = new THREE.CylinderGeometry(0.36, 0.62, 1, 6).translate(0, 0.5, 0), fmat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), FC = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62, 0x86796a];
     for (const L of kacheln(FE)) { const fm = new THREE.InstancedMesh(fgeo, fmat, L.length); L.forEach((e, i) => { const f = e.f, h = Math.round(f[0] * 3 + f[1]); mt.makeRotationY(f[4]).scale(bs.set(f[2], f[3], f[2])).setPosition(f[0], 0, f[1]); fm.setMatrixAt(i, mt); fm.setColorAt(i, col.set(pick(FC, hash(h, 5))).multiplyScalar(0.85 + hash(h, 9) * 0.3)); }); fm.castShadow = fm.receiveShadow = true; fm.computeBoundingSphere(); scene.add(fm); }
   }
+  wahrBauen(scene, W, addOBB); for (const o of W.buildings) if (o.eigen) { o.aus = true; gebZeigen(o, true); }
   new THREE.TextureLoader().load('relief.jpg', rt => { rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = 4;
     const rm = new THREE.Mesh(new THREE.PlaneGeometry(W.sx, W.sz).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: rt, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor }));
     rm.position.set(W.sx / 2, 0.075, W.sz / 2); rm.renderOrder = -1; scene.add(rm); });
