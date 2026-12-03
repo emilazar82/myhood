@@ -144,6 +144,44 @@ def zerlege(u, rot, zelle=0.9, maxn=5):
         if rest.sum() < 0.06 * tot: break
     if not out or out[0][2] * out[0][3] < 0.3 * tot * zx * zy: return None
     return (c.x, c.y), out      # Rechtecke (lx, lz, w, d) im gedrehten Rahmen um den Schwerpunkt
+def dachform(rp, rot, rf):
+    """Dachform eines Rechtecks aus den vermessenen Dachflaechen (LoD2), die ueber ihm liegen.
+    Ergebnis [Art, Achse, Hoehe, Walm]: Art 0 flach, 1 Sattel, 2 Walm, 3 Pult, 4 Zelt; Achse = Firstrichtung (0 entlang w, 1 entlang d),
+    beim Pultdach die Seite der Traufe (0 +w, 1 -w, 2 +d, 3 -d); Hoehe = Traufe bis First in Metern; Walm = Laenge eines Walms / Firstachse"""
+    cr, sr = math.cos(rot), math.sin(rot); B = [0.0, 0.0, 0.0, 0.0]; F = 0.0; zs = []
+    for P in rf:
+        if len(P) < 3: continue
+        X = [gx(float(v)) for v in P[:, 0]]; Zp = [gz(float(v)) for v in P[:, 1]]; Y = [float(v) * SC for v in P[:, 2]]; n = len(X)
+        nx = ny = nz = 0.0
+        for i in range(n):
+            j = (i + 1) % n; nx += (Y[i] - Y[j]) * (Zp[i] + Zp[j]); ny += (Zp[i] - Zp[j]) * (X[i] + X[j]); nz += (X[i] - X[j]) * (Y[i] + Y[j])
+        if ny < 0: nx, ny, nz = -nx, -ny, -nz
+        ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if ln < 1e-6 or ny / ln < 0.2: continue          # senkrechte Flaechen (Gauben-Wangen) zaehlen nicht
+        try: q = sg.Polygon(list(zip(X, Zp))).buffer(0).intersection(rp)
+        except Exception: continue
+        a = q.area
+        if a < 0.4 * SC * SC: continue
+        if math.hypot(nx, nz) / ny < 0.13: F += a; continue
+        cx_, cz_, cy_ = sum(X) / n, sum(Zp) / n, sum(Y) / n
+        for g_ in ([q] if q.geom_type == 'Polygon' else [h_ for h_ in getattr(q, 'geoms', []) if h_.geom_type == 'Polygon']):
+            for x_, z_ in g_.exterior.coords: zs.append((cy_ - (nx * (x_ - cx_) + nz * (z_ - cz_)) / ny, a))
+        lx = nx * cr - nz * sr; lz = nx * sr + nz * cr
+        if abs(lx) >= abs(lz): B[0 if lx > 0 else 1] += a
+        else: B[2 if lz > 0 else 3] += a
+    S = sum(B)
+    if S + F < 0.25 * rp.area: return None
+    if S < 0.4 * (S + F) or not zs: return [0, 0, 0, 0]
+    ys = sorted(v for v, _ in zs); hoch = (ys[int(len(ys) * 0.97)] - ys[int(len(ys) * 0.03)]) / SC
+    if hoch < 0.7: return [0, 0, 0, 0]
+    Xs, Zs = B[0] + B[1], B[2] + B[3]; gross = (0, 1) if Xs >= Zs else (2, 3); M = max(Xs, Zs); m = min(Xs, Zs) / S
+    a_, b_ = B[gross[0]], B[gross[1]]; bal = min(a_, b_) / max(a_, b_)
+    hoch = round(hoch, 1)
+    if bal < 0.22 and m < 0.3: return [3, gross[0] if a_ > b_ else gross[1], hoch, 0]
+    achse = 1 if gross[0] == 0 else 0            # Flaechen neigen sich quer zum First
+    if m < 0.1: return [1, achse, hoch, 0]
+    if m > 0.36: return [4, achse, hoch, 0.5]
+    return [2, achse, hoch, round(min(0.45, max(0.1, m)), 2)]
 def zone_von(p):
     for k, n in (('hof', 'h'), ('gewerbe', 'g'), ('siedlung', 's')):
         if ZONEN[k].contains(p): return n
@@ -166,6 +204,10 @@ for polys, b in R['geb']:
         teile = [[r[0] - l0[0], r[1] - l0[1], r[2], r[3]] for r in rs[1:]]
     else:
         k = math.sqrt(fuell); k = max(k, 0.72); w *= k; d *= k; ctr = [mr.centroid.x, mr.centroid.y]
+    rf = b.get('rf') or []; cr0, sr0 = math.cos(rot), math.sin(rot)
+    DX = [dachform(rechteck(ctr, w, d, rot), rot, rf)] + [dachform(rechteck((ctr[0] + lx * cr0 + lz * sr0, ctr[1] - lx * sr0 + lz * cr0), tw, td, rot), rot, rf) for lx, lz, tw, td in teile]
+    if DX[0] is None: DX[0] = next((v for v in DX[1:] if v), None)
+    DX = [v if v is not None else DX[0] for v in DX]
     def form(ctr, s):
         cr, sr = math.cos(rot), math.sin(rot); L_ = [rechteck(ctr, w * s, d * s, rot)]
         for lx, lz, tw, td in teile: L_.append(rechteck((ctr[0] + (lx * cr + lz * sr) * s, ctr[1] + (-lx * sr + lz * cr) * s), tw * s, td * s, rot))
@@ -181,13 +223,17 @@ for polys, b in R['geb']:
     if min(w, d) * s < 3.2: continue
     flach = 1 if (b.get('df', 0) >= 0.6 or b.get('dh', 9) < 1.2) else 0
     g = {'x': round(ctr[0], 1), 'z': round(ctr[1], 1), 'w': round(w * s, 1), 'd': round(d * s, 1), 'r': round(rot, 3), 'h': round(max(4.2, b['h'] * 1.25), 1), 'f': b.get('f', ''), 'a': b.get('a', '')}
-    if teile: g['p'] = [[round(v * s, 1) for v in t_] for t_ in teile]; mehrteilig += 1
+    if DX[0] is not None:
+        flach = 1 if DX[0][0] == 0 else 0; g['dx'] = DX[0]
+    if teile: g['p'] = [[round(v * s, 1) for v in t_] + ([DX[i + 1]] if DX[i + 1] is not None else []) for i, t_ in enumerate(teile)]; mehrteilig += 1
     if flach: g['df'] = 1
-    elif abs(math.cos(b.get('dr', 0) + rot)) < 0.7071: g['g'] = 1      # First laeuft quer zur w-Achse
+    elif (DX[0][1] == 1 if DX[0] is not None and DX[0][0] in (1, 2, 4) else abs(math.cos(b.get('dr', 0) + rot)) < 0.7071): g['g'] = 1      # First laeuft quer zur w-Achse
     zo = zone_von(sg.Point(ctr))
     if zo: g['u'] = zo
     g['_rc'] = rc; G.append(g)
 print('mehrteilige Gebaeude', mehrteilig, 'Teile', sum(len(g.get('p', [])) for g in G), 'flach', sum(g.get('df', 0) for g in G))
+from collections import Counter as _C
+print('Dachformen Hauptteil', sorted(_C((g['dx'][0] if 'dx' in g else -1) for g in G).items()), 'Teile', sorted(_C((t[4][0] if len(t) > 4 else -1) for g in G for t in g.get('p', [])).items()))
 print('Gebaeude', len(G), 'verkleinert', kleiner, 'weggelassen (auf der Fahrbahn)', weg)
 GU = unary_union([rechteck((g['x'], g['z']), g['w'] + 1, g['d'] + 1, g['r']) for g in G]); GP = prep(GU)
 

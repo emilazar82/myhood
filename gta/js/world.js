@@ -188,6 +188,23 @@ const TG = 24, tgrid = new Map();
 W.tuerenBei = (x, z) => tgrid.get(Math.floor(x / TG) * 4096 + Math.floor(z / TG));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 /** Haus samt Dachaufbauten aus- und wieder einblenden (beim Betreten hebt das Dach ab) */
+/** Dachwerte eines Hauses oder Hausteils: Art (1 Sattel, 2 Walm, 3 Pult, 4 Zelt), Höhe, Drehung und Maße längs/quer zum First.
+    Grundlage sind die Vermessungsdaten (dx = [Art, Achse, Höhe in m, Walmanteil]); fehlen sie, wird ein Satteldach längs der langen Seite geschätzt. */
+function dachWerte(b) {
+  const x = b.dx;
+  if (x) {
+    if (x[0] === 0) { if (b.style === 3) b.style = 1; return; }
+    if (b.style !== 3 && !b.teil) return;                                   // Kirchen, Schloss und Sonderbauten behalten ihr eigenes Dach
+    b.dt = x[0]; b.dm = x[3] || 0;
+    if (b.dt === 3) { const quer = x[1] < 2; b.dr_ = b.r + [Math.PI / 2, -Math.PI / 2, 0, Math.PI][x[1]]; b.dl = quer ? b.d : b.w; b.dk = quer ? b.w : b.d; }
+    else { const z = x[1] === 1; b.dr_ = b.r + (z ? Math.PI / 2 : 0); b.dl = z ? b.d : b.w; b.dk = z ? b.w : b.d; }
+    b.dh = clamp(x[2] * 1.25, 0.9, Math.max(1.2, Math.min(b.h * 0.62, b.dk * (b.dt === 3 ? 0.7 : 0.55))));
+  } else {
+    if (b.style !== 3) return; const vw = b.vw ?? b.w, vd = b.vd ?? b.d, lx = vw >= vd;
+    b.dt = 1; b.dm = 0; b.dr_ = (b.vr ?? b.r ?? 0) + (lx ? 0 : Math.PI / 2); b.dl = lx ? vw : vd; b.dk = lx ? vd : vw; b.dh = clamp(b.dk * 0.34, 1.2, 4.6);
+  }
+  b.hw = Math.max(1.8, b.h - b.dh);
+}
 export function gebZeigen(o, an) {
   if (!!o.aus === !an) return; o.aus = !an;
   for (const q of [o, ...(o.teile || [])]) { if (an) _m.compose(_p.set(q.x, 0.06, q.z), _q.setFromAxisAngle(_y, q.vr ?? q.r ?? 0), _s.set(q.vw ?? q.w, q.hw ?? q.h, q.vd ?? q.d)); else _m.makeScale(0, 0, 0).setPosition(q.x, -50, q.z); q.mesh.setMatrixAt(q.mi, _m); q.mesh.instanceMatrix.needsUpdate = true; }
@@ -255,7 +272,8 @@ export function buildWorld(scene) {
     const pflaster = !(wohn || klein || hof) || shop || istDicht(b.x, b.z); o.garten = !pflaster;
     W.buildings.push(o); addOBB(b.x, b.z, b.w, b.d, b.r);
     // Anbauten und Flügel: der echte Grundriss besteht aus mehreren Rechtecken
-    if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td] of b.p) { const q = { x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
+    o.dx = b.dx;
+    if (b.p) { const c = Math.cos(b.r), s = Math.sin(b.r); for (const [lx, lz, tw, td, tdx] of b.p) { const q = { dx: tdx, teil: 1, x: b.x + lx * c + lz * s, z: b.z - lx * s + lz * c, w: tw, d: td, h: o.h * (tw * td < a * 0.35 ? 0.9 : 1), r: b.r, col: o.col, seed: o.seed + 1.7, shop: o.shop, style: o.style, lit: o.lit }; o.teile.push(q); W.teile.push(q); addOBB(q.x, q.z, tw, td, b.r);
       const hw = tw / 2 + 2.2, hd = td / 2 + 2.2, P = (ax, az) => [q.x + ax * c + az * s, q.z - ax * s + az * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd); if (pflaster) g.side.q(p0[0], 0.034, p0[1], p1[0], 0.034, p1[1], p2[0], 0.034, p2[1], p3[0], 0.034, p3[1], [0.9, 0.9, 0.88], 3); } }
     { const c = Math.cos(b.r), s = Math.sin(b.r), rand = pflaster ? 3.0 : 5.5, hw = b.w / 2 + rand, hd = b.d / 2 + rand, P = (lx, lz) => [b.x + lx * c + lz * s, b.z - lx * s + lz * c], p0 = P(-hw, -hd), p1 = P(-hw, hd), p2 = P(hw, hd), p3 = P(hw, -hd);
       if (pflaster) g.side.q(p0[0], 0.035, p0[1], p1[0], 0.035, p1[1], p2[0], 0.035, p2[1], p3[0], 0.035, p3[1], [0.9, 0.9, 0.88], 3);
@@ -399,7 +417,7 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   const kacheln = list => { const by = new Map(); for (const t of list) { const k = ck(t.x, t.z); let L = by.get(k); if (!L) by.set(k, L = []); L.push(t); } return [...by.values()]; };
   for (const L of kacheln(W.buildings.concat(W.teile))) {
     const n = L.length, bgeo = bgeo0.clone(), aS = new Float32Array(n * 3), aI = new Float32Array(n * 4), bm = new THREE.InstancedMesh(bgeo, bmat, n);
-    L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; if (GFX > 2 && b.style === 3) { b.dh = clamp(Math.min(vw, vd) * 0.34, 1.2, 4.6); b.hw = Math.max(2.3, b.h - b.dh); } const bh = b.hw ?? b.h; mt.compose(bp.set(b.x, 0.06, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw, bh, vd)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([vw, bh, vd], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
+    L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; if (GFX > 2) dachWerte(b); const bh = b.hw ?? b.h; mt.compose(bp.set(b.x, 0.06, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw, bh, vd)); bm.setMatrixAt(i, mt); bm.setColorAt(i, col.set(b.col)); aS.set([vw, bh, vd], i * 3); aI.set([b.seed, b.shop, b.style, b.lit], i * 4); b.mesh = bm; b.mi = i; });
     bgeo.setAttribute('aSize', new THREE.InstancedBufferAttribute(aS, 3)); bgeo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(aI, 4));
     bm.castShadow = bm.receiveShadow = true; bm.computeBoundingSphere(); bm.boundingSphere.radius += 40; scene.add(bm);
   }
@@ -414,22 +432,35 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
       L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d; mt.compose(bp.set(b.x, 0.1, b.z), bq.setFromAxisAngle(bY, b.vr ?? b.r ?? 0), bs.set(vw + RAND * 2, 1, vd + RAND * 2)); m.setMatrixAt(i, mt); aZ[i * 2] = vw; aZ[i * 2 + 1] = vd; merk(b, m, i); });
       geo.setAttribute('aSz', new THREE.InstancedBufferAttribute(aZ, 2)); m.computeBoundingSphere(); m.renderOrder = 1; scene.add(m); }
   }
-  /* ---- Grafikstufe 3: echte Satteldächer mit Überstand, Giebelwände und Schornsteine ---- */
+  /* ---- Grafikstufe 3: Dächer nach den Vermessungsdaten – Sattel-, Walm-, Zelt- und Pultdach mit gemessener Höhe und Firstrichtung, dazu Schornsteine ---- */
   if (GFX > 2) {
-    const U = 0.5, dv = [], gv = [];        // Dachflächen und Giebeldreiecke; First entlang x
-    const tri = (L, a, b, c) => L.push(...a, ...b, ...c), A = [-U, 0, U], B = [U, 0, U], Cc = [U, 0, -U], D = [-U, 0, -U], F0 = [-U, 1, 0], F1 = [U, 1, 0];
-    tri(dv, A, B, F1); tri(dv, A, F1, F0); tri(dv, Cc, D, F0); tri(dv, Cc, F0, F1); tri(gv, B, Cc, F1); tri(gv, D, A, F0);
+    const U = 0.5, tri = (L, a, b, c) => L.push(...a, ...b, ...c);
     const mkG = v => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); const uv = []; for (let i = 0; i < v.length; i += 3) uv.push(v[i] + 0.5, v[i + 1]); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; };
-    const dg = mkG(dv), gg = mkG(gv), dmat = new THREE.MeshStandardMaterial({ roughness: 0.82 }), gmat = new THREE.MeshStandardMaterial({ roughness: 0.9 }), kg = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), _dz = (dmat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDu = uv;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.94 + 0.06 * sin(vDu.y * 70.)) * (1.0 - 0.3 * smoothstep(0.93, 1.0, vDu.y)) * (1.0 - 0.18 * smoothstep(0.08, 0.0, vDu.y));'); }), kmat = new THREE.MeshStandardMaterial({ color: 0x8c5a48, roughness: 0.9 });
-    const ZIEGEL = [0xa8452c, 0x9c3f2a, 0xb5513a, 0x46484e, 0x3a3c42, 0x7d4a36, 0x8a3a2a];
-    for (const L0 of kacheln(W.buildings.concat(W.teile))) { const L = L0.filter(b => b.dh); if (!L.length) continue;
-      const md = new THREE.InstancedMesh(dg, dmat, L.length), mg = new THREE.InstancedMesh(gg, gmat, L.length), KL = L.filter(b => hash(b.seed * 977 | 0, 5) < 0.75 && Math.min(b.vw ?? b.w, b.vd ?? b.d) > 4), mk_ = KL.length ? new THREE.InstancedMesh(kg, kmat, KL.length) : null;
-      L.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d, lx = vw >= vd, r = (b.vr ?? b.r ?? 0) + (lx ? 0 : Math.PI / 2), lang = lx ? vw : vd, kurz = lx ? vd : vw;
-        mt.compose(bp.set(b.x, 0.06 + b.hw - 0.12, b.z), bq.setFromAxisAngle(bY, r), bs.set(lang + 0.5, b.dh + 0.12, kurz + 0.9)); md.setMatrixAt(i, mt); md.setColorAt(i, col.set(pick(ZIEGEL, hash(b.seed * 613 | 0, 2))).multiplyScalar(0.9 + hash(b.seed * 331 | 0, 7) * 0.2)); merk(b, md, i);
-        mt.compose(bp.set(b.x, 0.06 + b.hw, b.z), bq, bs.set(lang, b.dh, kurz)); mg.setMatrixAt(i, mt); mg.setColorAt(i, col.set(b.col)); merk(b, mg, i); });
-      KL.forEach((b, i) => { const vw = b.vw ?? b.w, vd = b.vd ?? b.d, lx = vw >= vd, r = (b.vr ?? b.r ?? 0) + (lx ? 0 : Math.PI / 2), lang = lx ? vw : vd, kurz = lx ? vd : vw, ox = (hash(b.seed * 127 | 0, 1) - 0.5) * lang * 0.6, oz = (hash(b.seed * 53 | 0, 4) < 0.5 ? -1 : 1) * kurz * 0.14, c = Math.cos(r), s = Math.sin(r);
-        mt.compose(bp.set(b.x + ox * c + oz * s, 0.06 + b.hw + b.dh * 0.55, b.z - ox * s + oz * c), bq.setFromAxisAngle(bY, r), bs.set(0.6, b.dh * 0.45 + 0.9, 0.6)); mk_.setMatrixAt(i, mt); merk(b, mk_, i); });
-      for (const m of [md, mg, mk_]) if (m) { m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 40; scene.add(m); } }
+    const A = [-U, 0, U], B = [U, 0, U], Cc = [U, 0, -U], D = [-U, 0, -U];
+    const walm = t => { const F0 = [-U + t, 1, 0], F1 = [U - t, 1, 0], v = []; if (t < 0.49) { tri(v, A, B, F1); tri(v, A, F1, F0); tri(v, Cc, D, F0); tri(v, Cc, F0, F1); } else { tri(v, A, B, F0); tri(v, Cc, D, F0); } if (t > 0.01) { tri(v, B, Cc, F1); tri(v, D, A, F0); } return mkG(v); };
+    const giebel = (() => { const v = []; tri(v, B, Cc, [U, 1, 0]); tri(v, D, A, [-U, 1, 0]); return mkG(v); })();
+    const pult = (() => { const v = [], H0 = [-U, 1, -U], H1 = [U, 1, -U]; tri(v, A, B, H1); tri(v, A, H1, H0); return mkG(v); })();
+    const pultW = (() => { const v = [], H0 = [-U, 1, -U], H1 = [U, 1, -U]; tri(v, Cc, D, H0); tri(v, Cc, H0, H1); tri(v, B, Cc, H1); tri(v, D, A, H0); return mkG(v); })();
+    const dmat = new THREE.MeshStandardMaterial({ roughness: 0.82 }), gmat = new THREE.MeshStandardMaterial({ roughness: 0.9 }), kg = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), kmat = new THREE.MeshStandardMaterial({ color: 0x8c5a48, roughness: 0.9 });
+    dmat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDu = uv;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDu;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.94 + 0.06 * sin(vDu.y * 70.)) * (1.0 - 0.3 * smoothstep(0.93, 1.0, vDu.y)) * (1.0 - 0.18 * smoothstep(0.08, 0.0, vDu.y));'); };
+    const ZIEGEL = [0xa8452c, 0x9c3f2a, 0xb5513a, 0x46484e, 0x3a3c42, 0x7d4a36, 0x8a3a2a], WG = [0.15, 0.25, 0.35, 0.45], GEO = { s: walm(0), z: walm(0.5), p: pult }; WG.forEach((t, k) => GEO['w' + k] = walm(t));
+    const PHI = [Math.PI / 2, -Math.PI / 2, 0, Math.PI];
+    for (const L0 of kacheln(W.buildings.concat(W.teile))) {
+      const nach = new Map(), KL = [];
+      for (const b of L0) { if (!b.dt) continue; let k = b.dt === 1 ? 's' : b.dt === 4 ? 'z' : b.dt === 3 ? 'p' : 'w' + WG.reduce((m, t, i) => Math.abs(t - b.dm) < Math.abs(WG[m] - b.dm) ? i : m, 0); let l = nach.get(k); if (!l) nach.set(k, l = []); l.push(b);
+        if (b.dt !== 3 && !b.teil && hash(b.seed * 977 | 0, 5) < 0.75 && Math.min(b.w, b.d) > 4) KL.push(b); }
+      const fertig = m => { m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.boundingSphere.radius += 40; scene.add(m); };
+      for (const [k, L] of nach) {
+        const md = new THREE.InstancedMesh(GEO[k], dmat, L.length), wg = k === 's' ? giebel : k === 'p' ? pultW : null, mg = wg ? new THREE.InstancedMesh(wg, gmat, L.length) : null;
+        L.forEach((b, i) => { const r = b.dr_, ueb = k === 'p' ? 0.5 : 0.9;
+          mt.compose(bp.set(b.x, 0.06 + b.hw - 0.12, b.z), bq.setFromAxisAngle(bY, r), bs.set(b.dl + (k === 's' ? 0.5 : ueb), b.dh + 0.12, b.dk + ueb)); md.setMatrixAt(i, mt); md.setColorAt(i, col.set(pick(ZIEGEL, hash(b.seed * 613 | 0, 2))).multiplyScalar(0.9 + hash(b.seed * 331 | 0, 7) * 0.2)); merk(b, md, i);
+          if (mg) { mt.compose(bp.set(b.x, 0.06 + b.hw, b.z), bq, bs.set(b.dl, b.dh, b.dk)); mg.setMatrixAt(i, mt); mg.setColorAt(i, col.set(b.col)); merk(b, mg, i); } });
+        fertig(md); if (mg) fertig(mg); }
+      if (KL.length) { const mk_ = new THREE.InstancedMesh(kg, kmat, KL.length);
+        KL.forEach((b, i) => { const r = b.dr_, frei = b.dl * (b.dt === 1 ? 0.6 : Math.max(0.05, 0.9 - 2 * (b.dt === 4 ? 0.5 : b.dm)) * 0.6), ox = (hash(b.seed * 127 | 0, 1) - 0.5) * frei, oz = (hash(b.seed * 53 | 0, 4) < 0.5 ? -1 : 1) * b.dk * 0.14, c = Math.cos(r), s = Math.sin(r);
+          mt.compose(bp.set(b.x + ox * c + oz * s, 0.06 + b.hw + b.dh * 0.5, b.z - ox * s + oz * c), bq.setFromAxisAngle(bY, r), bs.set(0.6, b.dh * 0.5 + 0.9, 0.6)); mk_.setMatrixAt(i, mt); merk(b, mk_, i); });
+        fertig(mk_); }
+    }
   }
 
   /* ---- Fels: Steilhänge aus dem Geländemodell als Blöcke; Hangschattierung über dem flachen Boden ---- */

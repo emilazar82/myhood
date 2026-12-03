@@ -20,7 +20,7 @@ rep("        T['bld'].append({'x': round(wx(ce), 1), 'z': round(wz(cn), 1), 'h':
             if _a < 0.5: continue
             if abs(_n[2]) / _a > 0.985: _af += _a
             else: _as += _a; _t = math.atan2(-_n[1], _n[0]); _c2 += _a * math.cos(2 * _t); _s2 += _a * math.sin(2 * _t)
-        T['bld'].append({'df': round(_af / (_af + _as), 2) if _af + _as > 0 else 1, 'dr': round(math.atan2(_s2, _c2) / 2 + math.pi / 2, 3), 'dh': round(float(rp[:, 2].max() - rp[:, 2].min()), 1), 'x': round(wx(ce), 1), 'z': round(wz(cn), 1), 'h': round(mh, 1),""")
+        T['bld'].append({'rf': [np.c_[_r[0][:, 0] - CX, -(_r[0][:, 1] - CN), _r[0][:, 2]].astype('float32') for _r in surf['RoofSurface']], 'df': round(_af / (_af + _as), 2) if _af + _as > 0 else 1, 'dr': round(math.atan2(_s2, _c2) / 2 + math.pi / 2, 3), 'dh': round(float(rp[:, 2].max() - rp[:, 2].min()), 1), 'x': round(wx(ce), 1), 'z': round(wz(cn), 1), 'h': round(mh, 1),""")
 CUR = []; GEB = []
 sys.argv = ['myhood.py', '/home/claude/mh/daten', '/tmp/gta_weg', '/mnt/user-data/uploads/Downloads/idar-oberstein/texturen']
 exec(src)
