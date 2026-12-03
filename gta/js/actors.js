@@ -291,12 +291,12 @@ function initPeds(scene) { figScene = scene;
 const FSLOT = [], FMAX = (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) ? 8 : 16, fnah = []; let figT = 0, figScene = null;
 function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, c = sp < 0.35 || unten ? 'steh' : sp < 3.2 ? 'geh' : sp < 7.5 ? 'jog' : 'renn';
   if (c !== an.c) { const gang = x => x === 'geh' || x === 'jog' || x === 'renn'; an.pc = an.c; an.pt = an.t; an.t = gang(c) && gang(an.c) ? (an.t / clipDauer(an.c) % 1) * clipDauer(c) : an.t; an.c = c; an.bl = 1; }
-  an.t += dt * (c === 'geh' ? clamp(sp / 2.0, 0.6, 1.6) : c === 'jog' ? clamp(sp / 5.4, 0.7, 1.4) : c === 'renn' ? clamp(sp / 9, 0.8, 1.4) : 1); an.kipp = clamp((an.kipp || 0) + (unten ? dt * 4.5 : -dt * 2.5), 0, 1); an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
+  an.t += dt * (c === 'geh' ? clamp(sp / 2.0, 0.85, 1.5) : c === 'jog' ? clamp(sp / 5.4, 0.7, 1.4) : c === 'renn' ? clamp(sp / 9, 0.8, 1.4) : 1); if (q.akt) { const k = q.akt, d = clipDauer(k.c); k.t += dt * (k.r || 1); if (k.t >= d || unten) q.akt = null; else { k.w = clamp(Math.min((k.t - (k.t0 || 0)) / 0.07, (d - k.t) / 0.18), 0, 1); k.oben = sp > 0.6 || k.nurOben; } } an.kipp = clamp((an.kipp || 0) + (unten ? dt * 4.5 : -dt * 2.5), 0, 1); an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
 function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !figScene) return; const p = G.player, dt = clamp(G.t - figT, 0, 0.1); figT = G.t; fnah.length = 0;
   for (const q of G.peds) { if (q.inVeh) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (q.isPlayer || d < 7225) { q.fd = q.isPlayer ? -1 : d; fnah.push(q); } }
   fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
   for (let i = 0; i < fnah.length; i++) { const q = fnah[i], f = FSLOT[i] || (FSLOT[i] = figurNeu(figScene)); q.fz = 1; if (!q.stil) q.stil = q.isPlayer ? stilSpieler() : stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); figurStil(f, q.stil); const an = figAnim(q, dt), liegt = an.kipp * an.kipp * (3 - 2 * an.kipp);
-    figurPose(f, q.x, 0.15, q.z, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt); }
+    figurPose(f, q.x, 0.15, q.z, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt); }
   for (let i = fnah.length; i < FSLOT.length; i++) figurAus(FSLOT[i]); }
 function renderPeds() {
   let n = 0, na = 0, nl = 0; const S = 1.3; figuren();
@@ -315,7 +315,7 @@ function renderPeds() {
 function pedSnap(q) { const n = nearestAny(q.x, q.z); q.na = n; q.nb = n; if (!q.side) q.side = Math.random() < 0.5 ? 1 : -1; }
 /** Ziel eines Passanten: der nächste Knoten, seitlich auf den Gehweg versetzt */
 function pedGoal(q) { const B = nodePos(q.nb); if (q.na === q.nb) return [B.x, B.z]; const A = nodePos(q.na), e = B.em.get(q.na), dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, o = (e ? (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) : 1) * q.side; return [B.x - dz / l * o, B.z + dx / l * o]; }
-export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.2 + Math.random() * 0.7, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
+export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.7 + Math.random() * 0.6, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
 export function knock(q, vx, vz, t = 7) { if (q.isPlayer) return; q.state = 'down'; q.t = t; q.vx = vx; q.vz = vz; }
 export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down') { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
 function updatePeds(dt) {
@@ -327,7 +327,7 @@ function updatePeds(dt) {
     if (q.state === 'down') { q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-4 * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { if (q.wut) { q.state = 'wut'; q.t = 9; } else { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } } continue; }
     let sp = q.ws;
     if (q.state === 'wut') {      // wehrt sich: läuft dir nach und schlägt zurück
-      q.t -= dt; const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz); if (q.t <= 0 || P.inVeh || P.dead || d > 40 || Innen.b) { q.state = 'flee'; q.t = 4; q.wut = false; q.h = Math.atan2(-dz, -dx); sp = 5.2; } else { q.h = Math.atan2(dz, dx); sp = d > 1.1 ? 4.8 : 0; q.hauT = (q.hauT || 0) - dt; if (d < 1.4 && q.hauT <= 0) { q.hauT = 0.9; hurtPlayer(7); Sfx.play('ped'); } }
+      q.t -= dt; const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz); if (q.t <= 0 || P.inVeh || P.dead || d > 40 || Innen.b) { q.state = 'flee'; q.t = 4; q.wut = false; q.h = Math.atan2(-dz, -dx); sp = 5.2; } else { q.h = Math.atan2(dz, dx); sp = d > 1.1 ? 4.8 : 0; q.hauT = (q.hauT || 0) - dt; if (d < 1.4 && q.hauT <= 0) { q.hauT = 0.9; q.akt = { c: 'schlag', t: 0.12, t0: 0.12, r: 1.7 }; hurtPlayer(7); Sfx.play('ped'); } }
     } else if (q.state === 'flee') { q.t -= dt; sp = 5.2; if (q.t <= 0) { q.state = 'walk'; pedSnap(q); } }
     else if (q.wait > 0) { q.wait -= dt; sp = 0; }
     else {
@@ -356,7 +356,7 @@ function updatePeds(dt) {
 }
 
 /* ---------------- Spieler ---------------- */
-export function hurtPlayer(d) { const p = G.player; if (p.dead || G.godT > 0) return; p.health -= d; G.hurtFlash = 1; if (p.health <= 0) { p.health = 0; p.dead = true; G.ev.wasted(); } }
+export function hurtPlayer(d) { const p = G.player; if (p.dead || G.godT > 0) return; p.health -= d; G.hurtFlash = 1; if (!p.akt) p.akt = { c: 'treffer', t: 0, r: 1.2 }; if (p.health <= 0) { p.health = 0; p.dead = true; G.ev.wasted(); } }
 export function initPlayer(x, z) { const p = G.player = { x, z, h: -Math.PI / 2, vx: 0, vz: 0, sp: 0, ph: 0, health: 100, onFoot: true, inVeh: null, isPlayer: true, state: 'walk', c0: 0xf2b01e, c1: 0x15110e, c2: 0x2b4a7a, ammo: 0, stun: 0, kx: 0, kz: 0, shootT: 0, dead: false }; G.peds.push(p); return p; }
 export function placePlayer(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.driver = null; p.inVeh = null; } p.onFoot = true; p.x = x; p.z = z; p.vx = p.vz = 0; p.health = 100; p.dead = false; p.stun = 0; }
 export function enterVehicle(v) { const p = G.player; p.autoGas = false; p.schnell = false; p.inVeh = v; p.onFoot = false; v.driver = 'player'; v.ai = null; v.pristine = false; v.hb = false; Sfx.play('door'); G.ev.enter(v); }
@@ -401,7 +401,8 @@ function nahkampf(bat) {
 function shoot() {
   const p = G.player, A = G.ars; let k = A.akt; const w = WAFFEN[k];
   if (w.mun && A.mun[k] <= 0) { A.akt = A.wf.schlaeger ? 'schlaeger' : 'faust'; p.shootT = 0.4; G.ev.say(w.name + ' ist leer.', 1.6); G.ev.hud(); return; }
-  p.shootT = w.cd; if (!w.mun) { nahkampf(k === 'schlaeger'); return; }
+  p.shootT = w.cd; if (!w.mun) { p.hauN = ((p.hauN || 0) + 1) % 3; const c = k === 'schlaeger' ? 'kreuz' : ['schlag', 'kreuz', 'tritt'][p.hauN]; p.akt = c === 'tritt' ? { c, t: 0.12, t0: 0.12, r: 1.5 } : { c, t: c === 'kreuz' ? 0.22 : 0.12, t0: c === 'kreuz' ? 0.22 : 0.12, r: 1.9 }; nahkampf(k === 'schlaeger'); return; }
+  p.akt = { c: 'schuss', t: 0.02, t0: 0.02, r: 1.6, nurOben: true };
   A.mun[k]--; const reich = k === 'schrot' ? 24 : 45;
   let h = p.h, bestA = 0.5; for (const v of G.vehicles) if (v.driver === 'cop' || v.target) { const a = angDiff(p.h, Math.atan2(v.z - p.z, v.x - p.x)); if (Math.abs(a) < bestA && Math.hypot(v.x - p.x, v.z - p.z) < 40) { bestA = Math.abs(a); h = p.h + a; } }
   if (bestA === 0.5) { let bq = 0.35; for (const q of G.peds) { if (q.isPlayer || q.state === 'down' || q.innen) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > reich * 0.7) continue; const a = angDiff(p.h, Math.atan2(q.z - p.z, q.x - p.x)); if (Math.abs(a) < bq) { bq = Math.abs(a); h = p.h + a; } } }

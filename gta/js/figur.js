@@ -11,12 +11,21 @@ function haarGeo(g) { const o = new THREE.BufferGeometry(); o.setAttribute('posi
 function koerperGeo(g) { const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(pos(g), 3)); o.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b64(g.nr).buffer), 3, true)); o.setAttribute('uv', new THREE.BufferAttribute(u16(g.uv), 2, true));
   o.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(b64(g.si)), 4)); o.setAttribute('skinWeight', new THREE.BufferAttribute(b64(g.sw), 4, true)); o.setAttribute('k1', new THREE.BufferAttribute(b64(g.k1), 4, true)); o.setAttribute('k2', new THREE.BufferAttribute(b64(g.k2), 2, true));
   o.setIndex(new THREE.BufferAttribute(u16(g.ix), 1)); g.grp.forEach((a, i) => o.addGroup(a[0], a[1], i)); return o; }
+/** Eigene Bewegung aus Schlüsselbildern: je Knochen [Zeit 0..1, Drehung x, y, z] als Zusatz zur Stehhaltung */
+Figur.TRITT = { thigh_r: [[0, 0, 0, 0], [0.3, -1.0, 0, 0], [0.5, -1.55, 0, 0], [0.62, -1.5, 0, 0], [1, 0, 0, 0]], calf_r: [[0, 0, 0, 0], [0.3, 1.5, 0, 0], [0.5, 0.1, 0, 0], [0.62, 0.15, 0, 0], [0.8, 1.0, 0, 0], [1, 0, 0, 0]], spine_01: [[0, 0, 0, 0], [0.5, 0.22, 0, 0], [1, 0, 0, 0]], upperarm_l: [[0, 0, 0, 0], [0.5, 0, 0, 0.3], [1, 0, 0, 0]] };
+const eu = new THREE.Euler(), qz = new THREE.Quaternion();
+function baue(name, d, keys) { const S = CLIP.steh, n = Math.round(d * D.fps) + 1, q = new Int16Array(n * NB * 4), o = new THREE.Quaternion();
+  for (let f = 0; f < n; f++) { const u = f / (n - 1); for (let i = 0; i < NB; i++) { o.set(S.q[i * 4], S.q[i * 4 + 1], S.q[i * 4 + 2], S.q[i * 4 + 3]).normalize(); const k = keys[KN[i]]; if (k) { let a = k[0], b = k[k.length - 1]; for (let j = 0; j < k.length - 1; j++) if (u >= k[j][0] && u <= k[j + 1][0]) { a = k[j]; b = k[j + 1]; break; } let w = b[0] > a[0] ? (u - a[0]) / (b[0] - a[0]) : 0; w = w * w * (3 - 2 * w); o.multiply(qz.setFromEuler(eu.set(a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w, a[3] + (b[3] - a[3]) * w))); }
+      q.set([o.x, o.y, o.z, o.w].map(x => Math.round(x * 32767)), (f * NB + i) * 4); } }
+  CLIP[name] = { d, n, q, loop: false }; }
+Figur.baue = baue;
 const ladeTex = u => new Promise(ok => new THREE.TextureLoader().load(u, t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ok(t); }, undefined, () => ok(null)));
 export async function ladeFiguren() {
   try { const [d, tm, tw, ta, h1, h2] = await Promise.all([fetch('figuren.json').then(r => r.json()), ladeTex('fig_m.jpg'), ladeTex('fig_w.jpg'), ladeTex('fig_auge.jpg'), ladeTex('fig_haar1.jpg'), ladeTex('fig_haar2.jpg')]);
     if (!d || !tm || !tw) return false; D = d; KN = d.kn; NB = KN.length; Object.assign(TEX, { m: tm, w: tw, a: ta, h1, h2 });
     for (const k of ['m', 'w']) { GEO[k] = koerperGeo(d[k].geo); HAAR[k] = {}; for (const n in d[k].haar) HAAR[k][n] = haarGeo(d[k].haar[n]); }
-    for (const n in d.clips) { const c = d.clips[n]; CLIP[n] = { d: c.d, n: c.n, q: i16(c.q), loop: !/tot|schlag|treffer|schuss/.test(n) }; }
+    for (const n in d.clips) { const c = d.clips[n]; CLIP[n] = { d: c.d, n: c.n, q: i16(c.q), loop: !/tot|schlag|kreuz|treffer|kopf|schuss|nimm/.test(n) }; }
+    baue('tritt', 0.7, Figur.TRITT);
     Figur.bereit = true; return true;
   } catch (e) { console.warn('Figuren', e); return false; }
 }
@@ -45,8 +54,8 @@ const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), vv = new THREE.V
 function lese(c, t, i, out) { const fr = (c.loop ? ((t % c.d) + c.d) % c.d : Math.min(Math.max(t, 0), c.d - 1e-4)) * D.fps, f0 = Math.min(Math.floor(fr), c.n - 1), f1 = Math.min(f0 + 1, c.n - 1), a = (f0 * NB + i) * 4, b = (f1 * NB + i) * 4, q = c.q; out.set(q[a], q[a + 1], q[a + 2], q[a + 3]).normalize(); if (f1 !== f0) { qb.set(q[b], q[b + 1], q[b + 2], q[b + 3]).normalize(); out.slerp(qb, fr - f0); } return out; }
 const qc = new THREE.Quaternion();
 /** Haltung setzen: Bewegung ca zur Zeit ta, überblendet mit cb/tb (mix 0..1), an Ort x/z mit Blick h */
-export function figurPose(f, x, y, z, h, ca, ta, cb, tb, mix, liegt) { const a = f.akt; if (!a) return; const A = CLIP[ca] || CLIP.steh, B = mix > 0.01 ? CLIP[cb] : null, g = a.g;
-  for (let i = 1; i < NB; i++) { lese(A, ta, i, qa); if (B) { lese(B, tb, i, qc); qa.slerp(qc, mix); } a.bones[i].quaternion.copy(qa); }
+export function figurPose(f, x, y, z, h, ca, ta, cb, tb, mix, liegt, akt) { const a = f.akt; if (!a) return; const A = CLIP[ca] || CLIP.steh, B = mix > 0.01 ? CLIP[cb] : null, g = a.g;
+  for (let i = 1; i < NB; i++) { lese(A, ta, i, qa); if (B) { lese(B, tb, i, qc); qa.slerp(qc, mix); } if (akt && akt.w > 0.01 && CLIP[akt.c] && (!akt.oben || (i >= 2 && i <= 14))) { lese(CLIP[akt.c], akt.t, i, qc); qa.slerp(qc, akt.w); } a.bones[i].quaternion.copy(qa); }
   g.visible = true; g.position.set(x, y + a.y0, z); g.rotation.set(-(liegt || 0) * 1.53, h, 0, 'YXZ'); g.updateMatrixWorld(true); let mn = 1e9; for (const b of a.fuss) { const e = b.matrixWorld.elements; if (e[13] < mn) mn = e[13]; }
   if (a.rest0 === null) a.rest0 = 0.035 * a.s; g.position.y += (y + a.rest0 + (liegt || 0) * 0.1 * a.s) - mn; }
 export function figurAus(f) { f.m.g.visible = f.w.g.visible = false; }
