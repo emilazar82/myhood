@@ -3,7 +3,7 @@ import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angD
 import { W, buildWorld, blockedPoint } from './world.js';
 import { Hoehe, hy, boden, hFlach, ladeHoehe } from './hoehe.js';
 import { FX, Sfx, Radio } from './fx.js';
-import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos, ladeFiguren } from './actors.js';
+import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos, ladeFiguren, trafficAI } from './actors.js';
 import { Auftrag } from './auftrag.js';
 import { Innen } from './innen.js';
 import { Navi } from './navi.js';
@@ -121,8 +121,11 @@ function updateCamera(dt) {
 /* ---------------- Schleife ---------------- */
 let last = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); if (G.film) return;      // beim Filmen bestimmt das Aufnahmewerkzeug jeden Schritt selbst
   let dt = Math.min(0.05, (now - last) / 1000); last = now; if (dt <= 0) return;
+  schritt(dt, null);
+}
+function schritt(dt, kam) {
   pollInput();
   if (G.started) {
     if (In.press.pause) { if (isMapOpen()) toggleMap(false); else if (G.paused) { G.paused = false; $('menu').classList.add('hide'); } else pause(); }
@@ -139,13 +142,14 @@ function frame(now) {
     if (G.started) updateGame(dt);
     FX.update(dt); updateLight(G.started ? dt : dt * 0.4); lightT -= dt; if (lightT <= 0) { lightT = 0.25; W.updateLights(); }
   }
-  updateCamera(dt); syncVisuals();
+  updateCamera(dt); if (kam) { camera.up.set(0, 1, 0); if (kam.fov && camera.fov !== kam.fov) { camera.fov = kam.fov; camera.updateProjectionMatrix(); } camera.position.set(kam.x, kam.y, kam.z); camera.lookAt(kam.tx, kam.ty, kam.tz); }
+  syncVisuals();
   if (G.started && run) { hudT -= dt; updateHud(dt); }
   Sfx.frame(dt, G.started ? G.snd : { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 });
   renderer.render(scene, camera); endInput();
   // adaptive Auflösung
-  if (run && quality === 'auto') { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
+  if (run && quality === 'auto' && !G.film) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
 }
-window.__G = G; window.__T = { enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
+window.__G = G; window.__T = { bild(dt, kam) { G.film = true; schritt(dt, kam || null); }, boden, trafficAI, hurtPlayer: null, enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
 const boot = async () => { await Promise.all([ladeAutos(), ladeFiguren(), ladeHoehe()]); try { W.data = await (await fetch('stadt.json')).json(); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } requestAnimationFrame(() => setTimeout(init, 30)); };
 if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('700 30px Rubik'), document.fonts.load('30px Bungee')]), new Promise(r => setTimeout(r, 1800))]).then(boot, boot); else boot();
