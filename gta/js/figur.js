@@ -24,7 +24,7 @@ export async function ladeFiguren() {
   try { const [d, tm, tw, ta, h1, h2] = await Promise.all([fetch('figuren.json').then(r => r.json()), ladeTex('fig_m.jpg'), ladeTex('fig_w.jpg'), ladeTex('fig_auge.jpg'), ladeTex('fig_haar1.jpg'), ladeTex('fig_haar2.jpg')]);
     if (!d || !tm || !tw) return false; D = d; KN = d.kn; NB = KN.length; Object.assign(TEX, { m: tm, w: tw, a: ta, h1, h2 });
     for (const k of ['m', 'w']) { GEO[k] = koerperGeo(d[k].geo); HAAR[k] = {}; for (const n in d[k].haar) HAAR[k][n] = haarGeo(d[k].haar[n]); }
-    for (const n in d.clips) { const c = d.clips[n]; CLIP[n] = { d: c.d, n: c.n, q: i16(c.q), loop: !/tot|schlag|kreuz|treffer|kopf|schuss|nimm/.test(n) }; }
+    for (const n in d.clips) { const c = d.clips[n]; CLIP[n] = { d: c.d, n: c.n, v: c.v || 0, q: i16(c.q), loop: !/tot|schlag|kreuz|treffer|kopf|schuss|nimm/.test(n) }; }
     baue('tritt', 0.7, Figur.TRITT);
     Figur.bereit = true; return true;
   } catch (e) { console.warn('Figuren', e); return false; }
@@ -39,8 +39,8 @@ function rig(k) { const d = D[k], g = new THREE.Group(), basis = new THREE.Group
   const sk = new THREE.Skeleton(bones, KN.map((n, i) => new THREE.Matrix4().fromArray(d.inv, i * 16))), mk = koerperMat(TEX[k]), mh = new THREE.MeshStandardMaterial({ map: k === 'm' ? TEX.h1 : TEX.h2, roughness: 0.9, side: THREE.DoubleSide }), mh2 = new THREE.MeshStandardMaterial({ map: TEX.h1, roughness: 0.9, side: THREE.DoubleSide }), mh3 = new THREE.MeshStandardMaterial({ map: TEX.h2, roughness: 0.9, side: THREE.DoubleSide });
   const mesh = new THREE.SkinnedMesh(GEO[k], [mk, new THREE.MeshStandardMaterial({ map: TEX.a, roughness: 0.4 }), mh]); mesh.frustumCulled = false; mesh.castShadow = true; g.add(mesh); mesh.bind(sk, new THREE.Matrix4());
   const kopf = bones[KN.indexOf('Head')], haar = {}; for (const n in HAAR[k]) { const h = new THREE.Mesh(HAAR[k][n], HAAR[k][n].userData.tex === 2 ? mh3 : mh2); h.castShadow = true; h.visible = false; h.frustumCulled = false; kopf.add(h); haar[n] = h; }
-  const s = Figur.HOCH / d.h; g.scale.setScalar(s); g.visible = false; const fuss = ['foot_l', 'foot_r', 'ball_l', 'ball_r', 'hand_l', 'hand_r', 'Head', 'pelvis'].map(n => bones[KN.indexOf(n)]);
-  return { g, bones, mk, mh: [mh, mh2, mh3], haar, s, y0: -d.y0 * s, fuss, rest0: null }; }
+  const s = Figur.HOCH / d.h; g.scale.setScalar(s); g.visible = false; const fuss = ['foot_l', 'foot_r', 'ball_l', 'ball_r', 'hand_l', 'hand_r', 'Head', 'pelvis'].map(n => bones[KN.indexOf(n)]); g.position.set(0, 0, 0); g.updateMatrixWorld(true); const ruhe = fuss.map((b, i) => i < 4 ? b.matrixWorld.elements[13] : 0.09 * s);
+  return { g, bones, mk, mh: [mh, mh2, mh3], haar, s, y0: -d.y0 * s, fuss, ruhe }; }
 /** Eine Figur mit beiden Körpern; sichtbar ist immer nur einer */
 export function figurNeu(scene) { const f = { m: rig('m'), w: rig('w'), akt: null, stil: null }; scene.add(f.m.g, f.w.g); return f; }
 /** Zufälliges Aussehen aus einer Zahl (bleibt für denselben Passanten gleich) */
@@ -56,7 +56,9 @@ const qc = new THREE.Quaternion();
 /** Haltung setzen: Bewegung ca zur Zeit ta, überblendet mit cb/tb (mix 0..1), an Ort x/z mit Blick h */
 export function figurPose(f, x, y, z, h, ca, ta, cb, tb, mix, liegt, akt) { const a = f.akt; if (!a) return; const A = CLIP[ca] || CLIP.steh, B = mix > 0.01 ? CLIP[cb] : null, g = a.g;
   for (let i = 1; i < NB; i++) { lese(A, ta, i, qa); if (B) { lese(B, tb, i, qc); qa.slerp(qc, mix); } if (akt && akt.w > 0.01 && CLIP[akt.c] && (!akt.oben || (i >= 2 && i <= 14))) { lese(CLIP[akt.c], akt.t, i, qc); qa.slerp(qc, akt.w); } a.bones[i].quaternion.copy(qa); }
-  g.visible = true; g.position.set(x, y + a.y0, z); g.rotation.set(-(liegt || 0) * 1.53, h, 0, 'YXZ'); g.updateMatrixWorld(true); let mn = 1e9; for (const b of a.fuss) { const e = b.matrixWorld.elements; if (e[13] < mn) mn = e[13]; }
-  if (a.rest0 === null) a.rest0 = 0.035 * a.s; g.position.y += (y + a.rest0 + (liegt || 0) * 0.1 * a.s) - mn; }
+  g.visible = true; g.position.set(x, y + a.y0, z); g.rotation.set(-(liegt || 0) * 1.53, h, 0, 'YXZ'); g.updateMatrixWorld(true); let mn = 1e9; const nb = liegt > 0.3 ? a.fuss.length : 4; for (let i = 0; i < nb; i++) { const u = a.fuss[i].matrixWorld.elements[13] - a.ruhe[i]; if (u < mn) mn = u; }
+  g.position.y += (y + a.y0) - mn; }
 export function figurAus(f) { f.m.g.visible = f.w.g.visible = false; }
+/** Tempo in Welteinheiten je Sekunde, bei dem die Füße dieser Gangart nicht rutschen */
+export const clipTempo = n => (CLIP[n] ? CLIP[n].v * Figur.HOCH / 1.8 : 1);
 export const clipDauer = n => (CLIP[n] ? CLIP[n].d : 1);

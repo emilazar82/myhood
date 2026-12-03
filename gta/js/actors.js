@@ -3,7 +3,7 @@ import { THREE, G, GeoB, C, clamp, angDiff, hash, pick, In } from './core.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
 import { Innen } from './innen.js';
 import { FX, Sfx } from './fx.js';
-import { Figur, ladeFiguren, figurNeu, figurStil, figurPose, figurAus, stilAus, stilSpieler, clipDauer } from './figur.js';
+import { Figur, ladeFiguren, figurNeu, figurStil, figurPose, figurAus, stilAus, stilSpieler, clipDauer, clipTempo } from './figur.js';
 export { ladeFiguren };
 
 export const SPECS = {
@@ -289,9 +289,9 @@ function initPeds(scene) { figScene = scene;
   ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x19f5d5, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); ring.position.y = 0.25; ring.renderOrder = 4; scene.add(ring);
 }
 const FSLOT = [], FMAX = (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) ? 8 : 16, fnah = []; let figT = 0, figScene = null;
-function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, c = sp < 0.35 || unten ? 'steh' : sp < 3.2 ? 'geh' : sp < 7.5 ? 'jog' : 'renn';
+function figAnim(q, dt) { const an = q.an || (q.an = { c: 'steh', t: Math.random() * 3, pc: 'steh', pt: 0, bl: 0 }), sp = q.sp || 0, unten = q.state === 'down' || q.dead, c = sp < 0.35 || unten ? 'steh' : sp < 2.5 ? 'geh' : sp < 7.4 ? 'jog' : 'renn', rueck = sp > 0.35 && ((q.vx || 0) * Math.cos(q.h) + (q.vz || 0) * Math.sin(q.h)) < -0.3 ? -1 : 1;
   if (c !== an.c) { const gang = x => x === 'geh' || x === 'jog' || x === 'renn'; an.pc = an.c; an.pt = an.t; an.t = gang(c) && gang(an.c) ? (an.t / clipDauer(an.c) % 1) * clipDauer(c) : an.t; an.c = c; an.bl = 1; }
-  an.t += dt * (c === 'geh' ? clamp(sp / 2.0, 0.85, 1.5) : c === 'jog' ? clamp(sp / 5.4, 0.7, 1.4) : c === 'renn' ? clamp(sp / 9, 0.8, 1.4) : 1); if (q.akt) { const k = q.akt, d = clipDauer(k.c); k.t += dt * (k.r || 1); if (k.t >= d || unten) q.akt = null; else { k.w = clamp(Math.min((k.t - (k.t0 || 0)) / 0.07, (d - k.t) / 0.18), 0, 1); k.oben = sp > 0.6 || k.nurOben; } } an.kipp = clamp((an.kipp || 0) + (unten ? dt * 4.5 : -dt * 2.5), 0, 1); an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
+  an.t += dt * (c === 'steh' ? 1 : rueck * clamp(sp / clipTempo(c), c === 'geh' ? 0.8 : 0.75, c === 'geh' ? 2.0 : 1.5)); if (q.akt) { const k = q.akt, d = clipDauer(k.c); k.t += dt * (k.r || 1); if (k.t >= d || unten) q.akt = null; else { k.w = clamp(Math.min((k.t - (k.t0 || 0)) / 0.07, (d - k.t) / 0.18), 0, 1); k.oben = sp > 0.6 || k.nurOben; } } an.kipp = clamp((an.kipp || 0) + (unten ? dt * 4.5 : -dt * 2.5), 0, 1); an.pt += dt; an.bl = Math.max(0, an.bl - dt * 5); return an; }
 function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !figScene) return; const p = G.player, dt = clamp(G.t - figT, 0, 0.1); figT = G.t; fnah.length = 0;
   for (const q of G.peds) { if (q.inVeh) continue; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (q.isPlayer || d < 7225) { q.fd = q.isPlayer ? -1 : d; fnah.push(q); } }
   fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
@@ -315,7 +315,7 @@ function renderPeds() {
 function pedSnap(q) { const n = nearestAny(q.x, q.z); q.na = n; q.nb = n; if (!q.side) q.side = Math.random() < 0.5 ? 1 : -1; }
 /** Ziel eines Passanten: der nächste Knoten, seitlich auf den Gehweg versetzt */
 function pedGoal(q) { const B = nodePos(q.nb); if (q.na === q.nb) return [B.x, B.z]; const A = nodePos(q.na), e = B.em.get(q.na), dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, o = (e ? (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) : 1) * q.side; return [B.x - dz / l * o, B.z + dx / l * o]; }
-export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.7 + Math.random() * 0.6, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
+export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.4 + Math.random() * 0.5, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
 export function knock(q, vx, vz, t = 7) { if (q.isPlayer) return; q.state = 'down'; q.t = t; q.vx = vx; q.vz = vz; }
 export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && !(q.state === 'wut' && r <= 16)) { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
 function updatePeds(dt) {
