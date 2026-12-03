@@ -317,7 +317,7 @@ function pedSnap(q) { const n = nearestAny(q.x, q.z); q.na = n; q.nb = n; if (!q
 function pedGoal(q) { const B = nodePos(q.nb); if (q.na === q.nb) return [B.x, B.z]; const A = nodePos(q.na), e = B.em.get(q.na), dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, o = (e ? (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) : 1) * q.side; return [B.x - dz / l * o, B.z + dx / l * o]; }
 export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.7 + Math.random() * 0.6, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
 export function knock(q, vx, vz, t = 7) { if (q.isPlayer) return; q.state = 'down'; q.t = t; q.vx = vx; q.vz = vz; }
-export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down') { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
+export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && !(q.state === 'wut' && r <= 16)) { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
 function updatePeds(dt) {
   const P = G.player;
   for (let i = G.peds.length - 1; i >= 0; i--) {
@@ -325,9 +325,10 @@ function updatePeds(dt) {
     if (q.innen) { if (q.state === 'down') { q.t -= dt; if (q.t <= 0) q.state = 'walk'; } q.sp = 0; continue; }
     if (!q.mis && Math.hypot(q.x - P.x, q.z - P.z) > 150) { G.peds.splice(i, 1); continue; }
     if (q.state === 'down') { q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-4 * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { if (q.wut) { q.state = 'wut'; q.t = 9; } else { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } } continue; }
+    if (q.stoss > 0) { q.stoss -= dt; q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-6 * dt); q.vx *= k; q.vz *= k; q.sp = 0; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } continue; }
     let sp = q.ws;
     if (q.state === 'wut') {      // wehrt sich: läuft dir nach und schlägt zurück
-      q.t -= dt; const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz); if (q.t <= 0 || P.inVeh || P.dead || d > 40 || Innen.b) { q.state = 'flee'; q.t = 4; q.wut = false; q.h = Math.atan2(-dz, -dx); sp = 5.2; } else { q.h = Math.atan2(dz, dx); sp = d > 1.1 ? 4.8 : 0; q.hauT = (q.hauT || 0) - dt; if (d < 1.4 && q.hauT <= 0) { q.hauT = 0.9; q.akt = { c: 'schlag', t: 0.12, t0: 0.12, r: 1.7 }; hurtPlayer(7); Sfx.play('ped'); } }
+      q.t -= dt; const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz); if (q.t <= 0 || P.inVeh || P.dead || d > 40 || Innen.b) { q.state = 'flee'; q.t = 4; q.wut = false; q.h = Math.atan2(-dz, -dx); sp = 5.2; } else { q.h = Math.atan2(dz, dx); sp = d > 1.1 ? 4.8 : 0; q.hauT = (q.hauT || 0) - dt; if (q.hauP > 0) { q.hauP -= dt; if (q.hauP <= 0 && d < 1.9) { hurtPlayer(q.hauK ? 10 : 7); Sfx.play('ped'); G.shake = Math.max(G.shake || 0, 0.2); if (P.stun <= 0) { P.stun = 0.22; P.kx = dx / (d || 1) * 3; P.kz = dz / (d || 1) * 3; } } } else if (d < 1.5 && q.hauT <= 0) { q.hauT = 0.75 + Math.random() * 0.5; q.hauK = Math.random() < 0.3; q.hauP = q.hauK ? 0.3 : 0.2; q.akt = q.hauK ? { c: 'kreuz', t: 0.22, t0: 0.22, r: 1.8 } : { c: 'schlag', t: 0.12, t0: 0.12, r: 1.8 }; } }
     } else if (q.state === 'flee') { q.t -= dt; sp = 5.2; if (q.t <= 0) { q.state = 'walk'; pedSnap(q); } }
     else if (q.wait > 0) { q.wait -= dt; sp = 0; }
     else {
@@ -391,9 +392,19 @@ function strahl(h, reich, k) {
   }
   FX.tracer(p.x + dx * 0.6, p.z + dz * 0.6, ex, ez);
 }
+/** Ein Passant steckt einen Schlag ein: Er taumelt, statt sofort umzufallen. Mutige schlagen zurück, die anderen laufen weg.
+ *  Erst wenn seine Kraft aufgebraucht ist, geht er zu Boden. Auftragsfiguren fallen wie bisher sofort. */
+function getroffen(q, dx, dz, bat, tritt) {
+  if (q.mis) { knock(q, dx * (bat ? 6.5 : 3.6), dz * (bat ? 6.5 : 3.6), bat ? 14 : 4.5); q.wut = false; return; }
+  if (q.lp === undefined) { q.mut = Math.random() < 0.6; q.lp = q.mut ? 4 + Math.floor(Math.random() * 3) : 2 + Math.floor(Math.random() * 2); }
+  q.lp -= bat ? 3 : tritt ? 1.5 : 1;
+  if (q.lp <= 0) { knock(q, dx * (bat ? 6.5 : 4), dz * (bat ? 6.5 : 4), bat ? 14 : 7); q.wut = false; q.am = (q.am || 0) + 1; q.lp = undefined; q.mutAus = true; return; }
+  q.stoss = tritt ? 0.45 : 0.3; q.vx = dx * (tritt ? 5 : 2.6); q.vz = dz * (tritt ? 5 : 2.6); q.akt = { c: Math.random() < 0.5 ? 'kopf' : 'treffer', t: 0, r: 1.1 }; q.h = Math.atan2(-dz, -dx);
+  if (q.mut && !q.mutAus) { q.state = 'wut'; q.t = 16; q.wut = true; q.hauT = 0.35 + Math.random() * 0.4; q.hauP = 0; } else { q.state = 'flee'; q.t = 6; q.h = Math.atan2(dz, dx) + (Math.random() - 0.5) * 0.6; }
+}
 function nahkampf(bat) {
   const p = G.player, r = bat ? 2.4 : 1.7, dx = Math.cos(p.h), dz = Math.sin(p.h); let hit = false;
-  for (const q of G.peds) { if (q.isPlayer || q.state === 'down' || q.innen) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > r || Math.abs(angDiff(p.h, Math.atan2(q.z - p.z, q.x - p.x))) > 1.05) continue; knock(q, dx * (bat ? 6.5 : 3.6), dz * (bat ? 6.5 : 3.6), bat ? 14 : 4.5); q.wut = !bat && !q.mis && Math.random() < 0.35; addCrime(bat ? 6 : 3); G.stats.hits++; hit = true; }
+  for (const q of G.peds) { if (q.isPlayer || q.state === 'down' || q.innen) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > r || Math.abs(angDiff(p.h, Math.atan2(q.z - p.z, q.x - p.x))) > 1.05) continue; getroffen(q, dx, dz, bat, !!(p.akt && p.akt.c === 'tritt')); addCrime(bat ? 6 : 3); G.stats.hits++; hit = true; }
   const x = p.x + dx * 1.3, z = p.z + dz * 1.3; for (const v of G.vehicles) { const rx = x - v.x, rz = z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h); if (Math.abs(rx * ch + rz * sh) < v.spec.L / 2 + 0.3 && Math.abs(-rx * sh + rz * ch) < v.spec.Wd / 2 + 0.3) { hurt(v, bat ? 10 : 2, true); FX.sparks(x, 1.1, z, bat ? 5 : 2); if (v.ai && v.driver === 'ai') v.ai.flee = 8; if (v.driver === 'cop') addCrime(8); else addCrime(bat ? 2 : 0.5); hit = true; break; } }
   if (bat) FX.tracer(p.x - dz * 0.9 + dx * 0.9, p.z + dx * 0.9 + dz * 0.9, p.x + dz * 0.9 + dx * 1.5, p.z - dx * 0.9 + dz * 1.5);
   p.vx += dx * 2; p.vz += dz * 2; if (hit) { Sfx.play(bat ? 'crash' : 'ped'); scare(p.x, p.z, bat ? 16 : 8); FX.dust(x, z, 1); G.shake = Math.max(G.shake || 0, bat ? 0.5 : 0.25); }
