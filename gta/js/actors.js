@@ -438,7 +438,7 @@ function updatePlayer(dt) {
   } else {
     let mx = In.jOn ? In.jx : In.kx, mz = In.jOn ? -In.jy : -In.ky; const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
     let blick = null;      // Ansicht von hinten: links/rechts dreht die Blickrichtung, vor/zurück läuft in Blickrichtung
-    if (G.k3 && !Innen.b) { const dreh = In.jOn ? In.jx : In.kx, vor = In.jOn ? -In.jy : In.ky; G.k3yaw += dreh * 2.5 * dt; const g = Math.abs(vor) < 0.12 ? 0 : vor * (vor < 0 ? 0.55 : 1); mx = Math.cos(G.k3yaw) * g; mz = Math.sin(G.k3yaw) * g; blick = G.k3yaw; }
+    if (G.k3 && !Innen.b) { const dreh = (In.jOn ? In.jx : In.kx) || 0, vor = (In.jOn ? -In.jy : In.ky) || 0; if (!isFinite(G.k3yaw)) G.k3yaw = isFinite(p.h) ? p.h : 0; const zu = dreh * 2.5 * dt; if (isFinite(zu)) G.k3yaw += zu; const g = Math.abs(vor) < 0.12 ? 0 : vor * (vor < 0 ? 0.55 : 1); mx = Math.cos(G.k3yaw) * g; mz = Math.sin(G.k3yaw) * g; blick = G.k3yaw; }
     if (p.stun > 0) { p.stun -= dt; p.x += p.kx * dt; p.z += p.kz * dt; p.kx *= 0.9; p.kz *= 0.9; mx = mz = 0; }
     const sp = 6.2; p.vx = mx * sp; p.vz = mz * sp; p.sp = Math.hypot(p.vx, p.vz); if (blick !== null) p.h = blick; else if (p.sp > 0.3) p.h = Math.atan2(mz, mx); p.ph += p.sp * dt * 3.2; p.state = p.stun > 0.3 ? 'down' : 'walk';
     p.x += p.vx * dt; p.z += p.vz * dt; if (Innen.b) Innen.schritt(p); else { if (collideCircle(p.x, p.z, 0.45, out)) { p.x = out.x; p.z = out.z; } if (p.stun <= 0) Innen.tuer(p, dt); } p.x = clamp(p.x, -9.5, W.sx + 9.5); p.z = clamp(p.z, -9.5, W.sz + 9.5);

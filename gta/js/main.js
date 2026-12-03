@@ -83,9 +83,11 @@ G.k3 = KAM3 > 0 || (() => { try { const s = localStorage.getItem('myhood_k3'); r
 function k3Schalten(an) { G.k3 = an; try { localStorage.setItem('myhood_k3', an ? '1' : '0'); } catch (e) {} const p = G.player; G.k3yaw = p.inVeh ? p.inVeh.h : p.h; k3h = G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; }
 function kam3(dt, p) {
   const aktiv = G.k3 && G.started && !Innen.b;
-  if (aktiv !== k3an) { k3an = aktiv; if (aktiv) { camera.near = 0.5; camera.far = 2600; scene.fog = new THREE.Fog(0xb9d2e8, 240, 2100); k3h = p.inVeh ? p.inVeh.h : G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; } else { camera.near = 3; camera.far = 1800; scene.fog = null; scene.background.set(0x66755a); } camera.updateProjectionMatrix(); }
+  if (aktiv !== k3an) { k3an = aktiv; if (aktiv) { camera.near = 0.5; camera.far = 2600; scene.fog = new THREE.Fog(0xb9d2e8, 240, 2100); if (!isFinite(G.k3yaw)) G.k3yaw = p.h || 0; if (!p.inVeh) { const frei = h => { for (let s = 1.5; s <= 6.5; s += 1.2) if (blockedPoint(p.x - Math.cos(h) * s, p.z - Math.sin(h) * s)) return false; return true; }; for (let i = 0; i < 8 && !frei(G.k3yaw); i++) G.k3yaw += Math.PI / 4; }      // nicht mit dem Rücken zur Wand anfangen
+    k3h = p.inVeh ? p.inVeh.h : G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; } else { camera.near = 3; camera.far = 1800; scene.fog = null; scene.background.set(0x66755a); } camera.updateProjectionMatrix(); }
   if (!aktiv) return;
   if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
+  if (!(dt > 0) || !isFinite(dt)) dt = 0.016; if (!isFinite(k3h) || !isFinite(k3x) || !isFinite(k3z) || !isFinite(k3y)) { k3h = isFinite(G.k3yaw) ? G.k3yaw : 0; k3x = p.x; k3z = p.z; k3y = 4; }
   const v = p.inVeh, rueck = v && (v.vf || 0) < -1.5, soll = v ? v.h : G.k3yaw; k3h += angDiff(k3h, soll) * Math.min(1, dt * (v ? 4.5 : 9));
   const fx = Math.cos(k3h), fz = Math.sin(k3h), tempo = v ? Math.min(Math.hypot(v.vx, v.vz), 60) : 0, ab = v ? 10.5 + tempo * 0.07 + v.spec.L * 0.7 : 6.2, hoch = v ? 3.6 + v.spec.L * 0.22 : 3.1;
   // nicht durch Hauswände: von der Figur aus nach hinten tasten und vor dem ersten Hindernis stehen bleiben
