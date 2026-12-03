@@ -17,14 +17,15 @@ const eu = new THREE.Euler(), qz = new THREE.Quaternion();
 function baue(name, d, keys) { const S = CLIP.steh, n = Math.round(d * D.fps) + 1, q = new Int16Array(n * NB * 4), o = new THREE.Quaternion();
   for (let f = 0; f < n; f++) { const u = f / (n - 1); for (let i = 0; i < NB; i++) { o.set(S.q[i * 4], S.q[i * 4 + 1], S.q[i * 4 + 2], S.q[i * 4 + 3]).normalize(); const k = keys[KN[i]]; if (k) { let a = k[0], b = k[k.length - 1]; for (let j = 0; j < k.length - 1; j++) if (u >= k[j][0] && u <= k[j + 1][0]) { a = k[j]; b = k[j + 1]; break; } let w = b[0] > a[0] ? (u - a[0]) / (b[0] - a[0]) : 0; w = w * w * (3 - 2 * w); o.multiply(qz.setFromEuler(eu.set(a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w, a[3] + (b[3] - a[3]) * w))); }
       q.set([o.x, o.y, o.z, o.w].map(x => Math.round(x * 32767)), (f * NB + i) * 4); } }
-  CLIP[name] = { d, n, q, loop: false }; }
+  const p = new Int16Array(n * 3); if (S.p) for (let f = 0; f < n; f++) p.set([S.p[0], S.p[1], S.p[2]], f * 3);
+  CLIP[name] = { d, n, q, p, loop: false }; }
 Figur.baue = baue;
 const ladeTex = u => new Promise(ok => new THREE.TextureLoader().load(u, t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ok(t); }, undefined, () => ok(null)));
 export async function ladeFiguren() {
   try { const [d, tm, tw, ta, h1, h2] = await Promise.all([fetch('figuren.json').then(r => r.json()), ladeTex('fig_m.jpg'), ladeTex('fig_w.jpg'), ladeTex('fig_auge.jpg'), ladeTex('fig_haar1.jpg'), ladeTex('fig_haar2.jpg')]);
     if (!d || !tm || !tw) return false; D = d; KN = d.kn; NB = KN.length; Object.assign(TEX, { m: tm, w: tw, a: ta, h1, h2 });
     for (const k of ['m', 'w']) { GEO[k] = koerperGeo(d[k].geo); HAAR[k] = {}; for (const n in d[k].haar) HAAR[k][n] = haarGeo(d[k].haar[n]); }
-    for (const n in d.clips) { const c = d.clips[n]; CLIP[n] = { d: c.d, n: c.n, v: c.v || 0, q: i16(c.q), loop: !/tot|schlag|kreuz|treffer|kopf|schuss|nimm/.test(n) }; }
+    for (const n in d.clips) { const c = d.clips[n]; CLIP[n] = { d: c.d, n: c.n, v: c.v || 0, q: i16(c.q), p: c.p ? i16(c.p) : null, loop: !/tot|schlag|kreuz|treffer|kopf|schuss|nimm/.test(n) }; const C = CLIP[n]; if (C.p && /jog|renn/.test(n)) { let mn = 1e9; for (let k = 2; k < C.p.length; k += 3) mn = Math.min(mn, C.p[k]); C.zmin = mn * 1e-4; C.dz = 0.55; } }
     baue('tritt', 0.7, Figur.TRITT);
     Figur.bereit = true; return true;
   } catch (e) { console.warn('Figuren', e); return false; }
@@ -40,7 +41,7 @@ function rig(k) { const d = D[k], g = new THREE.Group(), basis = new THREE.Group
   const mesh = new THREE.SkinnedMesh(GEO[k], [mk, new THREE.MeshStandardMaterial({ map: TEX.a, roughness: 0.4 }), mh]); mesh.frustumCulled = false; mesh.castShadow = true; g.add(mesh); mesh.bind(sk, new THREE.Matrix4());
   const kopf = bones[KN.indexOf('Head')], haar = {}; for (const n in HAAR[k]) { const h = new THREE.Mesh(HAAR[k][n], HAAR[k][n].userData.tex === 2 ? mh3 : mh2); h.castShadow = true; h.visible = false; h.frustumCulled = false; kopf.add(h); haar[n] = h; }
   const s = Figur.HOCH / d.h; g.scale.setScalar(s); g.visible = false; const fuss = ['foot_l', 'foot_r', 'ball_l', 'ball_r', 'hand_l', 'hand_r', 'Head', 'pelvis'].map(n => bones[KN.indexOf(n)]); g.position.set(0, 0, 0); g.updateMatrixWorld(true); const ruhe = fuss.map((b, i) => i < 4 ? b.matrixWorld.elements[13] : 0.09 * s);
-  return { g, bones, mk, mh: [mh, mh2, mh3], haar, s, y0: -d.y0 * s, fuss, ruhe }; }
+  return { g, bones, mk, mh: [mh, mh2, mh3], haar, s, y0: -d.y0 * s, fuss, ruhe, rp: bones[1].position.clone() }; }
 /** Eine Figur mit beiden Körpern; sichtbar ist immer nur einer */
 export function figurNeu(scene) { const f = { m: rig('m'), w: rig('w'), akt: null, stil: null }; scene.add(f.m.g, f.w.g); return f; }
 /** Zufälliges Aussehen aus einer Zahl (bleibt für denselben Passanten gleich) */
@@ -52,12 +53,15 @@ export function figurStil(f, st) { if (f.stil === st) return; f.stil = st; const
   for (const m of a.mh) m.color.setHex(st.haarF); for (const n in a.haar) a.haar[n].visible = n === st.haar || (n === 'Beard' && !!st.bart); }
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), vv = new THREE.Vector3();
 function lese(c, t, i, out) { const fr = (c.loop ? ((t % c.d) + c.d) % c.d : Math.min(Math.max(t, 0), c.d - 1e-4)) * D.fps, f0 = Math.min(Math.floor(fr), c.n - 1), f1 = Math.min(f0 + 1, c.n - 1), a = (f0 * NB + i) * 4, b = (f1 * NB + i) * 4, q = c.q; out.set(q[a], q[a + 1], q[a + 2], q[a + 3]).normalize(); if (f1 !== f0) { qb.set(q[b], q[b + 1], q[b + 2], q[b + 3]).normalize(); out.slerp(qb, fr - f0); } return out; }
-const qc = new THREE.Quaternion();
+const qc = new THREE.Quaternion(), pa = new THREE.Vector3(), pb2 = new THREE.Vector3();
+/** Versatz der Hüfte gegenüber der Ruhelage (Auf und Ab, Pendeln) */
+function leseP(c, t, out) { if (!c.p) return out.set(0, 0, 0); const fr = (c.loop ? ((t % c.d) + c.d) % c.d : Math.min(Math.max(t, 0), c.d - 1e-4)) * D.fps, f0 = Math.min(Math.floor(fr), c.n - 1), f1 = Math.min(f0 + 1, c.n - 1), w = fr - f0, p = c.p, a = f0 * 3, b = f1 * 3; out.set(p[a] + (p[b] - p[a]) * w, p[a + 1] + (p[b + 1] - p[a + 1]) * w, p[a + 2] + (p[b + 2] - p[a + 2]) * w).multiplyScalar(1e-4); if (c.dz) out.z = c.zmin + (out.z - c.zmin) * c.dz; return out; }
 /** Haltung setzen: Bewegung ca zur Zeit ta, überblendet mit cb/tb (mix 0..1), an Ort x/z mit Blick h */
 export function figurPose(f, x, y, z, h, ca, ta, cb, tb, mix, liegt, akt) { const a = f.akt; if (!a) return; const A = CLIP[ca] || CLIP.steh, B = mix > 0.01 ? CLIP[cb] : null, g = a.g;
   for (let i = 1; i < NB; i++) { lese(A, ta, i, qa); if (B) { lese(B, tb, i, qc); qa.slerp(qc, mix); } if (akt && akt.w > 0.01 && CLIP[akt.c] && (!akt.oben || (i >= 2 && i <= 14))) { lese(CLIP[akt.c], akt.t, i, qc); qa.slerp(qc, akt.w); } a.bones[i].quaternion.copy(qa); }
+  leseP(A, ta, pa); if (B) pa.lerp(leseP(B, tb, pb2), mix); if (akt && akt.w > 0.01 && CLIP[akt.c] && !akt.oben) pa.lerp(leseP(CLIP[akt.c], akt.t, pb2), akt.w); a.bones[1].position.copy(a.rp).add(pa);
   g.visible = true; g.position.set(x, y + a.y0, z); g.rotation.set(-(liegt || 0) * 1.53, h, 0, 'YXZ'); g.updateMatrixWorld(true); let mn = 1e9; const nb = liegt > 0.3 ? a.fuss.length : 4; for (let i = 0; i < nb; i++) { const u = a.fuss[i].matrixWorld.elements[13] - a.ruhe[i]; if (u < mn) mn = u; }
-  g.position.y += (y + a.y0) - mn; }
+  const hoch = (y + a.y0) - mn; Figur.luft = -hoch / a.s; if (liegt > 0.3 || hoch > 0) g.position.y += hoch; }
 export function figurAus(f) { f.m.g.visible = f.w.g.visible = false; }
 /** Tempo in Welteinheiten je Sekunde, bei dem die Füße dieser Gangart nicht rutschen */
 export const clipTempo = n => (CLIP[n] ? CLIP[n].v * Figur.HOCH / 1.8 : 1);
