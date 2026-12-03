@@ -200,7 +200,7 @@ function weiter() {
   G.keinSchuss = !!s.foto; G.aktLabel = s.foto ? 'FOTO' : '';
 }
 A.abbruch = function (warum) { if (!A.akt) return; aufraeumen(); if (warum) { Sfx.play('fail'); big('AUFTRAG GESCHEITERT', warum, 'red'); } };
-A.zielMarke = () => { if (A.akt) return A.im || A.m; const n = A.geber.length ? naechstes() : null; return n && (n.d.id === 'hammerstein' || A.weise) ? n.m : null; };      // Neulinge führt der Pfeil zum ersten Auftrag
+A.zielMarke = () => { if (A.akt) return A.im || A.m; const n = A.geber.length ? naechstes() : null; return n ? n.m : null; };      // solange die Geschichte läuft, führt die Linie zum nächsten Kapitel – auch nach einem Neustart
 A.update = function (dt) {
   G.dt = dt; G.auftragAn = !!A.akt; G.zeitLaeuft = !!A.akt && A.timer != null; G.keinSchnell = !!A.akt && /^(fahrschule|rennen|rallye|bus|muell|abschlepp)$/.test(A.akt.id); const p = P(); if (!p || p.dead) return; const jetzt = !!(In.press.act || In.act || In.kAct); A.druck = jetzt && !A.aktAlt; A.aktAlt = jetzt;
   if (!A.akt) {

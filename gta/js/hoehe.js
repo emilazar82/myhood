@@ -38,7 +38,11 @@ function hyRoh(x, z, H_) {
   return fx >= fz ? h00 + fx * (H[a + 1] - h00) + fz * (H[a + nx + 1] - H[a + 1]) : h00 + fx * (H[a + nx + 1] - H[a + nx]) + fz * (H[a + nx] - h00);
 }
 /** Höhe, auf der gerade gespielt wird: im Haus der Hausboden, sonst das Gelände */
-export function boden(x, z) { return Hoehe.innen !== null && Hoehe.innen !== undefined ? Hoehe.innen : hy(x, z); }
+/* Befestigte Flächen über dem Gelände (Einfahrten am Hang): ebene Platte mit Stützmauer, auf der Wagen und Leute stehen */
+const PADS = new Map(), PZ = 12;
+export function padNeu(pd) { const r = Math.hypot(pd.hl, pd.hw) + 0.5; for (let i = Math.floor((pd.x - r) / PZ); i <= Math.floor((pd.x + r) / PZ); i++) for (let j = Math.floor((pd.z - r) / PZ); j <= Math.floor((pd.z + r) / PZ); j++) { const k = i * 4096 + j; let L = PADS.get(k); if (!L) PADS.set(k, L = []); L.push(pd); } }
+function padH(x, z, h) { const L = PADS.get(Math.floor(x / PZ) * 4096 + Math.floor(z / PZ)); if (!L) return h; for (const p of L) { const dx = x - p.x, dz = z - p.z, u = dx * p.c + dz * p.s, w = -dx * p.s + dz * p.c; if (u >= -p.hl && u <= p.hl && w >= -p.hw && w <= p.hw) { const t = p.hm + p.sl * u; if (t > h) h = t; } } return h; }
+export function boden(x, z) { return Hoehe.innen !== null && Hoehe.innen !== undefined ? Hoehe.innen : PADS.size ? padH(x, z, hy(x, z)) : hy(x, z); }
 /** geglättete Neigung (dh/dx, dh/dz) – für Schattierung und für die Lage von Fahrzeugen */
 export function hNeig(x, z, out) {
   if (!Hoehe.an) { out.x = 0; out.z = 0; return out; } const g = Hoehe.g, nx = Hoehe.nx; let fx = x / g, fz = z / g; if (fx < 0) fx = 0; else if (fx > nx - 1.0001) fx = nx - 1.0001; if (fz < 0) fz = 0; else if (fz > Hoehe.nz - 1.0001) fz = Hoehe.nz - 1.0001;

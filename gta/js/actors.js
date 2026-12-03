@@ -1,6 +1,6 @@
 // TEHRAN 1405 – Fahrzeuge, Fahrphysik, Verkehrs-KI, Passanten, Polizei, Spielerfigur
 import { THREE, G, GeoB, C, clamp, angDiff, hash, pick, In } from './core.js';
-import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
+import { Hoehe, hy, boden, hFlach, hNeig, padNeu } from './hoehe.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
 import { Innen } from './innen.js';
 import { FX, Sfx } from './fx.js';
@@ -60,7 +60,7 @@ async function ladeAutos3() {
     const geo = e => { const q = new Int16Array(by(e.p).buffer), pos = new Float32Array(q.length); for (let i = 0; i < q.length; i++) pos[i] = q[i] / 30000; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(by(e.nr).buffer), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(by(e.uv).buffer), 2, true)); g.setIndex(new THREE.BufferAttribute(e.i32 ? new Uint32Array(by(e.ix).buffer) : new Uint16Array(by(e.ix).buffer), 1)); e.grp.forEach(([s, n, m]) => g.addGroup(s, n, m)); g.computeBoundingSphere(); return g; };
     const T = {}; await Promise.all(Object.keys(d.t || {}).map(async k => { T[k] = await tx(d.t[k]); }));
     for (const k in d.m) { const m = d.m[k], mats = []; for (const a of m.mats) { const map = a.tex ? T[a.tex] || null : null; mats.push(a.art === 'glas' ? new THREE.MeshStandardMaterial({ color: 0x0e1820, roughness: 0.15, metalness: 0 }) : new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : a.farbe, roughness: a.art === 'lack' ? 0.4 : Math.max(0.45, a.rau), metalness: 0, alphaTest: a.art === 'alpha' ? 0.5 : 0, polygonOffset: a.art === 'alpha', polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); }
-      S3[k] = { geo: geo(m.koerper), mats, lack: m.mats.findIndex(a => a.art === 'lack' && (!a.tex || a.toen)), b: m.b, h: m.h, raeder: m.raeder.map(r => ({ geo: geo(r), c: r.c, r: r.r })) }; }
+      S3[k] = { geo: geo(m.koerper), mats, lack: m.mats.findIndex(a => a.art === 'lack' && (!a.tex || a.toen)), b: m.b, h: m.h, arts: m.mats.map(a => a.art), raeder: m.raeder.map(r => ({ geo: geo(r), c: r.c, r: r.r })) }; }
   } catch (e) { console.warn('Detailmodelle nicht geladen – es bleiben die bisherigen', e); }
 }
 const psxNr = (m, col) => (((col >>> 0) % 9973) + (col >>> 16)) % m.t.length;
@@ -84,6 +84,30 @@ function modell3(type, col) {
     const raeder = sm.raeder.map(a => { const lenk = new THREE.Group(); lenk.position.set(a.c[0], a.c[1], a.c[2]); const w = new THREE.Mesh(a.geo, sm.mats); w.castShadow = true; lenk.add(w); mesh.add(lenk); return { w, lenk, vorn: a.c[0] > 0 && sp.kind !== 'bike', rr: a.r * sp.L * (0.9 + 0.1 * kb) }; }); mesh.position.y = STRASSE; mesh.userData.sf = { raeder }; mesh.userData.hoch = sm.h + STRASSE / (sp.L * (0.9 + 0.1 * kb)); return mesh; }
   const pm = P3[PSXM[type]]; if (pm) { const sp = SPECS[type], kb = Math.min(pm.b * sp.L, sp.Wd * 1.2) / (pm.b * sp.L), nr = psxNr(pm, col), mat = new THREE.MeshStandardMaterial({ map: PTEX[pm.t[nr]], roughness: 0.55, metalness: 0 }), mesh = new THREE.Mesh(pm.geo, mat); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; const raeder = pm.achsen.map(a => { const w = new THREE.Mesh(a.geo, mat); w.position.set(a.c[0], a.c[1], 0); w.castShadow = true; mesh.add(w); return w; }); mesh.position.y = STRASSE; mesh.userData.psx = { m: pm, nr, mat, raeder, rr: (pm.achsen[0] ? pm.achsen[0].r : 0.08) * sp.L }; mesh.userData.hoch = pm.h; return mesh; }
   return modellM(type, col);
+}
+/** Fernansicht eines Detailwagens: derselbe Wagen, nur grob – Ecken in einem Raster zusammengelegt, Farben aus Lack und Textur.
+ *  So sieht das Auto von weitem aus wie aus der Nähe und wechselt beim Näherkommen nicht die Gestalt. */
+const _bild = new Map(); let fernRest = null;
+function texFarbe(map) { if (!map || !map.image) return null; let b = _bild.get(map); if (!b) { try { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(map.image, 0, 0, 64, 64); b = x.getImageData(0, 0, 64, 64).data; } catch (e) { b = new Uint8ClampedArray(0); } _bild.set(map, b); } return b.length ? b : null; }
+const _lin = c => { c /= 255; return c < 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+function fernGeo(sm) {
+  if (sm.fern !== undefined) return sm.fern; const Z = 0.026, zellen = new Map(), P = [], C = [], N = [], tri = [[], []];
+  const nimm = (geo, off) => { const pos = geo.attributes.position, uv = geo.attributes.uv, ix = geo.index.array;
+    for (const g of geo.groups) { const art = sm.arts[g.materialIndex]; if (art === 'alpha') continue; const mat = sm.mats[g.materialIndex], istLack = g.materialIndex === sm.lack, bild = texFarbe(mat.map), kl = istLack ? 0 : 1, f = mat.map ? null : mat.color;
+      const ecke = i => { const x = pos.getX(i) + off[0], y = pos.getY(i) + off[1], z = pos.getZ(i) + off[2], key = kl + '|' + Math.round(x / Z) + '|' + Math.round(y / Z) + '|' + Math.round(z / Z); let k = zellen.get(key); if (k === undefined) { k = N.length; zellen.set(key, k); P.push(0, 0, 0); C.push(0, 0, 0); N.push(0); }
+        let r = 1, gr = 1, b = 1; if (art === 'glas') { r = 0.004; gr = 0.009; b = 0.014; } else if (bild && uv) { const u = ((uv.getX(i) % 1) + 1) % 1, w = ((uv.getY(i) % 1) + 1) % 1, o = (Math.min(63, Math.floor(w * 64)) * 64 + Math.min(63, Math.floor(u * 64))) * 4; r = _lin(bild[o]); gr = _lin(bild[o + 1]); b = _lin(bild[o + 2]); } else if (f) { r = f.r; gr = f.g; b = f.b; }
+        P[k * 3] += x; P[k * 3 + 1] += y; P[k * 3 + 2] += z; C[k * 3] += r; C[k * 3 + 1] += gr; C[k * 3 + 2] += b; N[k]++; return k; };
+      for (let i = g.start; i < g.start + g.count; i += 3) { const a = ecke(ix[i]), b = ecke(ix[i + 1]), c = ecke(ix[i + 2]); if (a !== b && b !== c && a !== c) tri[kl].push(a, b, c); } } };
+  nimm(sm.geo, [0, 0, 0]); for (const r of sm.raeder) nimm(r.geo, r.c);
+  for (let k = 0; k < N.length; k++) for (let j = 0; j < 3; j++) { P[k * 3 + j] /= N[k]; C[k * 3 + j] /= N[k]; }
+  // doppelte Dreiecke (gleiche drei Ecken) nur einmal
+  const eins = L => { const seh = new Set(), o = []; for (let i = 0; i < L.length; i += 3) { const a = L[i], b = L[i + 1], c = L[i + 2], key = [a, b, c].sort((x, y) => x - y).join(','); if (seh.has(key)) continue; seh.add(key); o.push(a, b, c); } return o; }, t0 = eins(tri[0]), t1 = eins(tri[1]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(new THREE.BufferAttribute(N.length > 65535 ? new Uint32Array(t0.concat(t1)) : new Uint16Array(t0.concat(t1)), 1)); g.addGroup(0, t0.length, 0); g.addGroup(t0.length, t1.length, 1); g.computeVertexNormals(); g.computeBoundingSphere(); g.userData.tri = (t0.length + t1.length) / 3;
+  return sm.fern = g;
+}
+function modellF(type, col) {
+  const sm = S3[SFM[type]]; if (!sm) return null; const g = fernGeo(sm), sp = SPECS[type], kb = Math.min(sm.b * sp.L, sp.Wd * 1.12) / (sm.b * sp.L); if (!fernRest) fernRest = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
+  const lack = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, roughness: 0.4, metalness: 0, side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, [lack, fernRest]); mesh.scale.set(sp.L, sp.L * (0.9 + 0.1 * kb), sp.L * kb); mesh.position.y = STRASSE; mesh.castShadow = true; mesh.userData.lack = lack; mesh.userData.sfern = true; return mesh;
 }
 /** Einfaches Modell – allein, wo es kein besseres gibt, und als Fernansicht der Detailwagen */
 function modellM(type, col) {
@@ -156,7 +180,7 @@ export function initActors(scene) {
 let FZID = 0;
 export function spawnVehicle(type, x, z, h, o = {}) {
   const spec = SPECS[type], col = o.col || pick(spec.cols, Math.random()), gg = carGeo(type, col), grp = new THREE.Group();
-  const m3 = modell3(type, col), body = m3 || new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights); if (m3) lights.visible = false; let fern = null; if (m3 && m3.userData.sf) { fern = modellM(type, col); if (fern) { fern.visible = false; grp.add(fern); } }
+  const m3 = modell3(type, col), body = m3 || new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights); if (m3) lights.visible = false; let fern = null; if (m3 && m3.userData.sf) { fern = modellF(type, col) || modellM(type, col); if (fern) { fern.visible = false; grp.add(fern); } }
   const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone);
   const n = spec.L > 6 ? 5 : 3, r = spec.Wd * 0.54, offs = []; for (let i = 0; i < n; i++) offs.push(-(spec.L / 2 - r) + (spec.L - 2 * r) * i / (n - 1));
   const v = { id: ++FZID, type, spec, col, x, z, h, vx: 0, vz: 0, av: 0, steer: 0, steerIn: 0, throttle: 0, brake: 0, hb: false, health: 100, driver: o.driver || null, ai: o.ai || null, grp, body, lights, cone, offs, cr: r, pristine: true, wreck: false, burn: 0, hitT: 9, sk: null, horn: false, roll: 0, fern };
@@ -381,7 +405,7 @@ function pedSnap(q) { const n = nearestAny(q.x, q.z); q.na = n; q.nb = n; if (!q
 function pedGoal(q) { const B = nodePos(q.nb); if (q.na === q.nb) return [B.x, B.z]; const A = nodePos(q.na), e = B.em.get(q.na), dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, o = (e ? (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) : 1) * q.side; return [B.x - dz / l * o, B.z + dx / l * o]; }
 export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.4 + Math.random() * 0.5, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
 export function knock(q, vx, vz, t = 7) { if (q.isPlayer) return; q.state = 'down'; q.t = t; q.vx = vx; q.vz = vz; }
-export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && !(q.state === 'wut' && r <= 16)) { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
+export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && q.state !== 'hol' && !(q.state === 'wut' && r <= 16)) { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
 function updatePeds(dt) {
   const P = G.player;
   for (let i = G.peds.length - 1; i >= 0; i--) {
@@ -393,7 +417,14 @@ function updatePeds(dt) {
     let sp = q.ws;
     if (q.state === 'wut') {      // wehrt sich: läuft dir nach und schlägt zurück
       q.t -= dt; const dx = P.x - q.x, dz = P.z - q.z, d = Math.hypot(dx, dz); if (q.t <= 0 || P.inVeh || P.dead || d > 40 || Innen.b) { q.state = 'flee'; q.t = 4; q.wut = false; q.h = Math.atan2(-dz, -dx); sp = 5.2; } else { q.h = Math.atan2(dz, dx); sp = d > 1.1 ? 4.8 : 0; q.hauT = (q.hauT || 0) - dt; if (q.hauP > 0) { q.hauP -= dt; if (q.hauP <= 0 && d < 1.9) { hurtPlayer(q.hauK ? 10 : 7); Sfx.play('ped'); G.shake = Math.max(G.shake || 0, 0.2); if (P.stun <= 0) { P.stun = 0.22; P.kx = dx / (d || 1) * 3; P.kz = dz / (d || 1) * 3; } } } else if (d < 1.5 && q.hauT <= 0) { q.hauT = 0.75 + Math.random() * 0.5; q.hauK = Math.random() < 0.3; q.hauP = q.hauK ? 0.3 : 0.2; q.akt = q.hauK ? { c: 'kreuz', t: 0.22, t0: 0.22, r: 1.8 } : { c: 'schlag', t: 0.12, t0: 0.12, r: 1.8 }; } }
+    } else if (q.state === 'hol') {      // dem wurde der Wagen geklaut: er rennt hinterher und holt ihn sich zurück, wenn er ihn erwischt
+      const v = q.auto, dx = v.x - q.x, dz = v.z - q.z, d = Math.hypot(dx, dz); q.t -= dt; q.holT -= dt; q.h = Math.atan2(dz, dx); sp = q.holT > 0 ? 0 : 6.4;
+      if (q.t <= 0 || d > 70 || v.wreck || !G.vehicles.includes(v) || (v.driver && v.driver !== 'player') || Innen.b) { q.mis = false; q.auto = null; q.state = 'flee'; q.t = 2; if (d > 30 && G.ev.ruf) G.ev.ruf(q, 'Wart nur, dich krie ich noch!'); }
+      else if (q.holT <= 0 && Math.hypot(v.vx, v.vz) < 5.5 && (() => { const c = Math.cos(v.h), s_ = Math.sin(v.h), lx = clamp(-dx * c - dz * s_, -v.spec.L / 2, v.spec.L / 2); return Math.hypot(-dx - c * lx, -dz - s_ * lx) < v.spec.Wd / 2 + 1.2; })()) {
+        if (v.driver === 'player') { const ch = Math.cos(v.h), sh = Math.sin(v.h), o = v.spec.Wd / 2 + 1.1; let x = v.x + sh * o, z = v.z - ch * o; if (blockedPoint(x, z)) { x = v.x - sh * o; z = v.z + ch * o; } P.inVeh = null; P.onFoot = true; P.x = x; P.z = z; P.vx = P.vz = 0; P.schnell = false; P.autoGas = false; P.stun = 0.9; P.kx = (x - v.x) * 2; P.kz = (z - v.z) * 2; G.ev.exit(v); G.shake = Math.max(G.shake || 0, 0.35); Sfx.play('ped'); G.ev.say('Der Besitzer hat dich aus dem Wagen gezerrt und fährt davon!', 3.5); }
+        Sfx.play('door'); const n = nearestNode(v.x, v.z), nb = neighbors(n[0], n[1]); v.throttle = 0; v.steerIn = 0; if (nb.length) { v.driver = 'ai'; v.ai = trafficAI(n, nb[Math.floor(Math.random() * nb.length)], 0, 15); v.ai.flee = 12; } else v.driver = null; G.peds.splice(i, 1); continue; }
     } else if (q.state === 'flee') { q.t -= dt; sp = 5.2; if (q.t <= 0) { q.state = 'walk'; pedSnap(q); } }
+    else if (q.geh) { const dx = q.geh.x - q.x, dz = q.geh.z - q.z, d = Math.hypot(dx, dz); q.h = Math.atan2(dz, dx); sp = d > 0.5 ? 2.9 : 0; }      // Anhalter geht zum Wagen
     else if (q.wait > 0) { q.wait -= dt; sp = 0; }
     else {
       if (q.nb === undefined) pedSnap(q);
@@ -440,7 +471,7 @@ function tryEnterExit() {
   for (const v of G.vehicles) { if (v.wreck || v.burn > 0) continue; const dx = p.x - v.x, dz = p.z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h), lx = clamp(dx * ch + dz * sh, -v.spec.L / 2, v.spec.L / 2), d = Math.hypot(dx - ch * lx, dz - sh * lx) - v.spec.Wd / 2; if (d < 2.3 && d < bd) { bd = d; best = v; } }
   if (!best) return; const v = best;
   if (v.driver && Math.hypot(v.vx, v.vz) > 6) { G.ev.say('Der fährt zu schnell – stell dich ihm in den Weg.', 2); return; }
-  if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), q = spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; addCrime(v.driver === 'cop' ? 30 : 4); scare(v.x, v.z, 12); G.stats.jacked++; }
+  if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), q = spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; if (v.driver === 'ai' && !v.mission && Math.random() < 0.6) { q.state = 'hol'; q.t = 16; q.auto = v; q.mis = true; q.holT = 1.7; if (G.ev.ruf) G.ev.ruf(q, pick(['Halt! Dat isch mei Auto!', 'Ei, bischte noch ze redde? Raus do!', 'Dat isch mei Kischt, du Lumbes!'], Math.random())); } addCrime(v.driver === 'cop' ? 30 : 4); scare(v.x, v.z, 12); G.stats.jacked++; }
   enterVehicle(v);
 }
 /* ---------------- Waffen: Fäuste, Baseballschläger, Pistole, Schrotflinte, Maschinenpistole ---------------- */
@@ -557,8 +588,15 @@ function spawnTraffic(force) {
 }
 /* Abgestellte Wagen stehen nicht mehr am Fahrbahnrand, sondern quer auf einer gepflasterten Einfahrt vor einem Haus – dort kann man sie holen, und die Straße bleibt frei */
 let einfMat = null, einfGeo = null; const einfahrten = new Map();
-function einfahrt(key, x, z, h, lang) { if (einfahrten.has(key) || !G.scene) return; einfMat = einfMat || new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); einfGeo = einfGeo || new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(einfGeo, einfMat); m.scale.set(lang, 1, 3.3); m.position.set(x, 0.05 + boden(x, z), z); m.rotation.order = 'YXZ'; m.rotation.y = -h; if (Hoehe.an) { const n = hFlach(x, z, { x: 0, z: 0 }), c = Math.cos(h), s = Math.sin(h); m.rotation.z = Math.atan(n.x * c + n.z * s); m.rotation.x = -Math.atan(-n.x * s + n.z * c); } m.receiveShadow = true; G.scene.add(m); einfahrten.set(key, m); }
+function einfahrt(key, x, z, h, lang) { if (einfahrten.has(key)) return einfahrten.get(key) !== 0; if (!G.scene) return true; einfMat = einfMat || new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); einfGeo = einfGeo || new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  if (!Hoehe.an) { const m = new THREE.Mesh(einfGeo, einfMat); m.scale.set(lang, 1, 3.3); m.position.set(x, 0.05, z); m.rotation.y = -h; m.receiveShadow = true; G.scene.add(m); einfahrten.set(key, m); return true; }
+  // am Hang: eine fast ebene Platte (höchstens 10 % Gefälle), die überall über dem Gelände liegt, mit Stützmauer an den Seiten – der Wagen steht darauf statt schräg im Hang
+  const c = Math.cos(h), s = Math.sin(h), hl = lang / 2, hw = 1.75, t0 = hy(x - c * hl, z - s * hl), t1 = hy(x + c * hl, z + s * hl), sl = clamp((t1 - t0) / lang, -0.1, 0.1); let hm = -1e9, tief = 1e9;
+  for (let i = 0; i <= 6; i++) for (const w of [-hw, 0, hw]) { const u = -hl + lang * i / 6, t = hy(x + c * u - s * w, z + s * u + c * w); hm = Math.max(hm, t - sl * u); tief = Math.min(tief, t); } hm += 0.07;
+  if (hm - sl * hl - t0 > 0.25 || Math.max(hm + sl * hl, hm - sl * hl) - tief > 0.9) { einfahrten.set(key, 0); return false; }      // Stufe zur Straße oder Mauer zu hoch: hier parkt niemand
+  const P = (u, w, y) => [x + c * u - s * w, y, z + s * u + c * w], o = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([u, w]) => P(u, w, hm + sl * u)), un = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([u, w]) => P(u, w, tief - 0.4)), v = [], f = (a, b, d) => v.push(...a, ...b, ...d);
+  f(o[0], o[2], o[1]); f(o[0], o[3], o[2]); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; f(o[i], o[j], un[j]); f(o[i], un[j], un[i]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, einfMat); m.material.side = THREE.DoubleSide; m.receiveShadow = true; G.scene.add(m); padNeu({ x, z, c, s, hl, hw, hm, sl }); einfahrten.set(key, m); return true; }
 function updateParked(force) {
   const p = G.player;
   const weit = Math.max(125, G.viewR + 45);
@@ -573,7 +611,7 @@ function updateParked(force) {
       if (!frei || W.aufFahrbahn(x, z, L / 2 + 1.5)) { slotState.set(key, 0); continue; }
       let haus = false; for (let a = po + L / 2 + 1.5; a <= po + L / 2 + 26 && !haus; a += 2) for (const q of [0, -5, 5]) if (blockedPoint(bx + nx * a + e.dx * q, bz + nz * a + e.dz * q)) { haus = true; break; }
       if (!haus) { slotState.set(key, 0); continue; }      // nur wo wirklich ein Haus dahinter steht
-      const h = Math.atan2(nz, nx) + (hsh > 0.45 ? Math.PI : 0); einfahrt(key, bx + nx * (rand + (L + 1.6) / 2 - 0.5), bz + nz * (rand + (L + 1.6) / 2 - 0.5), Math.atan2(nz, nx), L + 1.6);
+      const h = Math.atan2(nz, nx) + (hsh > 0.45 ? Math.PI : 0); if (!einfahrt(key, bx + nx * (rand + (L + 1.6) / 2 - 0.5), bz + nz * (rand + (L + 1.6) / 2 - 0.5), Math.atan2(nz, nx), L + 1.6)) { slotState.set(key, 0); continue; }
       const v = spawnVehicle(t, x, z, h + (hsh - 0.5) * 0.05, { col: pick(SPECS[t].cols, hash(k, e.a, e.b)) }); v.slot = key; slotState.set(key, 1);
     }
   }
@@ -673,7 +711,7 @@ export function syncVisuals() {
   const night = G.night > 0.35, fl = Math.floor(G.t * 7) % 2, radDt = clamp(G.t - radT, 0, 0.1), kx = G.camera ? G.camera.position.x : G.player.x, kz = G.camera ? G.camera.position.z : G.player.z, nah2 = NAH() * NAH(); radT = G.t;
   for (const v of G.vehicles) {
     v.grp.position.set(v.x, boden(v.x, v.z), v.z); v.grp.rotation.y = -v.h; if (Hoehe.an) { const c = Math.cos(v.h), s = Math.sin(v.h), L2 = v.spec.L * 0.32, B2 = v.spec.Wd * 0.4, hv = boden(v.x + c * L2, v.z + s * L2), hh = boden(v.x - c * L2, v.z - s * L2), hr = boden(v.x - s * B2, v.z + c * B2), hl = boden(v.x + s * B2, v.z - c * B2), nick = Math.atan2(hv - hh, 2 * L2), kipp = -Math.atan2(hr - hl, 2 * B2), k = Math.min(1, radDt * 12); v.nick = (v.nick || 0) + (nick - (v.nick || 0)) * k; v.kipp = (v.kipp || 0) + (kipp - (v.kipp || 0)) * k; v.grp.rotation.z = v.nick; v.grp.rotation.x = v.kipp; v.grp.position.y = (hv + hh + hr + hl) / 4; }      // der Wagen liegt mit allen vier Rädern auf dem Hang
-    { const sf = v.body.userData.sf; if (v.fern) { const nah = v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.kaputt ? 1.4 : v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
+    { const sf = v.body.userData.sf; if (v.fern) { const nah = G.fernTest ? G.fernTest < 0 : v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.kaputt ? 1.4 : v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
     if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();

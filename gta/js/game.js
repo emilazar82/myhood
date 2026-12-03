@@ -163,7 +163,7 @@ export function initGame() {
   mini.addEventListener('pointerdown', e => { e.stopPropagation(); In.press.map = true; }); $('mapov').addEventListener('pointerdown', () => { In.press.map = true; });
 }
 let strT = 0, strN = '';
-export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Folge dem Pfeil zum türkisen Kreis: dein erster Auftrag führt nach Hammerstein. Jedes Haus ist offen – lauf einfach in die Tür.', 9); lastDist = districtAt(G.player.x, G.player.z); }
+export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.player.x, G.player.z), 'gold'); say('Folge der blauen Linie zum türkisen Kreis: dein erster Auftrag führt nach Hammerstein. Jedes Haus ist offen – lauf einfach in die Tür.', 9); lastDist = districtAt(G.player.x, G.player.z); }
 function drawBlip(c, x, y, col, ch, r = 5) { c.fillStyle = '#000'; c.beginPath(); c.arc(x, y, r + 1.5, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (ch) { c.fillStyle = '#000'; c.font = `700 ${r * 1.5}px Rubik,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, x, y + 0.5); } }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function drawMini() {
@@ -206,11 +206,12 @@ function ortsZeile(p, viertel) {
 let fu2T = 0, fuT = 0, fuZ = null, fuP = null, fuF = false, routeM = null, routeP = null;
 // Routenlinie wie beim Navi: blaues Band auf dem Weg, den die Führung berechnet hat
 function routeZeigen(pfad) {
-  routeP = pfad; if (!routeM) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(160 * 6 * 3), 3)); routeM = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2f9bff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide })); routeM.frustumCulled = false; routeM.renderOrder = 3; G.scene.add(routeM); }
+  routeP = pfad; const NS = 700; if (!routeM) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NS * 6 * 3), 3)); routeM = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2f9bff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); routeM.frustumCulled = false; routeM.renderOrder = 3; G.scene.add(routeM); }
   if (!pfad || pfad.length < 2) { routeM.visible = false; return; }
-  const A = routeM.geometry.attributes.position.array, b = 0.75, y = 0.16; let k = 0;
-  for (let i = 1; i < pfad.length && i <= 159; i++) { const a = pfad[i - 1], c = pfad[i]; let dx = c[0] - a[0], dz = c[1] - a[1]; const l = Math.hypot(dx, dz); if (l < 0.3) continue; dx /= l; dz /= l; const nx = -dz * b, nz = dx * b, ax = a[0] - dx * b * 0.6, az = a[1] - dz * b * 0.6, cx = c[0] + dx * b * 0.6, cz = c[1] + dz * b * 0.6;
-    for (const [x, z] of [[ax + nx, az + nz], [ax - nx, az - nz], [cx + nx, cz + nz], [ax - nx, az - nz], [cx - nx, cz - nz], [cx + nx, cz + nz]]) { A[k++] = x; A[k++] = y; A[k++] = z; } }
+  const A = routeM.geometry.attributes.position.array, b = 0.75, hh = W.h || (() => 0); let k = 0, n = 0;      // das Band liegt auf dem Gelände: lange Stücke werden geteilt, damit es Kuppen und Senken folgt
+  for (let i = 1; i < pfad.length && i <= 159 && n < NS; i++) { const a = pfad[i - 1], c = pfad[i]; let dx = c[0] - a[0], dz = c[1] - a[1]; const l = Math.hypot(dx, dz); if (l < 0.3) continue; dx /= l; dz /= l; const nx = -dz * b, nz = dx * b, teile = Math.min(24, Math.max(1, Math.ceil(l / 7)));
+    for (let t = 0; t < teile && n < NS; t++, n++) { const u0 = t ? l * t / teile : -b * 0.6, u1 = t === teile - 1 ? l + b * 0.6 : l * (t + 1) / teile, ax = a[0] + dx * u0, az = a[1] + dz * u0, cx = a[0] + dx * u1, cz = a[1] + dz * u1;
+      for (const [x, z] of [[ax + nx, az + nz], [ax - nx, az - nz], [cx + nx, cz + nz], [ax - nx, az - nz], [cx - nx, cz - nz], [cx + nx, cz + nz]]) { A[k++] = x; A[k++] = hh(x, z) + 0.2; A[k++] = z; } } }
   routeM.geometry.attributes.position.needsUpdate = true; routeM.geometry.setDrawRange(0, k / 3); routeM.visible = k > 0;
 }      // Zielpfeil folgt den Straßen (und damit den Brücken), nicht der Luftlinie
 export function updateHud(dt) {

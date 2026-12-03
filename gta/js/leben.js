@@ -1,7 +1,7 @@
 // myhood – Stadtleben: die Nahe als Hindernis, Einkaufen an der Theke, Bank, eigenes Zuhause, Edelsteine, Wetter, Zeugen, Sprachausgabe
 import { THREE, G, clamp, hash, In } from './core.js';
 import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
-import { W, curbNear, edgesNear, nodePos } from './world.js';
+import { W, curbNear, edgesNear, nodePos, districtAt } from './world.js';
 import { Innen, typVon, istDoener, hausName } from './innen.js';
 import { say, big, addMoney, addMarker, delMarker, objective, S, speichern } from './game.js';
 import { Auftrag } from './auftrag.js';
@@ -135,7 +135,7 @@ function zeuge(x, z, r) {
 /* ---------------- Sprachausgabe für Auftraggeber (wenn das Gerät Deutsch vorlesen kann) ---------------- */
 export function sprich(t) { try { if (!Sfx.on || !('speechSynthesis' in window) || S.stumm) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[„“"]/g, '')); u.lang = 'de-DE'; u.rate = 1.05; u.volume = 0.9; speechSynthesis.speak(u); } catch (e) { } }
 
-Leben.init = function () { stimmenLaden(); wasserBau(); hausInit(); for (const o of W.buildings) if (HAENDLER.test(o.n || '')) addMarker(o.x + (o.Dc / 2 + 2) * o.sR, o.z + (o.Dc / 2 + 2) * o.cR, 0xff3040, 1.1, { blip: 'W' }); G.ev.zeuge = zeuge; G.nass = 1; G.dichte = 1; };
+Leben.init = function () { stimmenLaden(); wasserBau(); hausInit(); for (const o of W.buildings) if (HAENDLER.test(o.n || '')) addMarker(o.x + (o.Dc / 2 + 2) * o.sR, o.z + (o.Dc / 2 + 2) * o.cR, 0xff3040, 1.1, { blip: 'W' }); G.ev.zeuge = zeuge; G.ev.ruf = blase; G.nass = 1; G.dichte = 1; };
 Leben.update = function (dt) { const p = G.player; if (!p || p.dead) return; wasser(p); theke(p); zuhause(p); hausAus(); wetter(dt); blasen(dt); };
 
 /* ---------------- Fußballspiel auf dem Hammersteiner Platz ---------------- */
@@ -228,3 +228,54 @@ const upd1 = Leben.update;
 Leben.update = function (dt) { upd1(dt); klang(dt); };
 if (typeof window !== 'undefined') window.__Leben = Leben;
 G.imWasser = imWasser;
+
+
+/* ---------------- Anhalter: ab und zu fragt jemand am Straßenrand auf Platt, ob du ihn mitnimmst ---------------- */
+const AH = { t: 28, ph: 0, q: null, e: null };
+const AH_FRAGE = ['Ei gude! Haschte noch e Plätzje frei? Ich muss noh {z}.', 'Heer mol, kannschte mich mitholle? Ich muss noh {z}, un de Bus isch fott.', 'Meeschter, nemmschte mich e Stick mit? Bis {z} – mei Fieß dun mer so weh.', 'Ei, fahrschte zufällig Richtung {z}? Nemm mich mit, ich gewwe dir aach wat.', 'Halt emol! Ich muss dringend noh {z}. Holschte mich mit?'];
+const AH_JA = ['Dat isch awwer lieb vun dir! Ich kumme.', 'Ei subber, do hann ich awwer Glick!', 'Merci! Ich mach mich aach ganz dinn.'], AH_NEE = ['Dann halt nit. Mach’s gut un loss dich nit ärjere!', 'Wat nix koscht, dat isch aa nix.', 'Ich muss widder weider, mir sehn uns!'];
+const AH_DANK = ['Scheene Gruß deheim, gell?', 'Ich muss widder weider, mir sehn uns!', 'Mach’s gut un loss dich nit ärjere!'], AH_ANGST = ['Basch uff, wo de hinstolperscht!', 'Mach kää Fisimatente!', 'Do kriehscht jo de Pimpernell!'];
+const zufall = L => L[Math.floor(Math.random() * L.length)];
+function ahBau() {
+  const st = document.createElement('style'); st.textContent = '#anh{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:min(430px,calc(100% - 36px));background:rgba(16,14,12,.9);border:2px solid #ffc93c;border-radius:14px;padding:10px 12px 12px;z-index:6;pointer-events:auto;text-shadow:none;font:600 14px/1.35 Rubik,sans-serif;color:#fff}#anh.hide{display:none}#anh b{display:block;color:#ffc93c;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px}#anh p{margin:0 0 9px}#anh button{display:block;width:100%;margin-top:6px;padding:8px 10px;border-radius:9px;border:0;background:#fffdf4;color:#1a1612;font:700 13.5px Rubik,sans-serif;text-align:left;cursor:pointer}#anh button i{font-style:normal;display:inline-block;min-width:20px;height:20px;line-height:20px;margin-right:8px;border-radius:5px;background:#1a1612;color:#ffc93c;text-align:center;font-size:12px}#anh button:hover{background:#ffe9a8}body.touch #anh{top:12%}';
+  document.head.appendChild(st); const e = AH.e = document.createElement('div'); e.id = 'anh'; e.className = 'hide'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'Jemand möchte mitgenommen werden'); document.getElementById('hud').appendChild(e);
+  e.addEventListener('pointerdown', ev => { const b = ev.target.closest('button'); if (b) { ev.preventDefault(); ev.stopPropagation(); ahAntwort(+b.dataset.a); } });
+  addEventListener('keydown', ev => { if (AH.ph !== 1 || ev.repeat) return; const a = { Digit1: 1, Numpad1: 1, KeyJ: 1, Digit2: 2, Numpad2: 2, Digit3: 3, Numpad3: 3, KeyN: 3 }[ev.code]; if (!a || (a === 2 && AH.gehandelt)) return; ev.stopImmediatePropagation(); ev.preventDefault(); ahAntwort(a); }, true);
+}
+function ahZeig(text) { const e = AH.e; e.innerHTML = `<b>${AH.q.stil && AH.q.stil.w ? 'Passantin' : 'Passant'} am Straßenrand · ${AH.m} m · ${AH.lohn} €</b><p></p><button data-a="1"><i>1</i>Ei jo, hupp enin!</button>${AH.gehandelt ? '' : '<button data-a="2"><i>2</i>Wat springt dann debei raus?</button>'}<button data-a="3"><i>3</i>Nää, ich hann kää Zeit.</button>`; e.querySelector('p').textContent = '„' + text + '“'; e.classList.remove('hide'); }
+function ahEnde(still) { const q = AH.q; if (AH.e) AH.e.classList.add('hide'); if (AH.m_) { delMarker(AH.m_); AH.m_ = null; } if (G.nav && G.nav.anh) G.nav = null; if (AH.ph >= 2 && !Auftrag.akt) objective(''); if (q) { q.mis = false; q.geh = null; if (q.wait > 3) q.wait = 0.5; } AH.ph = 0; AH.q = null; AH.gehandelt = false; AH.t = still ? 25 : 80 + Math.random() * 90; }
+function ahAntwort(a) {
+  const q = AH.q; if (AH.ph !== 1 || !q) return;
+  if (a === 1) { say('Du: „Ei jo, hupp enin!“ – Halt an und lass ' + (q.stil.w ? 'sie' : 'ihn') + ' einsteigen.', 4); blase(q, zufall(AH_JA)); AH.e.classList.add('hide'); AH.ph = 2; q.wait = 0; Sfx.play('ok'); }
+  else if (a === 2) { AH.gehandelt = true; if (Math.random() < 0.3) { say('Du: „Wat springt dann debei raus?“', 3); blase(q, 'Geizkrage! Dann laaf ich liewer.'); ahEnde(); } else { AH.lohn = Math.round(AH.lohn * 1.35) + 2; say('Du: „Wat springt dann debei raus?“', 3); const t = `Na gut, ${AH.lohn} Euro – awwer dann fahr aach orndlich!`; blase(q, t); ahZeig(t); AH.fT = 12; } }
+  else { say('Du: „Nää, ich hann kää Zeit.“', 3); blase(q, zufall(AH_NEE)); ahEnde(); }
+}
+function ahZiel(p) { const L = (W.data.orte || []).filter(o => o.n && o.n.length > 3 && /[a-zäöü]/.test(o.n)); for (let i = 0; i < 60 && L.length; i++) { const o = L[Math.floor(Math.random() * L.length)], d = Math.hypot(o.x - p.x, o.z - p.z); if (d < 650 || d > 2700) continue; const c = curbNear(o.x, o.z, 1.7); if (Math.hypot(c.x - o.x, c.z - o.z) > 120) continue; return { x: c.x, z: c.z, n: o.n, d }; } return null; }
+function anhalter(dt) {
+  const p = G.player, v = p.inVeh; if (!AH.e) ahBau();
+  if (AH.ph === 0) {
+    if (!v || v.spec.still || v.fq || v.rider || Auftrag.akt || G.wanted > 0 || Innen.b || G.taxi || v.mission) return; AH.t -= dt; if (AH.t > 0) return; AH.t = 1.2; const sp = Math.hypot(v.vx, v.vz); if (sp > 26) return;
+    let b = null, bd = 20 * 20; for (const q of G.peds) { if (q.isPlayer || q.innen || q.mis || q.state !== 'walk' || q.geh) continue; const dx = q.x - p.x, dz = q.z - p.z, d = dx * dx + dz * dz; if (d < bd && d > 9 && (sp < 3 || dx * v.vx + dz * v.vz > 0)) { bd = d; b = q; } } if (!b) return;
+    const z = ahZiel(p); if (!z) { AH.t = 20; return; } if (!b.stil) b.stil = stilAus(1 + Math.floor(Math.random() * 1e9), b.c0, b.c2);
+    AH.q = b; AH.ph = 1; AH.ziel = z; AH.m = Math.round(z.d / W.data.sc / 10) * 10; AH.lohn = Math.round(6 + z.d / W.data.sc / 45); AH.gehandelt = false; AH.fT = 14; b.mis = true; b.wait = 99; b.h = Math.atan2(p.z - b.z, p.x - b.x);
+    const t = zufall(AH_FRAGE).replace('{z}', z.n); blase(b, t); ahZeig(t); Sfx.play('ok'); return;
+  }
+  const q = AH.q, z = AH.ziel;
+  if (AH.ph === 1) { AH.fT -= dt; q.h = Math.atan2(p.z - q.z, p.x - q.x); if (q.state !== 'walk' || !v || Math.hypot(q.x - p.x, q.z - p.z) > 75 || AH.fT <= 0) { if (q.state === 'walk' && v) blase(q, 'Dann halt nit!'); ahEnde(true); } return; }
+  if (AH.ph === 2) {      // er kommt zum Wagen und steigt ein, sobald du stehst
+    if (!v || q.state !== 'walk' || v.wreck || Math.hypot(q.x - p.x, q.z - p.z) > 80) { if (q.state === 'walk') blase(q, 'Dann halt nit!'); ahEnde(true); return; }
+    const sx = -Math.sin(v.h), sz = Math.cos(v.h), seite = (q.x - v.x) * sx + (q.z - v.z) * sz > 0 ? 1 : -1, ab = v.spec.Wd / 2 + 0.9; q.geh = { x: v.x + sx * seite * ab, z: v.z + sz * seite * ab }; q.wait = 0; objective('Halt an – dein Fahrgast steigt ein.');
+    if (Math.hypot(q.x - q.geh.x, q.z - q.geh.z) < 1.3 && Math.hypot(v.vx, v.vz) < 2) { const i = G.peds.indexOf(q); if (i >= 0) G.peds.splice(i, 1); q.geh = null; AH.ph = 3; AH.v = v; AH.h0 = v.health; AH.schreck = 0; AH.raus = 0; AH.sitz = { x: v.x, z: v.z, stil: q.stil, sv: q.sv, c0: q.c0, c2: q.c2 }; Sfx.play('door'); AH.m_ = addMarker(z.x, z.z, 0xffc93c, 2.4, { blip: 'A', big: true }); if (!G.nav) G.nav = { x: z.x, z: z.z, name: z.n, anh: true }; say(`Bring ${q.stil.w ? 'sie' : 'ihn'} zu „${z.n}“ in ${districtAt(z.x, z.z)} – ${AH.m} m, ${AH.lohn} € Spritgeld.`, 5); }
+    return;
+  }
+  // Fahrt
+  const w = AH.v, s = AH.sitz; s.x = w.x; s.z = w.z; if (!Auftrag.akt) objective(`Fahrgast nach „${z.n}“ (${Math.round(Math.hypot(z.x - w.x, z.z - w.z) / W.data.sc / 10) * 10} m)`);
+  const raus = (text, zahlt) => { const sx = -Math.sin(w.h), sz = Math.cos(w.h), c = curbNear(w.x, w.z, 1.7), seite = (c.x - w.x) * sx + (c.z - w.z) * sz > 0 ? 1 : -1, ab = w.spec.Wd / 2 + 1; q.x = w.x + sx * seite * ab; q.z = w.z + sz * seite * ab; q.h = Math.atan2(-sz * seite, -sx * seite); q.state = 'walk'; q.nb = undefined; q.sp = 0; q.vx = q.vz = 0; q.wait = 2.5; G.peds.push(q); Sfx.play('door'); blase(q, text); if (zahlt > 0) { addMoney(zahlt); Sfx.play('cash'); S.done.anhalter = (S.done.anhalter || 0) + 1; speichern(); } ahEnde(); };
+  if (w.wreck || !G.vehicles.includes(w)) { raus('Do laaf ich liewer!', 0); say('Dein Fahrgast ist ausgestiegen – kein Geld.', 3); return; }
+  if (p.inVeh !== w) { AH.raus += dt; if (AH.raus > 7 || Math.hypot(p.x - w.x, p.z - w.z) > 30) { raus('Ei, wo willschte dann hin? Do laaf ich liewer!', 0); say('Du hast deinen Fahrgast stehen lassen – kein Geld.', 3); } return; } AH.raus = 0;
+  if (w.health < AH.h0 - 4) { AH.schreck++; AH.lohn = Math.max(3, Math.round(AH.lohn * 0.8)); blase(s, zufall(AH_ANGST)); } AH.h0 = w.health;
+  if (Math.hypot(z.x - w.x, z.z - w.z) < 24 && Math.hypot(w.vx, w.vz) < 2.5) { const n = AH.lohn; raus(zufall(AH_DANK), n); say(AH.schreck ? `Angekommen. ${n} € – für die Beulen gab es Abzug.` : `Angekommen: „${z.n}“. ${n} € Spritgeld – merci!`, 4); }
+}
+const upd2 = Leben.update;
+Leben.update = function (dt) { upd2(dt); const p = G.player; if (p && !p.dead) anhalter(dt); else if (AH.ph) ahEnde(true); };
+Leben.AH = AH;
