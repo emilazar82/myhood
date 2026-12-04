@@ -22,7 +22,7 @@ export const SPECS = {
   kombi: { name: 'Hunsrück Kombi', kind: 'hatch', L: 4.7, Wd: 1.76, mass: 1350, max: 36, acc: 8, grip: 15, steer: 2.4, val: 11, cols: [0x2f5fa8, 0xbfc5cb, 0x39424e, 0x8a2f2f, 0xf4f4f0] },
   van: { name: 'Transporter', kind: 'van', L: 5.2, Wd: 1.95, mass: 2100, max: 30, acc: 6, grip: 13, steer: 2.1, val: 13, zaeh: 0.7, cols: [0xf4f4f0, 0xf4f4f0, 0xd9a21e, 0x2f6fd0, 0x8b9097] },
   cabrio: { name: 'Nahe Cabrio', kind: 'cabrio', L: 4.2, Wd: 1.72, mass: 1050, max: 46, acc: 12, grip: 19, steer: 2.9, val: 38, cols: [0xc21d2b, 0xf5f5f5, 0x1b1b1f, 0x1f5fa8, 0xd4a017] },
-  oldi: { name: 'Oldtimer', kind: 'sedan', L: 4.6, Wd: 1.7, mass: 1300, max: 24, acc: 4.5, grip: 12, steer: 2.2, val: 55, cols: [0x7fb7a8, 0xe9d9a6, 0x8a1f1f, 0x1c1c1f, 0xd7b9c4] },
+  oldi: { name: 'Maureen ’67', kind: 'sport', L: 4.2, Wd: 1.8, mass: 1100, max: 46, acc: 11, grip: 17, steer: 2.5, val: 95, cols: [0x7fb7a8, 0xe9d9a6, 0x8a1f1f, 0x1c1c1f, 0xd7b9c4] },
   traktor: { name: 'Traktor', kind: 'tractor', L: 3.8, Wd: 1.9, mass: 3200, max: 13, acc: 5, grip: 14, steer: 2.4, val: 16, zaeh: 0.4, cols: [0x2e7d32, 0xc62828, 0x1f5fa8] },
   motorrad: { name: 'Motorrad', kind: 'bike', sub: 'motorrad', L: 2.15, Wd: 0.75, mass: 240, max: 60, acc: 19, grip: 20, steer: 3.1, val: 22, zaeh: 2.2, cols: [0x16171a, 0xc21d2b, 0x1f5fa8, 0xf2b01e, 0x2e7d32] },
   roller: { name: 'Roller', kind: 'bike', sub: 'roller', L: 1.8, Wd: 0.7, mass: 130, max: 24, acc: 8, grip: 15, steer: 3.4, val: 5, zaeh: 2.2, cols: [0x9fd3c7, 0xe9dfb0, 0xc21d2b, 0xf4f4f0, 0x6fa8dc] },
@@ -53,7 +53,7 @@ async function ladeAutos2() {
 }
 /* ---- Detailmodelle mit vier einzelnen Rädern (Low-Poly-Autos von Daniel Zhabotinsky, CC-BY 4.0, sketchfab.com/DanielZhabotinsky), aus autos3.json; höchster Vorrang ---- */
 const STRASSE = 0.09;      // Höhe der Fahrbahn über null: die Räder stehen darauf, nicht darin
-const SFM = { paykar: 'Murphy', soren: 'Tozzo', parsa: 'Phoenix', saba: 'Kiri', mini: 'Kiri', kombi: 'Kombi', taxi: 'Taxi', vanet: 'Pickup', alborz: 'Canyon', gt: 'Stinger', van: 'Van', khavar: 'Pritsche', polis: 'Streife', polis2: 'Thunder', cabrio: 'Roadster', fahrrad: 'Rad', escooter: 'EScooter', roller: 'Vespa', motorrad: 'Chopper' }, S3 = {};
+const SFM = { oldi: 'Maureen', paykar: 'Murphy', soren: 'Tozzo', parsa: 'Phoenix', saba: 'Kiri', mini: 'Kiri', kombi: 'Kombi', taxi: 'Taxi', vanet: 'Pickup', alborz: 'Canyon', gt: 'Stinger', van: 'Van', khavar: 'Pritsche', polis: 'Streife', polis2: 'Thunder', cabrio: 'Roadster', fahrrad: 'Rad', escooter: 'EScooter', roller: 'Vespa', motorrad: 'Chopper' }, S3 = {};
 const NAH = () => (G.isTouch ? 120 : 260);      // bis hierhin das Detailmodell, dahinter das einfache – ein Detailwagen hat gut 12 000 Dreiecke
 async function ladeAutos3() {
   try { const d = await (await fetch('autos3.json')).json(), by = s => { const r = atob(s), u = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) u[i] = r.charCodeAt(i); return u; }, tx = u => new Promise(ok => new THREE.TextureLoader().load(u, x => { x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.flipY = false; ok(x); }, undefined, () => ok(null)));
