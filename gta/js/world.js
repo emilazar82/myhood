@@ -321,7 +321,7 @@ export function buildWorld(scene) {
     }
   }
   { const Z = wahrZonen(D); if (Z.length) D.fels = (D.fels || []).filter(f => !Z.some(z => Math.hypot(f[0] - z.x, f[1] - z.z) < z.r)); }
-  for (const f of D.fels || []) addCircle(f[0], f[1], f[2] * 0.42);
+  if (!Hoehe.an) for (const f of D.fels || []) addCircle(f[0], f[1], f[2] * 0.42);      // die Felsblöcke deuteten in der flachen Welt Steilhänge an; mit echtem Gelände entfallen sie
   for (const t of D.baeume) if (!blockedPoint(t[0], t[1])) tree(t[0], t[1], t[2], 0.9 + R() * 0.5);
 
   /* ---- Ampeln an großen Kreuzungen ---- */
@@ -502,7 +502,7 @@ float bGlass = 0.; vec3 bEmis = vec3(0.);
   }
 
   /* ---- Fels: Steilhänge aus dem Geländemodell als Blöcke; Hangschattierung über dem flachen Boden ---- */
-  const FE = (D.fels || []).map(f => ({ x: f[0], z: f[1], f })); if (FE.length) {
+  const FE = HO ? [] : (D.fels || []).map(f => ({ x: f[0], z: f[1], f })); if (FE.length) {
     const fgeo = new THREE.CylinderGeometry(0.36, 0.62, 1, 6).translate(0, 0.5, 0), fmat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), FC = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62, 0x86796a];
     for (const L of kacheln(FE)) { const fm = new THREE.InstancedMesh(fgeo, fmat, L.length); L.forEach((e, i) => { const f = e.f, h = Math.round(f[0] * 3 + f[1]); mt.makeRotationY(f[4]).scale(bs.set(f[2], f[3], f[2])).setPosition(f[0], 0, f[1]); fm.setMatrixAt(i, mt); fm.setColorAt(i, col.set(pick(FC, hash(h, 5))).multiplyScalar(0.85 + hash(h, 9) * 0.3)); }); fm.castShadow = fm.receiveShadow = true; fm.computeBoundingSphere(); scene.add(fm); }
   }

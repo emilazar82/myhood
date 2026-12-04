@@ -1,6 +1,7 @@
 /* Wahrzeichen von Oberstein als handgebaute Modelle: Felsenkirche in der Felswand, Burg Bosselstein darüber, Schloss Oberstein.
    Stufe WAHR: 1 = Kirche als Modell vor der Felswand, 2 = Kirche erhöht in der Wand mit Tunnelzugang, 3 = zusätzlich Burgruine und Schloss. */
 import { THREE, WAHR, hash } from './core.js';
+import { Hoehe, hy } from './hoehe.js';
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...o });
 const PUTZ = mat(0xf2efe6), SCHIEFER = mat(0x4f5966, { roughness: 0.7 }), STEIN = mat(0x9c9182), STEIN2 = mat(0x857b6e), DUNKEL = mat(0x15181d), GLAS = mat(0x27364a, { roughness: 0.3 }), HOLZ = mat(0x5a4030), PFLASTER = mat(0xd2cbbb), WIESE = mat(0x5f8a3e, { roughness: 1 }), KIES = mat(0xb9ad94, { roughness: 1 });
@@ -72,16 +73,17 @@ export function wahrBauen(scene, W, addOBB) {
     kirche(nah, y0);
     const c = Math.cos(k.r), s = Math.sin(k.r), welt = (lx, lz) => [k.x + lx * c + lz * s, k.z - lx * s + lz * c];
     const dx = (k.Dc / 2) * k.sR, dz = (k.Dc / 2) * k.cR, tx = dx * c - dz * s;                                              // Tür im Rahmen der Kirche (Stadtseite)
-    nische(fern, 54, hd + (WAHR > 1 ? 9 : 5), -hd - 40, 20, hd + 3, [y0 + 5, y0 + 9, y0 + 13, y0 + 17, y0 + 21, y0 + 24], 5);                    // Felswand, die die Kirche von hinten und von den Seiten umschließt
-    addOBB(...welt(0, -hd - 22), 108, 36, k.r); for (const sx of [-1, 1]) addOBB(...welt(sx * 38, 2), 32, k.d + 14, k.r);
+    const HO = Hoehe.an;      // mit echtem Gelände steht der wirkliche Hang hinter der Kirche: keine gebaute Felswand, keine Wiesenplatte (die flimmerte gegen das Gelände)
+    if (!HO) nische(fern, 54, hd + (WAHR > 1 ? 9 : 5), -hd - 40, 20, hd + 3, [y0 + 5, y0 + 9, y0 + 13, y0 + 17, y0 + 21, y0 + 24], 5);                    // Felswand, die die Kirche von hinten und von den Seiten umschließt
+    if (!HO) { addOBB(...welt(0, -hd - 22), 108, 36, k.r); for (const sx of [-1, 1]) addOBB(...welt(sx * 38, 2), 32, k.d + 14, k.r); }
     if (WAHR > 1) {
-      stufe(nah, [[-19.5, -hd - 3], [19.5, -hd - 3], [19.5, hd + 4.5], [-19.5, hd + 4.5]], 0, y0 - 0.1, 31, 1, 0.5);               // Felssockel unter der Terrasse
-      for (const sx of [-1, 1]) { const a = tx + sx * 3.2, b = sx * 19.5; stufe(nah, sx < 0 ? [[b, hd + 4], [a, hd + 4], [a, hd + 12], [b, hd + 14]] : [[a, hd + 4], [b, hd + 4], [b, hd + 14], [a, hd + 12]], 0, y0 * 0.5, 41 + sx, 3, 0.9); addOBB(...welt((a + b) / 2, hd + 8.5), Math.abs(b - a), 9, k.r); }
+      stufe(nah, [[-19.5, -hd - 3], [19.5, -hd - 3], [19.5, hd + 4.5], [-19.5, hd + 4.5]], HO ? -16 : 0, y0 - 0.1 + (HO ? 16 : 0), 31, 1, 0.5);               // Felssockel unter der Terrasse
+      for (const sx of [-1, 1]) { const a = tx + sx * 3.2, b = sx * 19.5; stufe(nah, sx < 0 ? [[b, hd + 4], [a, hd + 4], [a, hd + 12], [b, hd + 14]] : [[a, hd + 4], [b, hd + 4], [b, hd + 14], [a, hd + 12]], HO ? -16 : 0, y0 * 0.5 + (HO ? 16 : 0), 41 + sx, 3, 0.9); addOBB(...welt((a + b) / 2, hd + 8.5), Math.abs(b - a), 9, k.r); }
       box(nah, 39, 1.1, 0.7, STEIN, 0, y0, hd + 4.2); box(nah, 5, y0 * 0.5 + 1.6, 1.2, STEIN, tx, 0, hd + 4.8); box(nah, 3, 3.6, 1.4, DUNKEL, tx, 0, hd + 4.95);     // Brüstung und Tunnelportal
     }
-    stufe(fern, [[-46, hd + 3], [48, hd + 3], [44, hd + 30], [-40, hd + 32]], 0, 0.1, 71, 0, 2.2, 6, WIESE);                    // Wiese am Fuß der Wand (deckt die sehr dunkle Hangschattierung ab)
-    box(fern, 3.4, 0.16, 26, KIES, tx, 0.02, hd + 18); box(fern, 30, 0.16, 3, KIES, tx - 13, 0.02, hd + 29.5);
-    if (WAHR > 2) burg(fern, 2, y0 + 24, -hd - 24);
+    if (!HO) stufe(fern, [[-46, hd + 3], [48, hd + 3], [44, hd + 30], [-40, hd + 32]], 0, 0.1, 71, 0, 2.2, 6, WIESE);                    // Wiese am Fuß der Wand (deckt die sehr dunkle Hangschattierung ab)
+    if (!HO) { box(fern, 3.4, 0.16, 26, KIES, tx, 0.02, hd + 18); box(fern, 30, 0.16, 3, KIES, tx - 13, 0.02, hd + 29.5); }
+    if (WAHR > 2) { const [bx, bz] = welt(2, -hd - 24); burg(fern, 2, HO ? hy(bx, bz) - (k.y0 || 0) - 0.3 : y0 + 24, -hd - 24); }
     k.modell = nah; for (const q of [k, ...(k.teile || [])]) q.eigen = true;
     for (const b of W.buildings) { if (b === k || b.n) continue; const ox = b.x - k.x, oz = b.z - k.z, lx = ox * c - oz * s, lz = ox * s + oz * c; if (Math.abs(lx) < 56 && lz > -hd - 42 && lz < hd + 10) for (const q of [b, ...(b.teile || [])]) q.eigen = true; }      // Schuppen und Nebengebäude, die sonst im Fels stecken würden
   }
@@ -89,11 +91,11 @@ export function wahrBauen(scene, W, addOBB) {
   if (s) {
     const g = new THREE.Group(), lang = s.d >= s.w; g.position.set(s.x, 0.06 + (s.y0 || 0), s.z); g.rotation.y = s.r + (lang ? 0 : Math.PI / 2); scene.add(g);
     const L = Math.max(s.w, s.d), B = Math.min(s.w, s.d), a = B / 2 + 15, b = L / 2 + 12;
-    stufe(g, [[2 - a, -b], [2 + a, -b], [2 + a, b], [2 - a, b]], 0, 2.5, 51, 3, 2.2); stufe(g, [[5 - a, 3 - b], [-1 + a, 3 - b], [-1 + a, b - 3], [5 - a, b - 3]], 2.5, 2.5, 57, 1, 1.4);
+    stufe(g, [[2 - a, -b], [2 + a, -b], [2 + a, b], [2 - a, b]], Hoehe.an ? -14 : 0, 2.5 + (Hoehe.an ? 14 : 0), 51, 3, 2.2); stufe(g, [[5 - a, 3 - b], [-1 + a, 3 - b], [-1 + a, b - 3], [5 - a, b - 3]], 2.5, 2.5, 57, 1, 1.4);
     const gr = g.rotation.y, c = Math.cos(gr), sn = Math.sin(gr), dx = (s.Dc / 2 + 1.5) * s.sR, dz = (s.Dc / 2 + 1.5) * s.cR, ux = dx / Math.hypot(dx, dz), uz = dz / Math.hypot(dx, dz), lok = (x, z) => [x * c - z * sn, x * sn + z * c];
     const [tx, tz] = lok(dx + ux * 9, dz + uz * 9), [wx, wz] = lok(dx + ux * 18, dz + uz * 18); schloss(g, s, 5, [tx, tz, Math.atan2(ux, uz) - gr]);
     const weg = box(g, 3.6, 0.16, 26, KIES, wx, 0.02, wz, Math.atan2(ux, uz) - gr); weg.castShadow = false;
-    stufe(g, [[-a - 14, -b - 12], [a + 18, -b - 12], [a + 18, b + 14], [-a - 14, b + 14]], 0, 0.1, 77, 0, 3, 7, WIESE);
+    if (!Hoehe.an) stufe(g, [[-a - 14, -b - 12], [a + 18, -b - 12], [a + 18, b + 14], [-a - 14, b + 14]], 0, 0.1, 77, 0, 3, 7, WIESE);
     s.modell = g; for (const q of [s, ...(s.teile || [])]) q.eigen = true;
   }
 }

@@ -43,6 +43,31 @@ for it in range(600):
         if abs(dh) > m_: c = (abs(dh) - m_) * 0.5 * (1 if dh > 0 else -1); hk[a_] += c; hk[b_] -= c; mx = max(mx, abs(c))
     if mx < 0.01: break
 print('Steigungsbegrenzung: Durchlaeufe', it + 1, 'Rest', round(mx, 3))
+# Ausrundung: eine gebaute Strasse hat keine Knicke im Laengsprofil. Jeder Knoten wird zur Geraden zwischen seinen Nachbarn hingezogen (dichte Knoten stark,
+# weite schwach), hoechstens 3 m weg von der Vermessungshoehe; danach gelten wieder die Steigungsgrenzen.
+LN = {i: [] for i in kn}
+for a_, b_, L_, g_ in ZW[:len(E_)]: LN[a_].append((b_, max(L_, 1.0))); LN[b_].append((a_, max(L_, 1.0)))
+h0 = dict(hk); knick0 = []
+def knicke():
+    o = []
+    for i in kn:
+        if len(LN[i]) == 2: (a_, la), (b_, lb_) = LN[i]; o.append(abs((hk[i] - hk[a_]) / la - (hk[b_] - hk[i]) / lb_))
+    return np.percentile(o, [50, 90, 99]).round(4) if o else None
+print('Knick im Laengsprofil vorher (Steigungswechsel 50/90/99 %):', knicke())
+for it in range(80):
+    neu_ = {}
+    for i in kn:
+        if not LN[i]: continue
+        w = sum(1 / l for _, l in LN[i]); z = sum(hk[j] / l for j, l in LN[i]) / w; lm = sum(l for _, l in LN[i]) / len(LN[i]); lam = min(0.6, 0.6 * (40.0 / lm) ** 2)
+        neu_[i] = min(h0[i] + 3.0, max(h0[i] - 3.0, hk[i] + lam * (z - hk[i])))
+    hk.update(neu_)
+for it in range(200):
+    mx = 0.0
+    for a_, b_, L_, g_ in ZW:
+        dh = hk[b_] - hk[a_]; m_ = g_ * max(L_, 1.0)
+        if abs(dh) > m_: c = (abs(dh) - m_) * 0.5 * (1 if dh > 0 else -1); hk[a_] += c; hk[b_] -= c; mx = max(mx, abs(c))
+    if mx < 0.01: break
+print('Knick im Laengsprofil nachher:', knicke(), 'groesste Verschiebung', round(max(abs(hk[i] - h0[i]) for i in kn), 2), 'm')
 # Fahrbahnhoehen ins Bild malen: erst breit (Bankett und Boeschungsfuss), dann jede Fahrbahn noch einmal schmal - so behaelt jede Strasse ihre eigene Hoehe, auch wenn eine andere dicht daneben liegt
 rh = np.zeros_like(H); rm = np.zeros(H.shape, np.uint8)
 def rang(k): return (2 if k[6] == 1 else 1 if A[k[2]] in AUTO else 0)
