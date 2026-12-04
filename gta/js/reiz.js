@@ -219,6 +219,7 @@ function werkstatt(v) {
 }
 
 Reiz.init = function () {
+  G.ev.reizZiel = () => { const E = Reiz.ev; if (!E) return null; const bew = E.typ === 'raub' ? E.q : E.typ === 'dieb' ? (E.ph === 0 ? E.q : E.v) : E.typ === 'geld' || E.typ === 'schatten' ? E.v : null; if (bew) { bew.direkt = true; return bew; } return E.x !== undefined ? E : null; };      // wohin der Pfeil während eines Ereignisses zeigt
   G.ev.werkstatt = werkstatt; G.ev.karte = karte; revInit(); stellInit(); fetch('anrufe.json').then(r => r.json()).then(d => { TON.d = d; }).catch(() => { });
   { const s = document.createElement('style'); s.textContent = '#telpc{position:absolute;left:156px;top:14px;z-index:5;pointer-events:auto;cursor:pointer;background:rgba(16,14,12,.78);border:2px solid #ffc93c;border-radius:11px;padding:5px 9px 4px;font:700 12px Rubik,sans-serif;color:#fff;text-shadow:none;line-height:1}#telpc span{font-size:20px;display:block;text-align:center;color:#ffc93c}#telpc.klingelt{background:#ffc93c;color:#1a1612;animation:telk .5s infinite alternate}#telpc.klingelt span{color:#1a1612}body.touch #telpc{display:none}'; document.head.appendChild(s);
     const e = Reiz.pc = document.createElement('div'); e.id = 'telpc'; e.setAttribute('role', 'button'); e.setAttribute('aria-label', 'Telefon öffnen (Taste K)'); e.innerHTML = '<span>☎</span>Taste K'; e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); telefon(); }); document.getElementById('hud').appendChild(e); }      // am PC: sichtbares Telefon neben der Karte
