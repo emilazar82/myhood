@@ -370,7 +370,7 @@ export function buildWorld(scene) {
   }; spar.vor = spar.nach = 0;
   const mk = (gc, map, o = {}, schatten = false, lose = false) => { const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.94, metalness: 0, ...o }); mat.color.multiplyScalar(2); for (const gb of gc.m.values()) { if (!gb.v) continue; const m = new THREE.Mesh(spar(HO ? bauen(gb) : gb.build(), !lose, !!map), mat); m.receiveShadow = true; m.castShadow = schatten; m.matrixAutoUpdate = false; gb.mesh = m; scene.add(m); gb.p = gb.n = gb.u = gb.c = gb.ix = null; } };      // Zwischenspeicher freigeben – bei der großen Karte sonst mehrere hundert MB
   mk(g.asph, tA, { roughness: 0.88 }); mk(g.dirt, tD); mk(g.side, tS); mk(g.grass, tG); mk(g.plaza, tP);
-  if (HO) gelaendeNetz(scene, new THREE.MeshStandardMaterial({ map: tG, vertexColors: true, roughness: 0.94, metalness: 0 }), [[0.6, 0.62, 0.46], [0.36, 0.5, 0.36], [1.02, 0.92, 0.52], [0.8, 0.7, 0.46], [0.8, 0.9, 0.62], [0.62, 0.62, 0.6]], -0.04, 8);
+  if (HO) gelaendeNetz(scene, (m => { m.color.multiplyScalar(2); return m; })(new THREE.MeshStandardMaterial({ map: tG, vertexColors: true, roughness: 0.94, metalness: 0 })), [[0.6, 0.62, 0.46], [0.36, 0.5, 0.36], [1.02, 0.92, 0.52], [0.8, 0.7, 0.46], [0.8, 0.9, 0.62], [0.62, 0.62, 0.6]], -0.04, 8);
   mk(g.mark, null, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.7 });
   for (const gb of g.water.m.values()) gb.wasser = true;      // Wasser bleibt auf dem gewachsenen Boden und läuft unter den Straßendämmen durch
   mk(g.water, null, { roughness: 0.1, metalness: 0.3, emissive: 0x0a3540, emissiveIntensity: 0.5 });

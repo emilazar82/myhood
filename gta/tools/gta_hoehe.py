@@ -36,6 +36,18 @@ for b in BR:
             for i in (b[0], b[1]):
                 for j in (k[0], k[1]): ZW.append((i, j, float(np.hypot(*(K[i] - K[j]))) * S, 0.10))
 print('Bruecken ueber Strassen:', nkreuz)
+# Nachbarschaft: Wege, die dicht nebeneinander liegen (Fahrbahn und Fussgaengerzone, Parallelweg, Parkplatzzufahrt), duerfen nicht meterweit in der Hoehe auseinanderlaufen -
+# sonst steht einer als Rampe ueber dem anderen. Knoten naeher als 24 m werden deshalb wie mit einer Boeschung von hoechstens 22 % verbunden (Bruecken und Tunnel ausgenommen).
+from scipy.spatial import cKDTree
+ids = [i for i in kn if fest[i]]; tun = set();
+for k in E_:
+    if k[6] == 2: tun.add(k[0]); tun.add(k[1])
+ids = [i for i in ids if i not in tun]; P_ = np.array([K[i] for i in ids]) * S; direkt = set((min(k[0], k[1]), max(k[0], k[1])) for k in E_); nnah = 0
+for i_, j_ in cKDTree(P_).query_pairs(24.0):
+    a_, b_ = ids[i_], ids[j_]
+    if (min(a_, b_), max(a_, b_)) in direkt: continue
+    ZW.append((a_, b_, max(2.0, float(np.hypot(*(P_[i_] - P_[j_])))), 0.22)); nnah += 1
+print('Nachbarschaftsbindungen:', nnah)
 for it in range(600):
     mx = 0.0
     for a_, b_, L_, g_ in ZW:
@@ -80,7 +92,7 @@ for breit in (1, 0):
             cv2.line(rh, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), float(h), br); cv2.line(rm, (int(round(p0[0])), int(round(p0[1]))), (int(round(p1[0])), int(round(p1[1]))), 255, br)
 m = (rm > 0).astype(np.float32); sig = 5.0; ext = cv2.GaussianBlur(rh * m, (0, 0), sig) / np.maximum(cv2.GaussianBlur(m, (0, 0), sig), 1e-4); ext = np.where(m > 0, cv2.GaussianBlur(rh * m, (0, 0), 1.2) / np.maximum(cv2.GaussianBlur(m, (0, 0), 1.2), 1e-4), ext)
 dist = cv2.distanceTransform((rm == 0).astype(np.uint8), cv2.DIST_L2, 5) * S; w = np.clip(1 - dist / 30.0, 0, 1); w = w * w * (3 - 2 * w)
-TIEFER = 0.42      # das Gelaendenetz liegt im Strassenbereich etwas unter der Fahrbahn: die Fahrbahn selbst folgt im Spiel glatt ihrem eigenen Laengsprofil und darf nirgends vom groben Netz durchstossen werden
+TIEFER = 0.0 if __import__('os').environ.get('OHNE') == '1' else 0.42      # das Gelaendenetz liegt im Strassenbereich etwas unter der Fahrbahn: die Fahrbahn selbst folgt im Spiel glatt ihrem eigenen Laengsprofil und darf nirgends vom groben Netz durchstossen werden
 gel = cv2.GaussianBlur(H, (0, 0), 1.6); fertig = gel * (1 - w) + (ext - TIEFER) * w; fertig = cv2.GaussianBlur(fertig, (0, 0), 1.0)
 q = ZELLE // S; gx = np.minimum(np.arange(0, nx + 1, q), nx - 1); gy = np.minimum(np.arange(0, ny + 1, q), ny - 1); R = fertig[np.ix_(gy, gx)]
 # Netz an die Fahrbahnen anpassen: an dichten Messpunkten laengs und quer zu jeder Strasse soll das Dreiecksnetz knapp unter dem wahren Fahrbahnprofil liegen -
@@ -97,18 +109,38 @@ SX_ = np.clip(np.array(SX_), 0, R.shape[1] - 1.001); SY_ = np.clip(np.array(SY_)
 n0 = jj * NX_ + ii; n1 = np.where(ob, n0 + 1, n0 + NX_ + 1); n2 = np.where(ob, n0 + NX_ + 1, n0 + NX_); b0 = np.where(ob, 1 - fx, 1 - fy); b1 = np.where(ob, fx - fy, fx); b2 = np.where(ob, fy, fy - fx)
 Rf = R.reshape(-1)
 def interp(): return b0 * Rf[n0] + b1 * Rf[n1] + b2 * Rf[n2]
-for it in range(120):
+import os
+OHNE = os.environ.get('OHNE', '1') == '1'      # ohne Anpassen und Absenken: das Spiel fuehrt das Gelaende selbst an die Fahrbahn heran
+ab0 = (ST_ - interp()); print('vor dem Anpassen: Fahrbahn minus Netz (m) 1/10/50/90/99 %', np.percentile(ab0[~SB_], [1, 10, 50, 90, 99]).round(2), 'Betrag ueber 1.5 m: %.2f %%' % (100 * (np.abs(ab0[~SB_]) > 1.5).mean()))
+for it in range(0 if OHNE else 120):
     err = np.where(SB_, 0, (ST_ - TIEFER) - interp()); num = np.zeros_like(Rf); den = np.zeros_like(Rf)
     d2 = np.zeros_like(Rf)
     for nn, bb in ((n0, b0), (n1, b1), (n2, b2)): np.add.at(num, nn, bb * err); np.add.at(den, nn, np.where(SB_, 0, bb)); np.add.at(d2, nn, np.where(SB_, 0, bb * bb))
     Rf += np.where(den > 1e-6, num / np.maximum(den, 1e-6) * np.minimum(1, 1.6 * d2 / np.maximum(den, 1e-6)), 0)      # schwach beteiligte Rasterpunkte bewegen sich kaum - sonst laufen sie davon
-for it in range(14):
+for it in range(0 if OHNE else 14):
     v = interp() - (ST_ - 0.2); v = np.maximum(v, 0); senk = np.zeros_like(Rf)
     for nn, bb in ((n0, b0), (n1, b1), (n2, b2)): np.maximum.at(senk, nn, np.where(bb > 0.12, v, 0))
     if senk.max() < 0.005: break
     Rf -= senk
 ab_ = (ST_ - interp())[~SB_]; print('Messpunkte', len(ST_), 'davon Bruecke', int(SB_.sum()), 'Fahrbahn ueber dem Netz ohne Bruecken (m): 0/1/50/99/99.9/100 %', np.percentile(ab_, [0, 1, 50, 99, 99.9, 100]).round(2))
 R = Rf.reshape(R.shape).astype(np.float32)
+# Kontrolle je Kante: wie weit steht die Fahrbahn ueber dem Netz (Rampe) - die schlimmsten Autostrassen als Liste zum Nachsehen
+try:
+    SE_ = []
+    for ki, k in enumerate(E_):
+        a_, b_ = K[k[0]], K[k[1]]; L_ = float(np.hypot(*(b_ - a_))) * S
+        if L_ < 0.5: continue
+        SE_ += [ki] * ((max(1, int(L_ / 4)) + 1) * 5)
+    SE_ = np.array(SE_); ue = ST_ - interp(); au = np.array([A[E_[ki][2]] in AUTO and E_[ki][6] == 0 for ki in SE_])
+    print('nur Autostrassen ohne Bruecken, Fahrbahn ueber dem Netz (m) 50/90/99/99.9/100 %:', np.percentile(ue[au], [50, 90, 99, 99.9, 100]).round(2), 'Anteil ueber 1.5 m: %.2f %%' % (100 * (ue[au] > 1.5).mean()))
+    mxk = {}
+    for v_, ki, ok in zip(ue, SE_, au):
+        if ok and v_ > mxk.get(ki, 0): mxk[ki] = float(v_)
+    top = sorted(mxk.items(), key=lambda t: -t[1])[:40]; NM = d.get('namen', [])
+    json.dump([[round(v_, 2), float((K[E_[ki][0]][0] + K[E_[ki][1]][0]) / 2 * S * SC), float((K[E_[ki][0]][1] + K[E_[ki][1]][1]) / 2 * S * SC), A[E_[ki][2]], NM[E_[ki][4]] if E_[ki][4] >= 0 else ''] for ki, v_ in top], open('/tmp/rampen.json', 'w'), ensure_ascii=False)
+    print('Kanten mit Rampe ueber 1.5 m:', sum(1 for v_ in mxk.values() if v_ > 1.5), 'ueber 3 m:', sum(1 for v_ in mxk.values() if v_ > 3), 'von', int(len(set(SE_[au]))))
+except Exception as e_: print('Kontrolle fehlgeschlagen', e_)
+
 # Bodenart je Rasterpunkt: 1 Wald, 2/3 Acker, 4 Wiese, 5 Gewerbe
 kl = np.zeros(H.shape, np.uint8)
 for name, wert in (('wald', 1), ('acker1', 2), ('acker2', 3), ('gewerbe', 5), ('gruen', 4)):

@@ -21,15 +21,15 @@ const SZ = 48, sgrid = new Map(), AUTOS = new Set(['primary', 'primary_link', 's
 export function strassenSetzen(D) {
   sgrid.clear(); SE = 0; if (!Hoehe.an || !Hoehe.kh) return; const kh = Hoehe.kh, K = D.knoten;
   for (const k of D.kanten) { const art = D.arten[k[2]], auto = AUTOS.has(art); if (!auto && !NEBEN.has(art)) continue; if (kh[k[0]] < 0 || kh[k[1]] < 0) continue;
-    const ax = K[k[0]][0], az = K[k[0]][1], bx = K[k[1]][0], bz = K[k[1]][1], len = Math.hypot(bx - ax, bz - az); if (len < 0.01) continue; const rim = k[3] / 2 + (auto ? 7.5 : 3.5);
-    const e = { ax, az, dx: (bx - ax) / len, dz: (bz - az) / len, len, ha: kh[k[0]] * Hoehe.f - Hoehe.mn, hb: kh[k[1]] * Hoehe.f - Hoehe.mn, rim, gw: auto ? 1 : 0.002 }; SE++;
+    const ax = K[k[0]][0], az = K[k[0]][1], bx = K[k[1]][0], bz = K[k[1]][1], len = Math.hypot(bx - ax, bz - az); if (len < 0.01) continue; const rim = k[3] / 2 + (auto ? 10.5 : 3.5), fall = auto ? 7 : 4;
+    const e = { ax, az, dx: (bx - ax) / len, dz: (bz - az) / len, len, ha: kh[k[0]] * Hoehe.f - Hoehe.mn, hb: kh[k[1]] * Hoehe.f - Hoehe.mn, rim, fall, gw: auto ? 1 : 0.002 }; SE++;
     for (let cx = Math.floor((Math.min(ax, bx) - rim) / SZ); cx <= Math.floor((Math.max(ax, bx) + rim) / SZ); cx++) for (let cz = Math.floor((Math.min(az, bz) - rim) / SZ); cz <= Math.floor((Math.max(az, bz) + rim) / SZ); cz++) { const key = cx * 8192 + cz; let L = sgrid.get(key); if (!L) sgrid.set(key, L = []); L.push(e); } }
 }
 const _st = { h: 0, s: 0 };
 /** Fahrbahnhöhe und Zugehörigkeit (0 = freies Gelände, 1 = auf Fahrbahn oder Gehweg) an einem Punkt */
 export function strasse(x, z) { _st.s = 0; if (!SE) return _st; const L = sgrid.get(Math.floor(x / SZ) * 8192 + Math.floor(z / SZ)); if (!L) return _st; let sw = 0, sh = 0, sm = 0;
   for (let i = 0; i < L.length; i++) { const e = L[i], px = x - e.ax, pz = z - e.az; let t = px * e.dx + pz * e.dz; if (t < 0) t = 0; else if (t > e.len) t = e.len; const qx = px - e.dx * t, qz = pz - e.dz * t, d2 = qx * qx + qz * qz; if (d2 >= e.rim * e.rim) continue;
-    let gg = (e.rim - Math.sqrt(d2)) / 4; if (gg > 1) gg = 1; const w = gg * gg * e.gw; sw += w; sh += w * (e.ha + (e.hb - e.ha) * t / e.len); if (gg > sm) sm = gg; }
+    let gg = (e.rim - Math.sqrt(d2)) / e.fall; if (gg > 1) gg = 1; const w = gg * gg * e.gw; sw += w; sh += w * (e.ha + (e.hb - e.ha) * t / e.len); if (gg > sm) sm = gg; }
   if (sw > 0) { _st.h = sh / sw; _st.s = sm * sm * (3 - 2 * sm); } return _st; }
 export function hy(x, z, H_) { const r = hyRoh(x, z, H_); if (H_ || !SE) return r; const st = strasse(x, z); return st.s > 0 ? r + (st.h - r) * st.s : r; }
 function hyRoh(x, z, H_) {
@@ -118,12 +118,25 @@ export function flaeche(x0, z0, x1, z1, y) {
 }
 /** Grundgelände in Kacheln: ein Netz genau auf dem Raster, Farbe je Rasterpunkt nach Bodenart, rundum ein Rand bis zum Horizont */
 export function gelaendeNetz(scene, mat, farben, y0, us) {
-  const g = Hoehe.g, nx = Hoehe.nx, nz = Hoehe.nz, H = Hoehe.H, K = Hoehe.K, GX = Hoehe.GX, GZ = Hoehe.GZ, KA = 32, netze = [];
-  for (let cj = 0; cj < nz - 1; cj += KA) for (let ci = 0; ci < nx - 1; ci += KA) { const w = Math.min(KA, nx - 1 - ci), d = Math.min(KA, nz - 1 - cj), n = (w + 1) * (d + 1), p = new Float32Array(n * 3), no = new Float32Array(n * 3), u = new Float32Array(n * 2), c = new Float32Array(n * 3), ix = new Uint16Array(w * d * 6); let o = 0, q = 0;
-    for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const a = (cj + j) * nx + ci + i, x = (ci + i) * g, z = (cj + j) * g, l = 1 / Math.hypot(GX[a], 1, GZ[a]), f = farben[K[a]] || farben[0]; p[o * 3] = x; p[o * 3 + 1] = H[a] + y0; p[o * 3 + 2] = z; no[o * 3] = -GX[a] * l; no[o * 3 + 1] = l; no[o * 3 + 2] = -GZ[a] * l; u[o * 2] = x / us; u[o * 2 + 1] = z / us; c[o * 3] = f[0]; c[o * 3 + 1] = f[1]; c[o * 3 + 2] = f[2]; o++; }
-    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i, b = a + 1, e = a + w + 1, f = e + 1; ix[q++] = a; ix[q++] = f; ix[q++] = b; ix[q++] = a; ix[q++] = e; ix[q++] = f; }      // Diagonale a–f wie in hy()
-    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(p, 3)); ge.setAttribute('normal', new THREE.BufferAttribute(no, 3)); ge.setAttribute('uv', new THREE.BufferAttribute(u, 2)); ge.setAttribute('color', new THREE.BufferAttribute(c, 3)); ge.setIndex(new THREE.BufferAttribute(ix, 1));
+  // Das Grundnetz folgt dem Vermessungsraster; wo eine Straße in der Nähe ist, wird die Zelle so fein unterteilt, dass das Netz der an die Fahrbahn herangeführten Geländefläche hy() folgt –
+  // so gibt es weder Gelände, das durch die Fahrbahn stößt, noch Fahrbahnen, die als Rampe über einem zu tiefen Netz stehen.
+  const g = Hoehe.g, nx = Hoehe.nx, nz = Hoehe.nz, H = Hoehe.H, K = Hoehe.K, GX = Hoehe.GX, GZ = Hoehe.GZ, KA = 32, netze = []; let nFein = 0, nDrei = 0;
+  const nah = (ci, cj) => { for (let a = Math.floor(ci * g / SZ); a <= Math.floor((ci + 1) * g / SZ); a++) for (let b = Math.floor(cj * g / SZ); b <= Math.floor((cj + 1) * g / SZ); b++) if (sgrid.has(a * 8192 + b)) return true; return false; };
+  for (let cj = 0; cj < nz - 1; cj += KA) for (let ci = 0; ci < nx - 1; ci += KA) { const w = Math.min(KA, nx - 1 - ci), d = Math.min(KA, nz - 1 - cj), P = [], NO = [], U = [], C = [], IX = [], vm = new Map();
+    const ecke = (x, z) => { const key = Math.round(x * 16) * 1048576 + Math.round(z * 16); let i = vm.get(key); if (i !== undefined) return i; i = P.length / 3; vm.set(key, i);
+      const gi = Math.min(nx - 1, Math.round(x / g)), gj = Math.min(nz - 1, Math.round(z / g)), a = gj * nx + gi, f = farben[K[a]] || farben[0], amKnoten = Math.abs(x - gi * g) < 0.01 && Math.abs(z - gj * g) < 0.01, st = SE ? strasse(x, z).s : 0; let h, gx, gz;
+      if (amKnoten && st <= 0) { h = H[a]; gx = GX[a]; gz = GZ[a]; } else { h = hy(x, z); gx = (hy(x + 0.8, z) - hy(x - 0.8, z)) / 1.6; gz = (hy(x, z + 0.8) - hy(x, z - 0.8)) / 1.6; }
+      const l = 1 / Math.hypot(gx, 1, gz); P.push(x, h + y0 - 0.18 * st, z); NO.push(-gx * l, l, -gz * l); U.push(x / us, z / us); C.push(f[0], f[1], f[2]); return i; };
+    const noetig = (ax, az, bx, bz) => { const l = (ax - bx) ** 2 + (az - bz) ** 2; if (l <= 14) return 0; const ha = hy(ax, az), hb = hy(bx, bz); for (const t of [0.5, 0.25, 0.75]) if (Math.abs(hy(ax + (bx - ax) * t, az + (bz - az) * t) - (ha + (hb - ha) * t)) > 0.12) return l; return 0; };      // hängt nur von der Kante ab: beide Nachbarn teilen gleich, es bleibt kein Spalt
+    const teil = (ax, az, bx, bz, cx, cz, tiefe) => { if (tiefe < 9) { const l0 = noetig(bx, bz, cx, cz), l1 = noetig(cx, cz, ax, az), l2 = noetig(ax, az, bx, bz), mx = Math.max(l0, l1, l2);
+        if (mx > 0) { if (mx === l0) { const mx_ = (bx + cx) / 2, mz = (bz + cz) / 2; teil(ax, az, bx, bz, mx_, mz, tiefe + 1); teil(ax, az, mx_, mz, cx, cz, tiefe + 1); } else if (mx === l1) { const mx_ = (cx + ax) / 2, mz = (cz + az) / 2; teil(bx, bz, cx, cz, mx_, mz, tiefe + 1); teil(bx, bz, mx_, mz, ax, az, tiefe + 1); } else { const mx_ = (ax + bx) / 2, mz = (az + bz) / 2; teil(cx, cz, ax, az, mx_, mz, tiefe + 1); teil(cx, cz, mx_, mz, bx, bz, tiefe + 1); } return; } }
+      IX.push(ecke(ax, az), ecke(bx, bz), ecke(cx, cz)); nDrei++; };
+    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { const x0 = (ci + i) * g, z0 = (cj + j) * g, x1 = x0 + g, z1 = z0 + g;      // Diagonale wie in hy()
+      if (SE && nah(ci + i, cj + j)) { nFein++; teil(x0, z0, x1, z1, x1, z0, 0); teil(x0, z0, x0, z1, x1, z1, 0); } else { IX.push(ecke(x0, z0), ecke(x1, z1), ecke(x1, z0), ecke(x0, z0), ecke(x0, z1), ecke(x1, z1)); nDrei += 2; } }
+    const n = P.length / 3, N8 = new Int8Array(n * 3), C16 = new Uint16Array(n * 3); for (let i = 0; i < n * 3; i++) { N8[i] = Math.round(NO[i] * 127); C16[i] = Math.min(65535, Math.round(C[i] * 32767.5)); }
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); ge.setAttribute('normal', new THREE.BufferAttribute(N8, 3, true)); ge.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); ge.setAttribute('color', new THREE.BufferAttribute(C16, 3, true)); ge.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(IX) : new Uint32Array(IX), 1));
     const m = new THREE.Mesh(ge, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); netze.push(m); }
+  console.log('Grundnetz: Zellen an Straßen', nFein, '· Dreiecke', nDrei);
   // Rand: die äußerste Rasterreihe wird waagerecht nach außen gezogen
   { const R = 2400, P = [], f = farben[0], rand = (xa, za, xb, zb, ox, oz) => { const ha = hy(xa, za) + y0, hb = hy(xb, zb) + y0; P.push(xa, ha, za, xb, hb, zb, xb + ox, hb, zb + oz, xa, ha, za, xb + ox, hb, zb + oz, xa + ox, ha, za + oz); }, X = (nx - 1) * g, Z = (nz - 1) * g;
     for (let i = 0; i < nx - 1; i++) { rand((i + 1) * g, 0, i * g, 0, 0, -R); rand(i * g, Z, (i + 1) * g, Z, 0, R); } for (let j = 0; j < nz - 1; j++) { rand(0, j * g, 0, (j + 1) * g, -R, 0); rand(X, (j + 1) * g, X, j * g, R, 0); }
