@@ -24,3 +24,5 @@ Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar,
 - Stimmen der Passanten: erzeugt mit ElevenLabs (`stimmen.json`)
 - Weitere Automodelle: „PSX Style Cars“ von GGBot, Lizenz CC0 – https://ggbot.itch.io/psx-style-cars (umgewandelt in `autos2.json`)
 - Menschen: „Universal Base Characters“ und „Universal Animation Library“ von Quaternius, Lizenz CC0 – https://quaternius.com (umgewandelt in `figuren.json` und `fig_*.jpg`; Kleidung wird im Spiel aufgefärbt)
+
+- Begrüßungen der Anrufer (`anrufe.json`): mit ElevenLabs erzeugt (Stimmen Mint, Der sympathische Dennis, Carla Blum, Oma Elisabeth).

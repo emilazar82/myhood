@@ -27,7 +27,11 @@ function frage(kopf, text, opt, cb, o = {}) {
   Reiz.dlg = { cb, n: opt.length, t: o.dauer || 15, aus: o.aus ?? opt.length, anruf: !!o.anruf }; Sfx.play(o.anruf ? 'ring' : 'ok');
 }
 function antwort(a) { const d = Reiz.dlg; if (!d) return; Reiz.dlg = null; Reiz.e.classList.add('hide'); d.cb(a); }
-const anruf = (wer, text, opt, cb, o = {}) => { const selbst = Reiz.selbst; Reiz.selbst = false; frage('☎ ' + wer + (selbst ? '' : ' ruft an'), text, opt, cb, { ...o, anruf: !selbst }); };
+/* Begrüßung der Anrufer mit eigener Stimme (anrufe.json, ElevenLabs) */
+const TON = { d: null, puf: {} }, TKEY = { [KALLE]: 'kalle', [DENNIS]: 'dennis', [JASMIN]: 'jasmin', [TRUDE]: 'trude' };
+function gruss(wer, warte) { const k = TKEY[wer], c = Sfx.ctx; if (!k || !TON.d || !TON.d[k] || !c || !Sfx.on || S.stumm) return; const spiel = buf => { try { const n = c.createBufferSource(), g = c.createGain(); n.buffer = buf; g.gain.value = 1.5; n.connect(g); g.connect(Sfx.master || c.destination); n.start(c.currentTime + warte); } catch (e) { } };
+  if (TON.puf[k]) { spiel(TON.puf[k]); return; } try { const b = atob(TON.d[k]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); c.decodeAudioData(u.buffer, buf => { TON.puf[k] = buf; spiel(buf); }, () => { }); } catch (e) { } }
+const anruf = (wer, text, opt, cb, o = {}) => { const selbst = Reiz.selbst; Reiz.selbst = false; gruss(wer, selbst ? 0.25 : 0.9); frage('☎ ' + wer + (selbst ? '' : ' ruft an'), text, opt, cb, { ...o, anruf: !selbst }); };
 
 const frei = () => { const p = G.player; return G.started && p && !p.dead && !Auftrag.akt && !G.auftragAn && !Innen.b && !Reiz.dlg && !Reiz.ev && !Reiz.kampf && Leben.AH.ph === 0 && !G.heli; };
 const fertig = pause => { const E = Reiz.ev; if (E) { if (E.m) delMarker(E.m); if (G.nav && G.nav.reiz) G.nav = null; } Reiz.ev = null; objective(''); Reiz.t = pause || 75 + Math.random() * 80; };
@@ -187,7 +191,7 @@ function karte(c, T, f) { for (const r of Reiz.rev) { const [x, y] = T(r.x, r.z)
 
 /* ---------------- Telefon: Kontakte selbst anrufen (Taste K oder ☎) – jeder hat etwas anderes für dich ---------------- */
 const TEL = { cd: {} };
-function plausch(wer, text) { frage('☎ ' + wer, text, ['Alles klar, bis dann.'], () => { }, { dauer: 7 }); }
+function plausch(wer, text) { gruss(wer, 0.25); frage('☎ ' + wer, text, ['Alles klar, bis dann.'], () => { }, { dauer: 7 }); }
 function waehle(k) {
   const p = G.player, wer = [KALLE, DENNIS, TRUDE, JASMIN][k]; if (!wer) return; if ((TEL.cd[k] || 0) > G.t) { say(`${wer} geht gerade nicht ran. Versuch es gleich noch mal.`, 3); return; }
   if (Reiz.ev || Reiz.kampf || Auftrag.akt || G.auftragAn || G.wanted > 0 || Leben.AH.ph) { plausch(wer, G.wanted > 0 ? '„Dich sucht die Bolizei – ruf mich aan, wenn Ruh isch!“' : '„Du hoscht doch grad ebbes ze dun. Mach dat erscht fertisch, dann schwätze mir.“'); return; }
@@ -197,7 +201,7 @@ function waehle(k) {
   else if (k === 2) { ok = !!p.inVeh && schatten(); if (!ok) { const r = Reiz.rev.filter(r => !meins(r)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (r) { Reiz.selbst = false; if (!G.nav) G.nav = { x: r.x, z: r.z, name: 'Treff der ' + BANDE }; plausch(wer, `„Die ${BANDE} hänge in ${r.n} rum, ${Math.round(Math.hypot(r.x - p.x, r.z - p.z) / W.data.sc / 10) * 10} Meter vun dir. Ich hann dir de Wääch uffgeschribb. Awwer basch uff dich uff, Bub!“`); return; } } }
   else { const C = (W.poi && W.poi.coins) || []; let b = null, bd = 1e18; C.forEach((c, i) => { if (S.coins.includes(i)) return; const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < bd) { bd = d; b = c; } }); Reiz.selbst = false;
     if (!b) { plausch(wer, '„Du hoscht jo schun all die Stään gefunn. Reschpekt!“'); return; }
-    frage('☎ ' + wer, `„Ich hann geheert, wo noch e Rohachat leie soll, ${Math.round(Math.sqrt(bd) / W.data.sc / 10) * 10} Meter vun dir. Fier zwanzich Euro saan ich dir, wo.“`, ['Do hoschte zwanzich. (20 €)', 'Nää, ze deier.'], a => { if (a !== 1) return; if (geld() < 20) { say('Du hast keine 20 €.', 3); Sfx.play('fail'); return; } addMoney(-EUR(20)); G.nav = { x: b.x, z: b.z, name: 'Rohachat' }; say('Jasmin hat dir die Stelle aufs Navi geschickt.', 3.5); }, { dauer: 12, aus: 2 }); return; }
+    gruss(wer, 0.25); frage('☎ ' + wer, `„Ich hann geheert, wo noch e Rohachat leie soll, ${Math.round(Math.sqrt(bd) / W.data.sc / 10) * 10} Meter vun dir. Fier zwanzich Euro saan ich dir, wo.“`, ['Do hoschte zwanzich. (20 €)', 'Nää, ze deier.'], a => { if (a !== 1) return; if (geld() < 20) { say('Du hast keine 20 €.', 3); Sfx.play('fail'); return; } addMoney(-EUR(20)); G.nav = { x: b.x, z: b.z, name: 'Rohachat' }; say('Jasmin hat dir die Stelle aufs Navi geschickt.', 3.5); }, { dauer: 12, aus: 2 }); return; }
   if (!ok) { Reiz.selbst = false; plausch(wer, zuf(['„Grad hann ich nix fier dich. Ruf späder noch emol aan.“', '„Heit isch nix los. Mach’s gut, gell?“', p.inVeh ? '„Im Moment isch Ruh. Fahr vorsichtisch!“' : '„Ohne Auto kann ich dich grad nit brauche. Besorg dir ääns.“'])); }
 }
 function telefon() {
@@ -215,7 +219,7 @@ function werkstatt(v) {
 }
 
 Reiz.init = function () {
-  G.ev.werkstatt = werkstatt; G.ev.karte = karte; revInit(); stellInit();
+  G.ev.werkstatt = werkstatt; G.ev.karte = karte; revInit(); stellInit(); fetch('anrufe.json').then(r => r.json()).then(d => { TON.d = d; }).catch(() => { });
   { const s = document.createElement('style'); s.textContent = '#telpc{position:absolute;left:156px;top:14px;z-index:5;pointer-events:auto;cursor:pointer;background:rgba(16,14,12,.78);border:2px solid #ffc93c;border-radius:11px;padding:5px 9px 4px;font:700 12px Rubik,sans-serif;color:#fff;text-shadow:none;line-height:1}#telpc span{font-size:20px;display:block;text-align:center;color:#ffc93c}#telpc.klingelt{background:#ffc93c;color:#1a1612;animation:telk .5s infinite alternate}#telpc.klingelt span{color:#1a1612}body.touch #telpc{display:none}'; document.head.appendChild(s);
     const e = Reiz.pc = document.createElement('div'); e.id = 'telpc'; e.setAttribute('role', 'button'); e.setAttribute('aria-label', 'Telefon öffnen (Taste K)'); e.innerHTML = '<span>☎</span>Taste K'; e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); telefon(); }); document.getElementById('hud').appendChild(e); }      // am PC: sichtbares Telefon neben der Karte
   const r = st(); if (S.garage && r.gt) for (const v of G.vehicles) if (v.type === S.garage[0] && !v.driver && !v.tune) { tunen(v, r.gt); break; }      // das Tuning des eigenen Wagens bleibt erhalten
