@@ -284,7 +284,8 @@ function collideVehicles() {
     const sp = -vrel, pa = a.driver === 'player', pb = b.driver === 'player';
     if (sp > 3) {
       const cx = b.x + bbx + bnx * b.cr, cz = b.z + bbz + bnz * b.cr; hurt(a, (sp - 3) * 1.5 * (pa ? 0.7 : 1) * Math.min(2, mb / ma), pb); hurt(b, (sp - 3) * 1.5 * (pb ? 0.7 : 1) * Math.min(2, ma / mb), pa); impact(pa ? a : b, sp, cx, cz, pa || pb, true);
-      if (pa || pb) { const o = pa ? b : a; o.pristine = false; if (o.driver === 'cop') { if (o.spec.kind === 'police') addCrime(sp * 0.5); } else if (o.driver === 'ai') { addCrime(sp > 9 ? 1.5 : 0.3); if (sp > 7 && o.ai) o.ai.flee = 8; } }
+      if (pa || pb) { const o = pa ? b : a; o.pristine = false; if (o.spec.kind === 'police' && !o.wreck && G.wanted === 0 && sp > 3.5 && o.driver !== 'player') { setWanted(sp > 11 ? 2 : 1); G.ev.say('Du hast einen Streifenwagen gerammt – jetzt ist die Polizei sauer!', 3.5); }      // auch geparkte und Streife fahrende Wagen
+        if (o.driver === 'cop') { if (o.spec.kind === 'police') addCrime(sp * 0.5); } else if (o.driver === 'ai') { addCrime(sp > 9 ? 1.5 : 0.3); if (sp > 7 && o.ai) o.ai.flee = 8; } }
     }
     if (a.slot && (pa || pb)) a.pristine = false; if (b.slot && (pa || pb)) b.pristine = false;
   }
@@ -473,7 +474,8 @@ function tryEnterExit() {
   for (const v of G.vehicles) { if (v.wreck || v.burn > 0) continue; const dx = p.x - v.x, dz = p.z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h), lx = clamp(dx * ch + dz * sh, -v.spec.L / 2, v.spec.L / 2), d = Math.hypot(dx - ch * lx, dz - sh * lx) - v.spec.Wd / 2; if (d < 2.3 && d < bd) { bd = d; best = v; } }
   if (!best) return; const v = best;
   if (v.driver && Math.hypot(v.vx, v.vz) > 6) { G.ev.say('Der fährt zu schnell – stell dich ihm in den Weg.', 2); return; }
-  if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), q = spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; if (v.driver === 'ai' && !v.mission && Math.random() < 0.6) { q.state = 'hol'; q.t = 16; q.auto = v; q.mis = true; q.holT = 1.7; if (G.ev.ruf) G.ev.ruf(q, pick(['Halt! Dat isch mei Auto!', 'Ei, bischte noch ze redde? Raus do!', 'Dat isch mei Kischt, du Lumbes!'], Math.random())); } addCrime(v.driver === 'cop' ? 30 : 4); scare(v.x, v.z, 12); G.stats.jacked++; }
+  if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), alt = v.wer && !G.peds.includes(v.wer) ? v.wer : null, q = alt || spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); if (alt) { alt.x = v.x - sh * 2.2; alt.z = v.z + ch * 2.2; alt.vx = alt.vz = 0; alt.nb = undefined; alt.geh = null; alt.wait = 0; alt.mis = false; G.peds.push(alt); } else if (v.fq && v.fq[0]) { const f = v.fq[0]; q.c0 = f.c0; q.c1 = f.c1; q.c2 = f.c2; if (f.stil) q.stil = f.stil; if (f.sv !== undefined) q.sv = f.sv; } v.wer = q;      // aus demselben Wagen steigt immer derselbe Mensch
+    q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; if (v.driver === 'ai' && !v.mission && Math.random() < 0.6) { q.state = 'hol'; q.t = 16; q.auto = v; q.mis = true; q.holT = 1.7; if (G.ev.ruf) G.ev.ruf(q, pick(['Halt! Dat isch mei Auto!', 'Ei, bischte noch ze redde? Raus do!', 'Dat isch mei Kischt, du Lumbes!'], Math.random())); } addCrime(v.driver === 'cop' ? 30 : 4); scare(v.x, v.z, 12); G.stats.jacked++; }
   enterVehicle(v);
 }
 /* ---------------- Waffen: Fäuste, Baseballschläger, Pistole, Schrotflinte, Maschinenpistole ---------------- */

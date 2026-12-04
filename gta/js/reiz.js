@@ -1,6 +1,6 @@
 // myhood – Spannung: Kontakte rufen an, auf der Straße passiert etwas (Überfall, Geldtransporter, Autodieb, Wettfahrt),
 // Bandenkrieg um die Viertel mit Einnahmen und Rache, Werkstatt mit Tuning
-import { G } from './core.js';
+import { G, In } from './core.js';
 import { W, curbNear, districtAt, nearestNode, neighbors, nodeX, nodeZ, blockedPoint } from './world.js';
 import { Innen, typVon } from './innen.js';
 import { say, big, addMoney, addMarker, delMarker, objective, S, speichern } from './game.js';
@@ -19,15 +19,15 @@ function dlgBau() {
   const s = document.createElement('style'); s.textContent = '#reiz{position:absolute;left:50%;top:20%;transform:translateX(-50%);width:min(450px,calc(100% - 36px));background:rgba(16,14,12,.92);border:2px solid #ffc93c;border-radius:14px;padding:10px 12px 12px;z-index:6;pointer-events:auto;text-shadow:none;font:600 14px/1.35 Rubik,sans-serif;color:#fff}#reiz.hide{display:none}#reiz.rot{border-color:#ff4a4a}#reiz b{display:block;color:#ffc93c;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px}#reiz.rot b{color:#ff7a7a}#reiz p{margin:0 0 9px}#reiz button{display:block;width:100%;margin-top:6px;padding:8px 10px;border-radius:9px;border:0;background:#fffdf4;color:#1a1612;font:700 13.5px Rubik,sans-serif;text-align:left;cursor:pointer}#reiz button i{font-style:normal;display:inline-block;min-width:20px;height:20px;line-height:20px;margin-right:8px;border-radius:5px;background:#1a1612;color:#ffc93c;text-align:center;font-size:12px}body.touch #reiz{top:11%}';
   document.head.appendChild(s); const e = Reiz.e = document.createElement('div'); e.id = 'reiz'; e.className = 'hide'; e.setAttribute('role', 'dialog'); document.getElementById('hud').appendChild(e);
   e.addEventListener('pointerdown', ev => { const b = ev.target.closest('button'); if (b) { ev.preventDefault(); ev.stopPropagation(); antwort(+b.dataset.a); } });
-  addEventListener('keydown', ev => { const d = Reiz.dlg; if (!d || ev.repeat) return; const m = /^(?:Digit|Numpad)([1-4])$/.exec(ev.code); if (!m || +m[1] > d.n) return; ev.stopImmediatePropagation(); ev.preventDefault(); antwort(+m[1]); }, true);
+  addEventListener('keydown', ev => { const d = Reiz.dlg; if (!d || ev.repeat) return; const m = /^(?:Digit|Numpad)([1-5])$/.exec(ev.code); if (!m || +m[1] > d.n) return; ev.stopImmediatePropagation(); ev.preventDefault(); antwort(+m[1]); }, true);
 }
 function frage(kopf, text, opt, cb, o = {}) {
   if (!Reiz.e) dlgBau(); const e = Reiz.e; e.className = o.rot ? 'rot' : ''; e.setAttribute('aria-label', kopf);
   e.innerHTML = '<b></b><p></p>' + opt.map((t, i) => `<button data-a="${i + 1}"><i>${i + 1}</i></button>`).join(''); e.querySelector('b').textContent = kopf; e.querySelector('p').textContent = text; e.querySelectorAll('button').forEach((b, i) => b.appendChild(document.createTextNode(opt[i])));
-  Reiz.dlg = { cb, n: opt.length, t: o.dauer || 15, aus: o.aus ?? opt.length }; Sfx.play(o.anruf ? 'ring' : 'ok');
+  Reiz.dlg = { cb, n: opt.length, t: o.dauer || 15, aus: o.aus ?? opt.length, anruf: !!o.anruf }; Sfx.play(o.anruf ? 'ring' : 'ok');
 }
 function antwort(a) { const d = Reiz.dlg; if (!d) return; Reiz.dlg = null; Reiz.e.classList.add('hide'); d.cb(a); }
-const anruf = (wer, text, opt, cb, o = {}) => frage('☎ ' + wer + ' ruft an', text, opt, cb, { ...o, anruf: true });
+const anruf = (wer, text, opt, cb, o = {}) => { const selbst = Reiz.selbst; Reiz.selbst = false; frage('☎ ' + wer + (selbst ? '' : ' ruft an'), text, opt, cb, { ...o, anruf: !selbst }); };
 
 const frei = () => { const p = G.player; return G.started && p && !p.dead && !Auftrag.akt && !G.auftragAn && !Innen.b && !Reiz.dlg && !Reiz.ev && !Reiz.kampf && Leben.AH.ph === 0 && !G.heli; };
 const fertig = pause => { const E = Reiz.ev; if (E) { if (E.m) delMarker(E.m); if (G.nav && G.nav.reiz) G.nav = null; } Reiz.ev = null; objective(''); Reiz.t = pause || 75 + Math.random() * 80; };
@@ -66,7 +66,7 @@ function geldwagen(dt, E) {
 function autodieb() {
   const p = G.player, c = G.lastCar; if (!p.onFoot || !c || c.wreck || c.driver || c.spec.still || c.mission || !G.vehicles.includes(c)) return false; const d = ab(c, p); if (d < 12 || d > 75) return false;
   const a = Math.atan2(c.z - p.z, c.x - p.x), x = c.x + Math.cos(a) * 9, z = c.z + Math.sin(a) * 9; if (blockedPoint(x, z)) return false;
-  const q = spawnPed(x, z); q.mis = true; q.geh = { x: c.x, z: c.z }; q.c0 = 0x2a2a30; Reiz.ev = { typ: 'dieb', q, v: c, t: 0, ph: 0, m: addMarker(c.x, c.z, 0xff3040, 2.6, { follow: c, blip: '!', big: true }) };
+  const q = spawnPed(x, z); q.mis = true; q.geh = { x: c.x, z: c.z }; q.c0 = 0x2a2a30; c.wer = null; Reiz.ev = { typ: 'dieb', q, v: c, t: 0, ph: 0, m: addMarker(c.x, c.z, 0xff3040, 2.6, { follow: c, blip: '!', big: true }) };
   say(`Ei, do macht sich ääner an deim ${c.spec.name} ze schaffe!`, 4); Sfx.play('fail'); return true;
 }
 function dieb(dt, E) {
@@ -74,7 +74,7 @@ function dieb(dt, E) {
   if (E.ph === 0) { objective('Halt den Dieb auf, bevor er einsteigt!'); q.geh = { x: v.x, z: v.z };
     if (q.state === 'down' || !G.peds.includes(q)) { q.mis = false; q.geh = null; lohn(0, 'Der Dieb hat genug – dein Wagen bleibt, wo er ist.'); fertig(); return; }
     if (v.driver === 'player') { q.mis = false; q.geh = null; q.state = 'flee'; q.t = 6; fertig(); return; }
-    if (ab(q, v) < v.spec.Wd / 2 + 1.5) { const i = G.peds.indexOf(q); if (i >= 0) G.peds.splice(i, 1); const n = nearestNode(v.x, v.z), nb = neighbors(n[0], n[1]); if (!nb.length) { fertig(); return; } v.driver = 'ai'; v.ai = trafficAI(n, nb[Math.floor(Math.random() * nb.length)], 0, 16); v.ai.flee = 40; v.mission = true; E.ph = 1; E.t = 0; Sfx.play('door'); say('Er ist drin und haut ab – hol dir deinen Wagen zurück!', 4); } return; }
+    if (ab(q, v) < v.spec.Wd / 2 + 1.5) { const i = G.peds.indexOf(q); if (i >= 0) G.peds.splice(i, 1); v.wer = q; const n = nearestNode(v.x, v.z), nb = neighbors(n[0], n[1]); if (!nb.length) { fertig(); return; } v.driver = 'ai'; v.ai = trafficAI(n, nb[Math.floor(Math.random() * nb.length)], 0, 16); v.ai.flee = 40; v.mission = true; E.ph = 1; E.t = 0; Sfx.play('door'); say('Er ist drin und haut ab – hol dir deinen Wagen zurück!', 4); } return; }
   objective(`Dein ${v.spec.name} wird geklaut: einholen und den Dieb rauswerfen`); if (v.ai) v.ai.flee = 40;
   if (v.driver === 'player') { v.mission = false; lohn(0, 'Du hast deinen Wagen wieder.'); fertig(); return; }
   if (ab(v, p) > 340 || E.t > 150) { v.mission = false; removeVehicle(v); if (G.lastCar === v) G.lastCar = null; say('Dein Wagen ist weg. Den siehst du nie wieder.', 4); Sfx.play('fail'); fertig(); }
@@ -185,6 +185,26 @@ function stellplatz(dt) {
 function karte(c, T, f) { for (const r of Reiz.rev) { const [x, y] = T(r.x, r.z), m = meins(r); c.beginPath(); c.arc(x, y, Math.max(14, 420 * f), 0, 6.283); c.fillStyle = m ? 'rgba(53,224,106,.2)' : 'rgba(255,48,64,.17)'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = m ? 'rgba(53,224,106,.7)' : 'rgba(255,48,64,.6)'; c.stroke(); }
   const n = Reiz.rev.filter(meins).length; c.font = '700 13px Rubik, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3; c.strokeStyle = '#000'; const t = `Reviere: ${n} von ${Reiz.rev.length} gehören dir · ${ertrag()} € am Tag`; c.strokeText(t, 14, innerHeight - 64); c.fillStyle = '#fff'; c.fillText(t, 14, innerHeight - 64); c.textAlign = 'center'; }
 
+/* ---------------- Telefon: Kontakte selbst anrufen (Taste K oder ☎) – jeder hat etwas anderes für dich ---------------- */
+const TEL = { cd: {} };
+function plausch(wer, text) { frage('☎ ' + wer, text, ['Alles klar, bis dann.'], () => { }, { dauer: 7 }); }
+function waehle(k) {
+  const p = G.player, wer = [KALLE, DENNIS, TRUDE, JASMIN][k]; if (!wer) return; if ((TEL.cd[k] || 0) > G.t) { say(`${wer} geht gerade nicht ran. Versuch es gleich noch mal.`, 3); return; }
+  if (Reiz.ev || Reiz.kampf || Auftrag.akt || G.auftragAn || G.wanted > 0 || Leben.AH.ph) { plausch(wer, G.wanted > 0 ? '„Dich sucht die Bolizei – ruf mich aan, wenn Ruh isch!“' : '„Du hoscht doch grad ebbes ze dun. Mach dat erscht fertisch, dann schwätze mir.“'); return; }
+  TEL.cd[k] = G.t + 40; Reiz.selbst = true; let ok = false;
+  if (k === 0) ok = p.inVeh ? (Math.random() < 0.5 ? ware() || transporter() : transporter() || ware()) : transporter();
+  else if (k === 1) ok = p.inVeh ? wette() : hinterhalt();
+  else if (k === 2) { ok = !!p.inVeh && schatten(); if (!ok) { const r = Reiz.rev.filter(r => !meins(r)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (r) { Reiz.selbst = false; if (!G.nav) G.nav = { x: r.x, z: r.z, name: 'Treff der ' + BANDE }; plausch(wer, `„Die ${BANDE} hänge in ${r.n} rum, ${Math.round(Math.hypot(r.x - p.x, r.z - p.z) / W.data.sc / 10) * 10} Meter vun dir. Ich hann dir de Wääch uffgeschribb. Awwer basch uff dich uff, Bub!“`); return; } } }
+  else { const C = (W.poi && W.poi.coins) || []; let b = null, bd = 1e18; C.forEach((c, i) => { if (S.coins.includes(i)) return; const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2; if (d < bd) { bd = d; b = c; } }); Reiz.selbst = false;
+    if (!b) { plausch(wer, '„Du hoscht jo schun all die Stään gefunn. Reschpekt!“'); return; }
+    frage('☎ ' + wer, `„Ich hann geheert, wo noch e Rohachat leie soll, ${Math.round(Math.sqrt(bd) / W.data.sc / 10) * 10} Meter vun dir. Fier zwanzich Euro saan ich dir, wo.“`, ['Do hoschte zwanzich. (20 €)', 'Nää, ze deier.'], a => { if (a !== 1) return; if (geld() < 20) { say('Du hast keine 20 €.', 3); Sfx.play('fail'); return; } addMoney(-EUR(20)); G.nav = { x: b.x, z: b.z, name: 'Rohachat' }; say('Jasmin hat dir die Stelle aufs Navi geschickt.', 3.5); }, { dauer: 12, aus: 2 }); return; }
+  if (!ok) { Reiz.selbst = false; plausch(wer, zuf(['„Grad hann ich nix fier dich. Ruf späder noch emol aan.“', '„Heit isch nix los. Mach’s gut, gell?“', p.inVeh ? '„Im Moment isch Ruh. Fahr vorsichtisch!“' : '„Ohne Auto kann ich dich grad nit brauche. Besorg dir ääns.“'])); }
+}
+function telefon() {
+  if (Reiz.dlg) { if (Reiz.dlg.tel) antwort(5); return; } const p = G.player; if (!p || p.dead || !G.started) return;
+  frage('☎ Telefon', 'Wen rufst du an?', [`${KALLE} – Geschäfte`, `${DENNIS} – Wetten und Botengänge`, `${TRUDE} – weiß, wo die ${BANDE} stecken`, `${JASMIN} – hört alles`, 'Auflegen'], a => { if (a >= 1 && a <= 4) waehle(a - 1); }, { dauer: 20 }); Reiz.dlg.tel = true;
+}
+
 /* ---------------- Werkstatt beim Lackierer: Lack, Motor, Panzerung ---------------- */
 function tunen(v, t) { v.tune = (v.tune || 0) | t; const b = v.spec0 || (v.spec0 = v.spec); v.spec = { ...b, max: b.max * (v.tune & 1 ? 1.18 : 1), acc: b.acc * (v.tune & 1 ? 1.22 : 1), zaeh: (b.zaeh || 1) * (v.tune & 2 ? 0.55 : 1), name: b.name + (v.tune ? ' ✦' : '') }; }
 function werkstatt(v) {
@@ -196,10 +216,13 @@ function werkstatt(v) {
 
 Reiz.init = function () {
   G.ev.werkstatt = werkstatt; G.ev.karte = karte; revInit(); stellInit();
+  { const s = document.createElement('style'); s.textContent = '#telpc{position:absolute;left:156px;top:14px;z-index:5;pointer-events:auto;cursor:pointer;background:rgba(16,14,12,.78);border:2px solid #ffc93c;border-radius:11px;padding:5px 9px 4px;font:700 12px Rubik,sans-serif;color:#fff;text-shadow:none;line-height:1}#telpc span{font-size:20px;display:block;text-align:center;color:#ffc93c}#telpc.klingelt{background:#ffc93c;color:#1a1612;animation:telk .5s infinite alternate}#telpc.klingelt span{color:#1a1612}body.touch #telpc{display:none}'; document.head.appendChild(s);
+    const e = Reiz.pc = document.createElement('div'); e.id = 'telpc'; e.setAttribute('role', 'button'); e.setAttribute('aria-label', 'Telefon öffnen (Taste K)'); e.innerHTML = '<span>☎</span>Taste K'; e.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); telefon(); }); document.getElementById('hud').appendChild(e); }      // am PC: sichtbares Telefon neben der Karte
   const r = st(); if (S.garage && r.gt) for (const v of G.vehicles) if (v.type === S.garage[0] && !v.driver && !v.tune) { tunen(v, r.gt); break; }      // das Tuning des eigenen Wagens bleibt erhalten
 };
 Reiz.update = function (dt) {
   const p = G.player; if (!p || !G.started) return; const D = Reiz.dlg;
+  if (In.press.tel) telefon(); const bt = Reiz.bt || (Reiz.bt = document.getElementById('bTel')); if (bt) bt.classList.toggle('klingelt', !!(Reiz.dlg && Reiz.dlg.anruf)); if (Reiz.pc) Reiz.pc.classList.toggle('klingelt', !!(Reiz.dlg && Reiz.dlg.anruf));
   if (D) { D.t -= dt; if (D.t <= 0 || p.dead) antwort(D.aus); }
   const c = G.lastCar; if (c && S.garage && c.type === S.garage[0] && c.col === S.garage[1] && (st().gt || 0) !== (c.tune || 0)) { st().gt = c.tune || 0; }
   reviere(dt); einnahmen(dt); stellplatz(dt); if (p.dead) { if (Reiz.ev && Reiz.ev.typ !== 'warte') { if (Reiz.ev.v) Reiz.ev.v.mission = false; if (Reiz.ev.q) Reiz.ev.q.mis = false; fertig(60); } return; }
@@ -208,4 +231,4 @@ Reiz.update = function (dt) {
   Reiz.t -= dt; if (Reiz.t > 0 || G.wanted > 0) return; Reiz.t = 12;
   const L = p.inVeh ? [transporter, wette, schatten, ware, ueberfall, ueberfall] : [ueberfall, ueberfall, autodieb, autodieb, hinterhalt, hinterhalt, transporter], f = zuf(L); if (!f()) zuf(L)();
 };
-Reiz.test = { ueberfall, transporter, autodieb, wette, rache, frage, schatten, ware, hinterhalt, karte };
+Reiz.test = { telefon, waehle, ueberfall, transporter, autodieb, wette, rache, frage, schatten, ware, hinterhalt, karte };

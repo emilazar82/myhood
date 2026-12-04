@@ -114,6 +114,7 @@ body.touch.lenk #bTaxi{right:calc(var(--pad-r) + var(--m))!important;bottom:var(
 /* Querformat: die zwei linken kleinen Tasten neben statt über ◀ ▶, damit oben nichts verdeckt wird */
 body.touch.lenk:not(.portrait) #bTempo{left:calc(var(--pad-l) + var(--c2)*2 + 4px)!important;bottom:calc(var(--r1) + 14px)!important}body.touch.lenk:not(.portrait) #bRadio{left:calc(var(--pad-l) + var(--c2)*2 + 68px)!important;bottom:calc(var(--r1) + 14px)!important}
 body.touch #bPause,body.touch #bNavi,body.touch #bCam{left:calc(var(--pad-l) + 120px)!important;width:46px!important;height:34px!important;border-radius:9px!important;font-size:11px!important}
+#bTel{left:calc(var(--pad-l) + 240px);top:var(--pad-t);width:40px;height:40px;border-radius:10px!important;font-size:19px!important;border-color:#ffc93c!important}#bTel.klingelt{animation:telk .5s infinite alternate;background:#ffc93c!important;color:#1a1612!important}@keyframes telk{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}body.touch #bTel{left:calc(var(--pad-l) + 172px)!important;top:var(--pad-t)!important;width:46px!important;height:34px!important;border-radius:9px!important;font-size:17px!important}
 body.touch #bPause{top:var(--pad-t)!important}body.touch #bNavi{top:calc(var(--pad-t) + 39px)!important}body.touch #bCam{top:calc(var(--pad-t) + 78px)!important;font-size:15px!important}
 #navov{position:fixed;inset:0;background:rgba(6,9,18,.9);z-index:6;display:flex;justify-content:center;align-items:flex-start;padding:max(12px,env(safe-area-inset-top)) 12px 12px}
 #navbox{width:min(520px,100%);max-height:100%;display:flex;flex-direction:column;gap:8px}#navbox h2{margin:0;font-size:17px;color:#f4ead2}
@@ -189,6 +190,7 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <button data-btn="pause" id="bPause" aria-label="Pause">II</button>
     <button data-btn="cam" id="bCam" aria-label="Zoom">⊕</button>
     <button data-btn="navi" id="bNavi" aria-label="Navigation: Adresse eingeben">NAVI</button>
+    <button data-btn="tel" id="bTel" aria-label="Telefon: Kontakte anrufen">☎</button>
   </div>
 </div>
 <div id="fade"></div>
@@ -205,7 +207,7 @@ body.portrait #objt{font-size:13px;padding:5px 10px}body.touch.portrait #dist{to
     <div><button id="fresh" class="btn2 hide">Neues Spiel</button><button id="qual" class="btn2">Grafik: Auto</button><button id="snd" class="btn2">Ton: An</button><button id="strg" class="btn2">Handy-Steuerung</button></div>
     <div id="load">Die Stadt wird gebaut …</div>
     <div class="help">
-      <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: zuschlagen oder schießen<br><kbd>Q</kbd> Waffe wechseln · <kbd>N</kbd> Navigation (Adresse eingeben, nach Hause) · <kbd>X</kbd> Schnellfahrt entlang der blauen Linie<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
+      <div><h3>Tastatur</h3><kbd>W A S D</kbd> / <kbd>Pfeile</kbd> laufen · Gas, Bremse, lenken<br><kbd>F</kbd> / <kbd>Enter</kbd> ein- und aussteigen<br><kbd>Leertaste</kbd> Handbremse (Drift) · zu Fuß: zuschlagen oder schießen<br><kbd>Q</kbd> Waffe wechseln · <kbd>N</kbd> Navigation (Adresse eingeben, nach Hause) ·  · <kbd>K</kbd> Telefon<kbd>X</kbd> Schnellfahrt entlang der blauen Linie<br><kbd>H</kbd> Hupe · <kbd>T</kbd> Taxi-Schicht · <kbd>R</kbd> Radio<br><kbd>M</kbd> Stadtplan · <kbd>C</kbd> Zoom · <kbd>Esc</kbd> Pause</div>
       <div><h3>Handy / Tablet</h3>Zu Fuß: linker Daumen = Stick. Im Auto: links <b>◀ ▶</b> lenken (aus Sicht des Fahrers), Gas gibt es von selbst, rechts <b>BREMSE</b> (im Stand rückwärts) und <b>GAS</b> für volle Fahrt. Andere Arten zu fahren: oben „Handy-Steuerung“.<br>Minikarte antippen = Stadtplan.</div>
       <div><h3>So läuft's</h3>Folge dem gelben Pfeil zum türkisen Kreis: Das ist der nächste Auftraggeber. Jedes Fahrzeug lässt sich nehmen, jedes Haus betreten. Grüne Marker: umlackieren löscht die Fahndung. Über die Nahe geht es nur auf Brücken.</div>
       <div><h3>Geld verdienen</h3>Aufträge und Nebenjobs (Karte: „A“), Taxi-Schichten, Autos verkaufen, Rohachate an den Felsen sammeln, schleifen lassen und an der Börse verkaufen. Geld auf der Bank ist sicher. Der Spielstand liegt in diesem Browser.</div>

@@ -94,7 +94,7 @@ export const M4 = (x, y, z, sx = 1, sy = sx, sz = sx, ry = 0) => new THREE.Matri
 /* ---------------- Eingabe ---------------- */
 export const In = { kx: 0, ky: 0, jx: 0, jy: 0, jOn: false, hb: false, act: false, horn: false, press: {}, held: {} };
 const keys = {};
-const KEYMAP = { KeyF: 'enter', Enter: 'enter', KeyE: 'enter', KeyT: 'taxi', KeyR: 'radio', KeyM: 'map', KeyP: 'pause', Escape: 'pause', KeyC: 'cam', KeyH: 'hornP', KeyV: 'sicht' };
+const KEYMAP = { KeyF: 'enter', Enter: 'enter', KeyE: 'enter', KeyT: 'taxi', KeyR: 'radio', KeyM: 'map', KeyP: 'pause', Escape: 'pause', KeyC: 'cam', KeyH: 'hornP', KeyV: 'sicht', KeyK: 'tel' };
 export function initInput() {
   addEventListener('keydown', e => {
     if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
