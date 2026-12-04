@@ -84,7 +84,7 @@ function dieb(dt, E) {
 function wette() {
   const p = G.player, v = p.inVeh; if (!v || v.spec.still || geld() < 50) return false; const L = (W.data.orte || []).filter(o => o.n && o.n.length > 3);
   for (let i = 0; i < 50 && L.length; i++) { const o = zuf(L), d = ab(o, p); if (d < 1300 || d > 3400) continue; const c = curbNear(o.x, o.z, 1.7); if (Math.hypot(c.x - o.x, c.z - o.z) > 120) continue;
-    const m = Math.round(d / W.data.sc / 10) * 10, zeit = Math.round(m * 1.45 / 13.5 + 8);
+    const m = Math.round(d / W.data.sc / 10) * 10, zeit = Math.round(m * 1.45 / 17 + 8);
     anruf(DENNIS, `„Alder, ich wette fuffzich Euro, dat de et nit in ${zeit} Sekunne bis ${o.n} schaffscht. ${m} Meter Luftlinie. Schaffschte et, kriehschte hunnertfuffzich.“`, ['Die Wett gilt! (Einsatz 50 €)', 'Nää, heit nit.'], a => { if (a !== 1) { Reiz.t = 60; return; } addMoney(-EUR(50), true);
       Reiz.ev = { typ: 'wette', x: c.x, z: c.z, n: o.n, t: zeit, v, raus: 0, m: addMarker(c.x, c.z, 0x37d6ff, 5, { blip: 'Z', big: true }) }; if (!G.nav) G.nav = { x: c.x, z: c.z, name: o.n, reiz: true }; Sfx.play('star'); }, { dauer: 12, aus: 2 }); return true; }
   return false;
