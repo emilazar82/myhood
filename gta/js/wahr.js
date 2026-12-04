@@ -40,9 +40,10 @@ function kirche(g, y0) {
   box(g, 2, 3, 0.3, HOLZ, -11, y0, 3.65);                                                                                     // Portal im Turm
 }
 
-function burg(g, x, y, z) {       // Burg Bosselstein: Ruine mit Turmstumpf und Mauerresten
-  rund(g, 4.4, 7, STEIN, x, y, z); const innen = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.3, 14), DUNKEL); innen.position.set(x, y + 6.95, z); g.add(innen);
+function burg(g, x, y, z, fels) {       // Burg Bosselstein: Ruine mit Turmstumpf und Mauerresten; auf dem echten Fels (fels) nur Turm und kurze Mauerstücke, tief im Gestein verankert
+  const t = fels ? 5 : 0; rund(g, 4.4, 7 + t, STEIN, x, y - t, z); const innen = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.3, 14), DUNKEL); innen.position.set(x, y + 6.95, z); g.add(innen);
   for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; if (i === 2 || i === 5) continue; box(g, 1.5, 1.2, 1, STEIN2, x + Math.cos(a) * 3.9, y + 7, z + Math.sin(a) * 3.9, -a + Math.PI / 2); }
+  if (fels) { box(g, 9, 3.2 + t, 1.5, STEIN2, x + 8, y - t, z + 1.5, 0.12); box(g, 1.5, 4 + t, 6, STEIN2, x - 5.5, y - t, z - 1.5, 0.1); box(g, 1.2, 1.4, 1.5, STEIN, x + 6, y + 3.2, z + 1.3, 0.12); return; }
   box(g, 16, 3.6, 1.6, STEIN2, x + 12, y, z + 3, 0.12); box(g, 7, 2.2, 1.6, STEIN, x + 22, y, z + 1.6, 0.4); box(g, 1.6, 4.6, 9, STEIN2, x - 7, y, z - 3, 0.1); box(g, 9, 1.8, 1.5, STEIN, x - 13, y, z - 7, -0.3);
   box(g, 1.2, 1.6, 1.5, STEIN, x + 6, y + 3.6, z + 2.3, 0.12); box(g, 1.2, 1.1, 1.5, STEIN, x + 13, y + 3.6, z + 3.1, 0.12); box(g, 22, 0.3, 14, PFLASTER, x + 6, y - 0.1, z - 1);
 }
@@ -101,7 +102,7 @@ export function wahrBauen(scene, W, addOBB) {
     }
     if (!HO) stufe(fern, [[-46, hd + 3], [48, hd + 3], [44, hd + 30], [-40, hd + 32]], 0, 0.1, 71, 0, 2.2, 6, WIESE);                    // Wiese am Fuß der Wand (deckt die sehr dunkle Hangschattierung ab)
     if (!HO) { box(fern, 3.4, 0.16, 26, KIES, tx, 0.02, hd + 18); box(fern, 30, 0.16, 3, KIES, tx - 13, 0.02, hd + 29.5); }
-    if (WAHR > 2) { const [bx, bz] = welt(2, -hd - 24); burg(fern, 2, HO ? hy(bx, bz) + hoch(2, -hd - 24) - (k.y0 || 0) + 1.2 : y0 + 24, -hd - 24); }
+    if (WAHR > 2) { const [bx, bz] = welt(2, -hd - 24); burg(fern, 2, HO ? hy(bx, bz) + hoch(2, -hd - 24) - (k.y0 || 0) - 1 : y0 + 24, -hd - 24, HO); }
     k.modell = nah; for (const q of [k, ...(k.teile || [])]) q.eigen = true;
     for (const b of W.buildings) { if (b === k || b.n) continue; const ox = b.x - k.x, oz = b.z - k.z, lx = ox * c - oz * s, lz = ox * s + oz * c; if (Math.abs(lx) < 56 && lz > -hd - 42 && lz < hd + 10) for (const q of [b, ...(b.teile || [])]) q.eigen = true; }      // Schuppen und Nebengebäude, die sonst im Fels stecken würden
   }
