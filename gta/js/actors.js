@@ -79,8 +79,9 @@ export async function ladeAutos() {
   } catch (e) { console.warn('Automodelle nicht geladen – es bleiben die einfachen Wagen', e); }
 }
 /** Modell für einen Fahrzeugtyp: Länge wie im Fahrverhalten, Breite etwas schmaler als im Original, damit der Wagen zur Fahrspur und zur Kollision passt */
+let taxiNeg = false; const sfVon = type => type === 'taxi' && taxiNeg && S3.Neg ? 'Neg' : SFM[type];      // jedes zweite Taxi ist der Negotiator '80
 function modell3(type, col) {
-  const sm = S3[SFM[type]]; if (sm) { const sp = SPECS[type], kb = Math.min(sm.b * sp.L, sp.Wd * 1.12) / (sm.b * sp.L), lack = sm.lack >= 0 ? sm.mats[sm.lack].clone() : null, mm = lack ? sm.mats.map((x, i) => i === sm.lack ? lack : x) : sm.mats, mesh = new THREE.Mesh(sm.geo, mm); if (lack) { lack.color.set(col); mesh.userData.lack = lack; } mesh.scale.set(sp.L, sp.L * (0.9 + 0.1 * kb), sp.L * kb); mesh.castShadow = true;
+  const sm = S3[sfVon(type)]; if (sm) { const sp = SPECS[type], kb = Math.min(sm.b * sp.L, sp.Wd * 1.12) / (sm.b * sp.L), lack = sm.lack >= 0 ? sm.mats[sm.lack].clone() : null, mm = lack ? sm.mats.map((x, i) => i === sm.lack ? lack : x) : sm.mats, mesh = new THREE.Mesh(sm.geo, mm); if (lack) { lack.color.set(col); mesh.userData.lack = lack; } mesh.scale.set(sp.L, sp.L * (0.9 + 0.1 * kb), sp.L * kb); mesh.castShadow = true;
     const raeder = sm.raeder.map(a => { const lenk = new THREE.Group(); lenk.position.set(a.c[0], a.c[1], a.c[2]); const w = new THREE.Mesh(a.geo, sm.mats); w.castShadow = true; lenk.add(w); mesh.add(lenk); return { w, lenk, vorn: a.c[0] > 0 && sp.kind !== 'bike', rr: a.r * sp.L * (0.9 + 0.1 * kb) }; }); mesh.position.y = STRASSE; mesh.userData.sf = { raeder }; mesh.userData.hoch = sm.h + STRASSE / (sp.L * (0.9 + 0.1 * kb)); return mesh; }
   const pm = P3[PSXM[type]]; if (pm) { const sp = SPECS[type], kb = Math.min(pm.b * sp.L, sp.Wd * 1.2) / (pm.b * sp.L), nr = psxNr(pm, col), mat = new THREE.MeshStandardMaterial({ map: PTEX[pm.t[nr]], roughness: 0.55, metalness: 0 }), mesh = new THREE.Mesh(pm.geo, mat); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; const raeder = pm.achsen.map(a => { const w = new THREE.Mesh(a.geo, mat); w.position.set(a.c[0], a.c[1], 0); w.castShadow = true; mesh.add(w); return w; }); mesh.position.y = STRASSE; mesh.userData.psx = { m: pm, nr, mat, raeder, rr: (pm.achsen[0] ? pm.achsen[0].r : 0.08) * sp.L }; mesh.userData.hoch = pm.h; return mesh; }
   return modellM(type, col);
@@ -106,7 +107,7 @@ function fernGeo(sm) {
   return sm.fern = g;
 }
 function modellF(type, col) {
-  const sm = S3[SFM[type]]; if (!sm) return null; const g = fernGeo(sm), sp = SPECS[type], kb = Math.min(sm.b * sp.L, sp.Wd * 1.12) / (sm.b * sp.L); if (!fernRest) fernRest = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
+  const sm = S3[sfVon(type)]; if (!sm) return null; const g = fernGeo(sm), sp = SPECS[type], kb = Math.min(sm.b * sp.L, sp.Wd * 1.12) / (sm.b * sp.L); if (!fernRest) fernRest = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
   const lack = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, roughness: 0.4, metalness: 0, side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, [lack, fernRest]); mesh.scale.set(sp.L, sp.L * (0.9 + 0.1 * kb), sp.L * kb); mesh.position.y = STRASSE; mesh.castShadow = true; mesh.userData.lack = lack; mesh.userData.sfern = true; return mesh;
 }
 /** Einfaches Modell – allein, wo es kein besseres gibt, und als Fernansicht der Detailwagen */
@@ -180,7 +181,7 @@ export function initActors(scene) {
 let FZID = 0;
 export function spawnVehicle(type, x, z, h, o = {}) {
   const spec = SPECS[type], col = o.col || pick(spec.cols, Math.random()), gg = carGeo(type, col), grp = new THREE.Group();
-  const m3 = modell3(type, col), body = m3 || new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights); if (m3) lights.visible = false; let fern = null; if (m3 && m3.userData.sf) { fern = modellF(type, col) || modellM(type, col); if (fern) { fern.visible = false; grp.add(fern); } }
+  taxiNeg = Math.random() < 0.5; const m3 = modell3(type, col), body = m3 || new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights); if (m3) lights.visible = false; let fern = null; if (m3 && m3.userData.sf) { fern = modellF(type, col) || modellM(type, col); if (fern) { fern.visible = false; grp.add(fern); } }
   const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone);
   const n = spec.L > 6 ? 5 : 3, r = spec.Wd * 0.54, offs = []; for (let i = 0; i < n; i++) offs.push(-(spec.L / 2 - r) + (spec.L - 2 * r) * i / (n - 1));
   const v = { id: ++FZID, type, spec, col, x, z, h, vx: 0, vz: 0, av: 0, steer: 0, steerIn: 0, throttle: 0, brake: 0, hb: false, health: 100, driver: o.driver || null, ai: o.ai || null, grp, body, lights, cone, offs, cr: r, pristine: true, wreck: false, burn: 0, hitT: 9, sk: null, horn: false, roll: 0, fern };

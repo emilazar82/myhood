@@ -64,18 +64,36 @@ export function wahrZonen(D) {
   if (k) out.push({ x: k.x, z: k.z - 14, r: 62 }); if (s && WAHR > 2) out.push({ x: s.x, z: s.z, r: 52 }); return out;
 }
 
+/** Felswand im echten Gelände: hinter und neben der Kirche wird der Hang zu einer schroffen Wand aufgesteilt (U-förmige Nische), oben läuft sie in den Hang aus.
+ *  hoch(lx, lz) liefert, wie weit der Fels an dieser Stelle über dem Gelände steht – daraus entsteht ein kantiges Netz in Felsfarben. */
+function felswand(scene, k, hd, welt) {
+  const glatt = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }, B = 30, hk = Math.min(hd, 8), zw = -hk - 3.5;
+  const hoch = (lx, lz) => { const ax = Math.abs(lx), seit = 1 - glatt((ax - 52) / 46); if (seit <= 0) return 0;
+    if (lz > zw) { if (ax < 20.5) return 0; return B * 0.8 * (1 - glatt((ax - 36) / 16)) * glatt((ax - 20.5) / 3) * (1 - glatt((lz - zw) / (hk * 2 + 12))); }      // Flanken links und rechts der Terrasse, zur Stadt hin auslaufend
+    return B * seit * (0.55 + 0.45 * glatt((zw - lz) / 9)) * (1 - glatt((zw - lz - 16) / 50)); };      // Rückwand: steigt gleich hinter der Kirche steil an und läuft bergauf aus
+  const ST = 3, x0 = -102, x1 = 102, z0 = zw - 72, z1 = hk + 14, nx = Math.round((x1 - x0) / ST), nz = Math.round((z1 - z0) / ST), V = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { let lx = x0 + i * ST, lz = z0 + j * ST; const rand = i === 0 || j === 0 || i === nx || j === nz; if (!rand) { lx += (hash(i * 7 + 3, j * 13) - 0.5) * 1.7; lz += (hash(i * 11, j * 5 + 9) - 0.5) * 1.7; }
+    const h = hoch(lx, lz), [wx, wz] = welt(lx, lz), g = hy(wx, wz); V.push([wx, h > 0.3 ? g + h + (hash(i * 3 + 1, j * 17 + 2) - 0.5) * Math.min(3.2, h * 0.5) : g - 0.8, wz, h]); }
+  const P = [], C = [], F = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62, 0x86796a].map(c => new THREE.Color(c)), dreieck = (a, b, c, n) => { if (a[3] <= 0.3 && b[3] <= 0.3 && c[3] <= 0.3) return; P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); const f = F[Math.floor(hash(n * 31, n * 7 + 5) * F.length)]; for (let q = 0; q < 3; q++) C.push(f.r, f.g, f.b); };
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = V[j * (nx + 1) + i], b = V[j * (nx + 1) + i + 1], c = V[(j + 1) * (nx + 1) + i], d = V[(j + 1) * (nx + 1) + i + 1], n = j * nx + i; if ((i + j) % 2) { dreieck(a, c, b, n * 2); dreieck(b, c, d, n * 2 + 1); } else { dreieck(a, c, d, n * 2); dreieck(a, d, b, n * 2 + 1); } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); geo.computeVertexNormals();
+  const m = schatten(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide }))); scene.add(m); return hoch;
+}
+
 export function wahrBauen(scene, W, addOBB) {
   if (!WAHR) return;
   const k = W.buildings.find(b => /Felsenkirche/i.test(b.n || ''));
   if (k) {
-    const nah = new THREE.Group(), fern = new THREE.Group(), y0 = WAHR > 1 ? 8 : 0, hd = k.d / 2;
+    const nah = new THREE.Group(), fern = new THREE.Group(), hd = k.d / 2; let y0 = WAHR > 1 ? 8 : 0;
+    if (Hoehe.an && y0) { const c_ = Math.cos(k.r), s_ = Math.sin(k.r); for (let lx = -15; lx <= 18; lx += 5.5) for (let lz = -9; lz <= 11; lz += 5) y0 = Math.max(y0, hy(k.x + lx * c_ + lz * s_, k.z - lx * s_ + lz * c_) - (k.y0 || 0) + 0.5); y0 = Math.min(y0, 26); }      // die Terrasse liegt überall über dem Hang
     for (const g of [nah, fern]) { g.position.set(k.x, 0.06 + (k.y0 || 0), k.z); g.rotation.y = k.r; scene.add(g); }
     kirche(nah, y0);
     const c = Math.cos(k.r), s = Math.sin(k.r), welt = (lx, lz) => [k.x + lx * c + lz * s, k.z - lx * s + lz * c];
     const dx = (k.Dc / 2) * k.sR, dz = (k.Dc / 2) * k.cR, tx = dx * c - dz * s;                                              // Tür im Rahmen der Kirche (Stadtseite)
     const HO = Hoehe.an;      // mit echtem Gelände steht der wirkliche Hang hinter der Kirche: keine gebaute Felswand, keine Wiesenplatte (die flimmerte gegen das Gelände)
+    const hoch = HO ? felswand(scene, k, hd, welt) : null;
     if (!HO) nische(fern, 54, hd + (WAHR > 1 ? 9 : 5), -hd - 40, 20, hd + 3, [y0 + 5, y0 + 9, y0 + 13, y0 + 17, y0 + 21, y0 + 24], 5);                    // Felswand, die die Kirche von hinten und von den Seiten umschließt
-    if (!HO) { addOBB(...welt(0, -hd - 22), 108, 36, k.r); for (const sx of [-1, 1]) addOBB(...welt(sx * 38, 2), 32, k.d + 14, k.r); }
+    if (!HO) { addOBB(...welt(0, -hd - 22), 108, 36, k.r); for (const sx of [-1, 1]) addOBB(...welt(sx * 38, 2), 32, k.d + 14, k.r); } else { addOBB(...welt(0, -24), 150, 24, k.r); for (const sx of [-1, 1]) addOBB(...welt(sx * 32, 0), 20, 26, k.r); }
     if (WAHR > 1) {
       stufe(nah, [[-19.5, -hd - 3], [19.5, -hd - 3], [19.5, hd + 4.5], [-19.5, hd + 4.5]], HO ? -16 : 0, y0 - 0.1 + (HO ? 16 : 0), 31, 1, 0.5);               // Felssockel unter der Terrasse
       for (const sx of [-1, 1]) { const a = tx + sx * 3.2, b = sx * 19.5; stufe(nah, sx < 0 ? [[b, hd + 4], [a, hd + 4], [a, hd + 12], [b, hd + 14]] : [[a, hd + 4], [b, hd + 4], [b, hd + 14], [a, hd + 12]], HO ? -16 : 0, y0 * 0.5 + (HO ? 16 : 0), 41 + sx, 3, 0.9); addOBB(...welt((a + b) / 2, hd + 8.5), Math.abs(b - a), 9, k.r); }
@@ -83,7 +101,7 @@ export function wahrBauen(scene, W, addOBB) {
     }
     if (!HO) stufe(fern, [[-46, hd + 3], [48, hd + 3], [44, hd + 30], [-40, hd + 32]], 0, 0.1, 71, 0, 2.2, 6, WIESE);                    // Wiese am Fuß der Wand (deckt die sehr dunkle Hangschattierung ab)
     if (!HO) { box(fern, 3.4, 0.16, 26, KIES, tx, 0.02, hd + 18); box(fern, 30, 0.16, 3, KIES, tx - 13, 0.02, hd + 29.5); }
-    if (WAHR > 2) { const [bx, bz] = welt(2, -hd - 24); burg(fern, 2, HO ? hy(bx, bz) - (k.y0 || 0) - 0.3 : y0 + 24, -hd - 24); }
+    if (WAHR > 2) { const [bx, bz] = welt(2, -hd - 24); burg(fern, 2, HO ? hy(bx, bz) + hoch(2, -hd - 24) - (k.y0 || 0) + 1.2 : y0 + 24, -hd - 24); }
     k.modell = nah; for (const q of [k, ...(k.teile || [])]) q.eigen = true;
     for (const b of W.buildings) { if (b === k || b.n) continue; const ox = b.x - k.x, oz = b.z - k.z, lx = ox * c - oz * s, lz = ox * s + oz * c; if (Math.abs(lx) < 56 && lz > -hd - 42 && lz < hd + 10) for (const q of [b, ...(b.teile || [])]) q.eigen = true; }      // Schuppen und Nebengebäude, die sonst im Fels stecken würden
   }
