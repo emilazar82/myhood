@@ -425,7 +425,7 @@ function updatePeds(dt) {
       else if (q.holT <= 0 && Math.hypot(v.vx, v.vz) < 5.5 && (() => { const c = Math.cos(v.h), s_ = Math.sin(v.h), lx = clamp(-dx * c - dz * s_, -v.spec.L / 2, v.spec.L / 2); return Math.hypot(-dx - c * lx, -dz - s_ * lx) < v.spec.Wd / 2 + 1.2; })()) {
         if (v.driver === 'player') { const ch = Math.cos(v.h), sh = Math.sin(v.h), o = v.spec.Wd / 2 + 1.1; let x = v.x + sh * o, z = v.z - ch * o; if (blockedPoint(x, z)) { x = v.x - sh * o; z = v.z + ch * o; } P.inVeh = null; P.onFoot = true; P.x = x; P.z = z; P.vx = P.vz = 0; P.schnell = false; P.autoGas = false; P.stun = 0.9; P.kx = (x - v.x) * 2; P.kz = (z - v.z) * 2; G.ev.exit(v); G.shake = Math.max(G.shake || 0, 0.35); Sfx.play('ped'); G.ev.say('Der Besitzer hat dich aus dem Wagen gezerrt und fährt davon!', 3.5); }
         Sfx.play('door'); const n = nearestNode(v.x, v.z), nb = neighbors(n[0], n[1]); v.throttle = 0; v.steerIn = 0; if (nb.length) { v.driver = 'ai'; v.ai = trafficAI(n, nb[Math.floor(Math.random() * nb.length)], 0, 15); v.ai.flee = 12; } else v.driver = null; G.peds.splice(i, 1); continue; }
-    } else if (q.state === 'flee') { q.t -= dt; sp = 5.2; if (q.t <= 0) { q.state = 'walk'; pedSnap(q); } }
+    } else if (q.state === 'flee') { q.t -= dt; sp = q.lahm ? 4.1 : 5.2; if (q.t <= 0) { q.state = 'walk'; pedSnap(q); } }
     else if (q.geh) { const dx = q.geh.x - q.x, dz = q.geh.z - q.z, d = Math.hypot(dx, dz); q.h = Math.atan2(dz, dx); sp = d > 0.5 ? 2.9 : 0; }      // Anhalter geht zum Wagen
     else if (q.wait > 0) { q.wait -= dt; sp = 0; }
     else {

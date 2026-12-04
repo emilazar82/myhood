@@ -5,6 +5,7 @@ import { Innen, hausName } from './innen.js';
 import { W, randomCurb, districtAt, streetAt, nearestNode, neighbors, fuehrung } from './world.js';
 import { SPECS, spawnVehicle, removeVehicle, recolor, clearAround, setWanted, placePlayer, trafficAI, populate, WAFFEN, waffeGeben, waffeHat } from './actors.js';
 import { FX, Sfx } from './fx.js';
+import { Reiz } from './reiz.js';
 import { Auftrag } from './auftrag.js';
 import { Leben } from './leben.js';
 
@@ -19,9 +20,9 @@ const TX = { on: false, stage: '', marker: null, fare: 0, timer: 0, streak: 0, d
 const markers = []; let phoneM = null, hot = 'alborz', sellLock = false, sellT = 0, sprayCd = 0, ringT = 0, lastDist = '', distT = 0, bigT = 0, subT = 0, shownMoney = 0, gainT = 0, frozen = 0, frozenFn = null, mapOpen = false, vehT = 0;
 
 /* ---------------- Speichern ---------------- */
-export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; S.bank = d.bank | 0; S.steine = d.steine || { roh: 0, schliff: 0 }; S.haus = d.haus ?? null; S.hausA = d.hausA || ''; S.garage = d.garage || null; if (d.ars) { Object.assign(G.ars.wf, d.ars.wf || {}); Object.assign(G.ars.mun, d.ars.mun || {}); G.ars.akt = d.ars.akt || 'faust'; } G.money = +d.money || 0; return true; } } catch (e) { } return false; }
-function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done, bank: S.bank, steine: S.steine, haus: S.haus, hausA: S.hausA || '', garage: S.garage, ars: G.ars })); } catch (e) { } }
-export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = {}; S.bank = 0; S.steine = { roh: 0, schliff: 0 }; S.haus = null; S.garage = null; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
+export function loadSave() { try { const d = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (d) { S.mission = d.mission | 0; S.coins = d.coins || []; S.best = d.best | 0; S.done = d.done || {}; S.bank = d.bank | 0; S.steine = d.steine || { roh: 0, schliff: 0 }; S.haus = d.haus ?? null; S.hausA = d.hausA || ''; S.garage = d.garage || null; S.reiz = d.reiz || {}; if (d.ars) { Object.assign(G.ars.wf, d.ars.wf || {}); Object.assign(G.ars.mun, d.ars.mun || {}); G.ars.akt = d.ars.akt || 'faust'; } G.money = +d.money || 0; return true; } } catch (e) { } return false; }
+function save() { try { localStorage.setItem(SAVE, JSON.stringify({ money: G.money, mission: S.mission, coins: S.coins, best: S.best, done: S.done, bank: S.bank, steine: S.steine, haus: S.haus, hausA: S.hausA || '', garage: S.garage, reiz: S.reiz || {}, ars: G.ars })); } catch (e) { } }
+export function resetSave() { S.mission = 0; S.coins = []; S.best = 0; S.done = {}; S.bank = 0; S.steine = { roh: 0, schliff: 0 }; S.haus = null; S.garage = null; S.reiz = {}; G.money = 0; try { localStorage.removeItem(SAVE); } catch (e) { } }
 
 /* ---------------- Marker ---------------- */
 export function addMarker(x, z, color, r = 4, o = {}) {
@@ -37,7 +38,7 @@ const inM = (m, extra = 0) => m && Math.hypot(G.player.x - m.x, G.player.z - m.z
 export function say(t, secs = 3) { const e = $('sub'); if (!t || !String(t).trim()) { e.classList.remove('on'); subT = 0; return; } e.textContent = t; e.classList.add('on'); subT = secs; }
 export function big(t, s = '', cls = '') { $('bigt').textContent = t; $('bigs').textContent = s; const e = $('big'); e.className = 'on ' + cls; bigT = 3.6; }
 export function objective(t) { const e = $('objt'); document.body.classList.toggle('hatziel', !!t); if (e.textContent !== t) { e.textContent = t; $('obj').classList.toggle('on', !!t); if (t) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } } }
-export function addMoney(n, quiet) { G.money = Math.max(0, G.money + n); if (!quiet) { const e = $('gain'); e.textContent = (n >= 0 ? '+' : '−') + fmtT(Math.abs(n)) + ' T'; e.className = n >= 0 ? 'on' : 'on neg'; gainT = 2.4; if (n > 0) Sfx.play('cash'); } save(); }
+export function addMoney(n, quiet) { G.money = Math.max(0, G.money + n); if (!quiet) { const e = $('gain'); e.textContent = (n >= 0 ? '+' : '−') + fmtT(Math.abs(n)) + ' €'; e.className = n >= 0 ? 'on' : 'on neg'; gainT = 2.4; if (n > 0) Sfx.play('cash'); } save(); }
 
 /* ---------------- Missionen ---------------- */
 const pos = p => typeof p === 'string' ? W.poi[p] : p;
@@ -120,7 +121,7 @@ function updateTaxi(dt) {
 }
 
 /* ---------------- Welt-Interaktionen ---------------- */
-let sprayM = [], garageM = null, gunM = [], coinM = [];
+let werkLock = false, sprayM = [], garageM = null, gunM = [], coinM = [];
 function setupWorldMarkers() {
   sprayM = W.poi.sprays.map(p => addMarker(p.x, p.z, 0x30ff80, 4, { blip: 'L' }));
   garageM = addMarker(W.poi.garage.x, W.poi.garage.z, 0xff4fb0, 4.5, { blip: 'G' });
@@ -129,11 +130,7 @@ function setupWorldMarkers() {
 }
 function updateWorld(dt) {
   const p = G.player, v = p.inVeh, sp = Math.hypot(p.vx, p.vz); sprayCd -= dt;
-  if (v && sprayCd <= 0) for (const m of sprayM) if (inM(m) && sp < 4) {
-    sprayCd = 4; const cost = 3e6;
-    if (v.type === 'polis') say('Lackierer: „Einen Streifenwagen? Vergiss es!“', 2.5); else if (G.wantedLock) say('Lackierer: „Du bist zu heiß – verschwinde!“', 2.5); else if (G.money < cost) say('Lackieren kostet 3.000.000 T – du bist pleite.', 2.5);
-    else { addMoney(-cost); recolor(v); v.health = 100; if (G.wanted) setWanted(0); FX.glint(v.x, v.z, 0.3, 1, 0.5); say('Frisch lackiert und repariert – Fahndung gelöscht.', 3); }
-  }
+  { let drin = false; if (v) for (const m of sprayM) if (inM(m)) { drin = true; if (sp < 4 && !werkLock && sprayCd <= 0) { werkLock = true; sprayCd = 2; if (G.ev.werkstatt) G.ev.werkstatt(v); } } if (!drin) werkLock = false; }      // Werkstatt: Lack, Motor, Panzerung – siehe reiz.js; erst wieder nach dem Wegfahren
   if (!inM(garageM, 2)) sellLock = false;
   if (v && inM(garageM) && !M.active && !TX.on && !sellLock && sp < 1.5) {
     sellT += dt; if (sellT > 1.1) {
@@ -159,7 +156,7 @@ export const isFrozen = () => frozen > 0;
 /* ---------------- HUD ---------------- */
 let mini, mctx, mapc;
 export function initGame() {
-  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); Auftrag.init(); Leben.init(); shownMoney = G.money; $('moneyv').textContent = fmtT(G.money);
+  mini = $('mini'); mctx = mini.getContext('2d'); mapc = $('mapc'); setupWorldMarkers(); placePhone(); Auftrag.init(); Leben.init(); Reiz.init(); shownMoney = G.money; $('moneyv').textContent = fmtT(G.money);
   mini.addEventListener('pointerdown', e => { e.stopPropagation(); In.press.map = true; }); $('mapov').addEventListener('pointerdown', () => { In.press.map = true; });
 }
 let strT = 0, strN = '';
@@ -192,7 +189,7 @@ export const isMapOpen = () => mapOpen;
 
 export function updateGame(dt) {
   if (frozen > 0) { frozen -= dt; if (frozen <= 0.6 && frozenFn) { frozenFn(); frozenFn = null; } if (frozen <= 0) $('fade').classList.remove('on'); }
-  else { updateMission(dt); updateTaxi(dt); updateWorld(dt); Auftrag.update(dt); Leben.update(dt); }
+  else { updateMission(dt); updateTaxi(dt); updateWorld(dt); Auftrag.update(dt); Leben.update(dt); Reiz.update(dt); }
   // Marker-Animation
   for (const m of markers) { if (m.follow) { if (m.follow.gone) continue; m.x = m.follow.x; m.z = m.follow.z; } m.g.position.set(m.x, 0.3 + boden(m.x, m.z), m.z); const s = 1 + 0.07 * Math.sin(G.t * 4 + m.x); m.g.scale.set(s, 1, s); m.g.children[2].material.opacity = 0.1 + 0.05 * Math.sin(G.t * 3); }
 }
