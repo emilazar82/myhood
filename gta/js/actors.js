@@ -250,19 +250,21 @@ function ueberschlag(v, dt, vf) {
 function stepVehicle(v, dt) {
   const s = v.spec, ch = Math.cos(v.h), sh = Math.sin(v.h); let vf = v.vx * ch + v.vz * sh, vr = -v.vx * sh + v.vz * ch;
   let thr = v.throttle, brk = v.brake, hb = v.hb; if (v.wreck || v.burn > 0 || !v.driver) { thr = 0; brk = v.driver ? 0 : 0.5; if (!v.driver) hb = Math.abs(vf) < 3; }
-  v.steer += clamp(v.steerIn - v.steer, -dt * 5, dt * 5);
+  { const zur = Math.abs(v.steerIn) < Math.abs(v.steer) || v.steerIn * v.steer < 0, r = zur ? 7 : 5 / (1 + Math.abs(vf) / 55); v.steer += clamp(v.steerIn - v.steer, -dt * r, dt * r); }      // bei hohem Tempo lenkt der Wagen weicher ein, zurück zur Mitte geht es schneller
+  if (thr > 0) { v.gasS = Math.min(thr, (v.gasS || 0) + dt * 3.5); thr = v.gasS; } else v.gasS = 0;      // das Gas kommt weich statt schlagartig
   const dmg = 0.6 + 0.4 * clamp(v.health / 100, 0, 1);
   if (ueberschlag(v, dt, vf)) { thr = 0; brk = 0; hb = false; v.steer = 0; }
   if (thr > 0) { if (vf < -0.5) vf += 18 * dt * thr; else vf += s.acc * thr * (1 - vf / (s.max * dmg)) * dt; }
   else if (thr < 0) { if (vf > 0.5) vf += 20 * dt * thr; else vf += s.acc * 0.7 * thr * (1 + vf / (s.max * 0.3)) * dt; }
   if (brk > 0) { const d = 20 * brk * dt; vf = Math.abs(vf) < d ? 0 : vf - Math.sign(vf) * d; }
-  const roll = (0.5 + (thr === 0 ? 1.6 : 0)) * dt; vf = Math.abs(vf) < roll ? 0 : vf - Math.sign(vf) * roll;
+  const roll = (0.5 + (thr === 0 ? 3.4 + Math.abs(vf) * 0.085 : 0)) * dt; vf = Math.abs(vf) < roll ? 0 : vf - Math.sign(vf) * roll;      // Fuß vom Gas: Motorbremse und Fahrtwind bremsen spürbar, je schneller desto stärker
   if (hb) { const d = 9 * dt; vf = Math.abs(vf) < d ? 0 : vf - Math.sign(vf) * d; }
   const slide = Math.abs(vr), gl = (hb ? s.grip * 0.26 : (s.grip + 3) * (G.nass || 1) * (G.isTouch && v.driver === 'player' ? 1.2 : 1)) * dt, sp0 = Math.hypot(vf, vr); vr = slide < gl ? 0 : vr - Math.sign(vr) * gl;
   if (slide > 0.01 && Math.abs(vf) > 1) { const sp1 = Math.hypot(vf, vr), want = sp1 + (sp0 - sp1) * (hb ? 0.45 : 0.72); vf = Math.sign(vf) * Math.sqrt(Math.max(0, want * want - vr * vr)); }
   const sf = clamp(Math.abs(vf) / 5, 0, 1), rate = s.steer / (1 + Math.abs(vf) / 17);
   v.h += v.steer * rate * sf * (vf < 0 ? -1 : 1) * dt * (hb ? 1.45 : 1) + v.av * dt; v.av *= Math.exp(-3.2 * dt);
-  v.vx = vf * ch - vr * sh; v.vz = vf * sh + vr * ch; v.x += v.vx * dt; v.z += v.vz * dt; v.vf = vf; v.slide = slide; v.roll += (clamp(-vr * 0.02 - v.steer * vf * 0.0016, -0.09, 0.09) - v.roll) * Math.min(1, dt * 8);
+  v.vx = vf * ch - vr * sh; v.vz = vf * sh + vr * ch; v.x += v.vx * dt; v.z += v.vz * dt; { const a = (vf - (v.vf || 0)) / Math.max(dt, 1e-3); v.nickV = (v.nickV || 0) + (clamp(a * 0.0026, -0.07, 0.045) - (v.nickV || 0)) * Math.min(1, dt * 5); }      // Karosserie taucht beim Bremsen ein und hebt sich beim Gasgeben
+  v.vf = vf; v.slide = slide; v.roll += (clamp(-vr * 0.02 - v.steer * vf * 0.0016, -0.11, 0.11) - v.roll) * Math.min(1, dt * 5);
   // statische Hindernisse
   for (const off of v.offs) {
     const wx = v.x + ch * off, wz = v.z + sh * off;
@@ -573,7 +575,7 @@ function updatePlayer(dt) {
       if (G.strg === 'dreh' || G.strg === 'tasten') {      // Links/Rechts-Tasten: Links/Rechts, Gas von selbst
         const soll = (In.held.rechts ? 1 : 0) - (In.held.links ? 1 : 0); v.lk = (v.lk || 0) + (soll - (v.lk || 0)) * Math.min(1, G.dt * (soll ? 5 : 9) || 0.1); v.steerIn = v.lk * (0.55 + 0.45 * emp);
         if (In.held.gas || In.held.links || In.held.rechts) p.autoGas = true; if (In.held.brems && sp < 1.5 && !In.held.gas) p.autoGas = false;
-        const ziel = v.spec.max * 0.8 * (1 - 0.45 * Math.abs(v.lk)); v.throttle = In.held.brems ? -1 : In.held.gas ? 1 : p.autoGas && vf < ziel ? 0.85 : 0;
+        const ziel = v.spec.max * 0.8 * (1 - 0.45 * Math.abs(v.lk)); v.throttle = In.held.brems ? -1 : In.held.gas ? 1 : 0;      // kein Gas von selbst mehr: Finger vom Gas heißt langsamer werden
       } else { const roh = Math.abs(In.jx) < 0.1 ? 0 : (In.jx - Math.sign(In.jx) * 0.1) / 0.9; v.steerIn = clamp(roh * Math.abs(roh) * 0.45 + roh * 0.55, -1, 1) * emp * (vf < -0.5 ? -1 : 1) * (vf < -0.5 ? 1 / emp : 1); v.throttle = In.held.gas ? 1 : In.held.brems ? -1 : 0; }
       // festgefahren? Nach kurzer Zeit setzt das Spiel den Wagen zurück auf die nächste Straße
       if (Math.abs(v.throttle) > 0.5 && sp < 1.5) { v.festT = (v.festT || 0) + (G.dt || 0.016); if (v.festX === undefined || Math.hypot(v.x - v.festX, v.z - v.festZ) > 4) { v.festX = v.x; v.festZ = v.z; v.festT = 0; } } else { v.festT = 0; v.festX = undefined; }
@@ -738,7 +740,7 @@ export function syncVisuals() {
   for (const v of G.vehicles) {
     v.grp.position.set(v.x, boden(v.x, v.z), v.z); v.grp.rotation.y = -v.h; if (Hoehe.an) { const c = Math.cos(v.h), s = Math.sin(v.h), L2 = v.spec.L * 0.32, B2 = v.spec.Wd * 0.4, hv = boden(v.x + c * L2, v.z + s * L2), hh = boden(v.x - c * L2, v.z - s * L2), hr = boden(v.x - s * B2, v.z + c * B2), hl = boden(v.x + s * B2, v.z - c * B2), nick = Math.atan2(hv - hh, 2 * L2), kipp = -Math.atan2(hr - hl, 2 * B2), k = Math.min(1, radDt * 12); v.nick = (v.nick || 0) + (nick - (v.nick || 0)) * k; v.kipp = (v.kipp || 0) + (kipp - (v.kipp || 0)) * k; v.grp.rotation.z = v.nick; v.grp.rotation.x = v.kipp; v.grp.position.y = (hv + hh + hr + hl) / 4; }
     if (v.ueb || v.dach) { const u = v.ueb, a = u ? u.dir * 6.2832 * u.n * (1 - (1 - Math.min(1, u.t / u.T)) ** 1.6) : v.dach * Math.PI, hoch = Math.abs(Math.sin(a)) * v.spec.Wd * 0.45 + (1 - Math.cos(a)) * 0.5 * (v.spec.h3 || 1.3) + (u ? Math.sin(Math.min(1, u.t / u.T) * Math.PI) * 0.9 : 0); if (!Hoehe.an) v.grp.rotation.x = 0; v.grp.rotation.x += a; v.grp.position.y += hoch; }      // Überschlag um die Längsachse      // der Wagen liegt mit allen vier Rädern auf dem Hang
-    { const sf = v.body.userData.sf; if (v.fern) { const nah = G.fernTest ? G.fernTest < 0 : v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.kaputt ? 1.4 : v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
+    { const sf = v.body.userData.sf; if (v.fern) { const nah = G.fernTest ? G.fernTest < 0 : v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.kaputt ? 1.4 : v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll; v.body.rotation.z = v.kaputt || v.rider || v.wreck ? 0 : (v.nickV || 0); if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
     if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();
