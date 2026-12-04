@@ -14,7 +14,8 @@ const STIL = {
   nr: { f: '800 30px Rubik, sans-serif', h: 44, fg: '#16306b', bg: '#f6f3e8', rim: '#16306b', pad: 12 },
   wasser: { f: 'italic 700 34px Rubik, sans-serif', h: 46, fg: '#d3f1f9', pad: 4 },
 };
-function neuerAtlas() { const cv = document.createElement('canvas'); cv.width = cv.height = AS; const a = { cv, c: cv.getContext('2d'), x: 0, y: 0, h: 0, p: [], u: [], ix: [], n: 0, mesh: null }; ATL.push(a); return a; }
+function neuerAtlas() { const cv = document.createElement('canvas'), K = G.isTouch ? 0.5 : 1; cv.width = cv.height = AS * K; const cx = cv.getContext('2d'); cx.scale(K, K);      // am Handy halbe Auflösung der Schrifttafeln: ein Viertel des Speichers
+  const a = { cv, c: cx, x: 0, y: 0, h: 0, p: [], u: [], ix: [], n: 0, mesh: null }; ATL.push(a); return a; }
 function platz(w, h) {
   let a = ATL[ATL.length - 1] || neuerAtlas();
   if (a.x + w > AS) { a.y += a.h + 2; a.x = 0; a.h = 0; }

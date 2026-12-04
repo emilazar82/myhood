@@ -25,8 +25,8 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=
 
 function applyQuality() {
   const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low';
-  G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5); if (GFX > 0 && !lo) G.q.dpr = Math.min(devicePixelRatio, 2);
-  G.q.shadow = lo ? 0 : hi ? 2048 : 1024; if (GFX > 1 && !lo) G.q.shadow = 2048; G.q.traffic = lo ? 12 : hi ? 24 : 16; G.q.peds = lo ? 14 : hi ? 34 : 22; G.q.park = lo ? 0.05 : hi ? 0.11 : 0.07;
+  G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5); if (GFX > 0 && !lo && !mobile) G.q.dpr = Math.min(devicePixelRatio, 2);      // am Handy bleibt es bei 1,5-facher Auflösung und kleiner Schattenkarte: spart Grafikspeicher
+  G.q.shadow = lo ? 0 : hi ? 2048 : 1024; if (GFX > 1 && !lo && !mobile) G.q.shadow = 2048; G.q.traffic = lo ? 12 : hi ? 24 : 16; G.q.peds = lo ? 14 : hi ? 34 : 22; G.q.park = lo ? 0.05 : hi ? 0.11 : 0.07;
   if (renderer) { renderer.setPixelRatio(G.q.dpr); renderer.shadowMap.enabled = G.q.shadow > 0; sun.castShadow = G.q.shadow > 0; if (G.q.shadow && sun.shadow.mapSize.x !== G.q.shadow) { sun.shadow.mapSize.set(G.q.shadow, G.q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
 }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); document.body.classList.toggle('portrait', h > w); }
