@@ -182,6 +182,7 @@ function drawMap() {
   const seen = new Set(); for (const b of W.blocks) { const key = b.district; if (seen.has(key)) continue; const bs = W.blocks.filter(q => q.district === key), cx = bs.reduce((a, q) => a + q.x0 + q.x1, 0) / bs.length / 2, cz = bs.reduce((a, q) => a + q.z0 + q.z1, 0) / bs.length / 2, [x, y] = T(cx, cz); seen.add(key); c.font = `700 ${Math.max(11, 30 * k)}px Bungee, Rubik, sans-serif`; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.75)'; c.fillStyle = 'rgba(244,234,210,.92)'; c.strokeText(key.toUpperCase(), x, y); c.fillText(key.toUpperCase(), x, y); }
   c.font = `600 ${Math.max(9, 17 * k)}px Rubik, sans-serif`; c.fillStyle = '#f2b01e'; for (const [lab, lx, lz] of W.labels) { const [x, y] = T(lx, lz); c.strokeText(lab, x, y - 13); c.fillText(lab, x, y - 13); }
   for (const m of markers) if (m.blip) { const [x, y] = T(m.x, m.z); drawBlip(c, x, y, hex(m.color), m.blip === '●' ? '' : m.blip, 7); }
+  if (G.ev.karte) G.ev.karte(c, T, W.mapS * k);      // Reviere einfärben
   const [px, py] = T(G.player.x, G.player.z); c.save(); c.translate(px, py); c.rotate(G.player.h + Math.PI / 2); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -10); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.stroke(); c.fill(); c.restore();
 }
 export function toggleMap(force) { mapOpen = force ?? !mapOpen; $('mapov').classList.toggle('hide', !mapOpen); if (mapOpen) drawMap(); return mapOpen; }

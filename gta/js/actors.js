@@ -223,7 +223,7 @@ function explode(v) {
   v.wreck = true; v.burn = 0; if (v.body.userData.sf) { v.body.material = wreckMat; if (v.fern) v.fern.material = wreckMat; for (const r of v.body.userData.sf.raeder) r.w.material = wreckMat; } else if (v.body.userData.psx) { const px = v.body.userData.psx; px.wrack = px.wrack || new THREE.MeshStandardMaterial({ map: px.mat.map, color: 0x3a342f, roughness: 0.95 }); v.body.material = px.wrack; for (const w of px.raeder) w.material = px.wrack; } else v.body.material = wreckMat; v.lights.visible = false; v.cone.visible = false; if (v.bar) { v.bar.forEach(m => m.visible = false); v.glow.visible = false; }
   FX.boom(v.x, v.z); const p = G.player, d = Math.hypot(p.x - v.x, p.z - v.z); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.4 - d / 40, 0, 1));
   if (v.driver === 'player') { hurtPlayer(200); } else if (p.onFoot && d < 8) hurtPlayer(80 - d * 6);
-  if (v.hitT < 6 && v.driver !== 'player') { addCrime(12); if (v.driver === 'cop') addCrime(20); }
+  if (v.hitT < 6 && v.driver !== 'player') { addCrime(12); if (v.driver === 'cop' && v.spec.kind === 'police') addCrime(20); }
   v.driver = v.driver === 'player' ? 'player' : null; v.ai = null;
   for (const o of G.vehicles) if (o !== v && !o.wreck) { const dd = Math.hypot(o.x - v.x, o.z - v.z); if (dd < 9) { hurt(o, 70 - dd * 5, v.hitT < 6); const k = 9 / (dd + 1); o.vx += (o.x - v.x) / (dd + 0.1) * k; o.vz += (o.z - v.z) / (dd + 0.1) * k; } }
   for (const q of G.peds) if (!q.isPlayer && Math.hypot(q.x - v.x, q.z - v.z) < 9) knock(q, (q.x - v.x) * 1.2, (q.z - v.z) * 1.2, 8);
@@ -284,7 +284,7 @@ function collideVehicles() {
     const sp = -vrel, pa = a.driver === 'player', pb = b.driver === 'player';
     if (sp > 3) {
       const cx = b.x + bbx + bnx * b.cr, cz = b.z + bbz + bnz * b.cr; hurt(a, (sp - 3) * 1.5 * (pa ? 0.7 : 1) * Math.min(2, mb / ma), pb); hurt(b, (sp - 3) * 1.5 * (pb ? 0.7 : 1) * Math.min(2, ma / mb), pa); impact(pa ? a : b, sp, cx, cz, pa || pb, true);
-      if (pa || pb) { const o = pa ? b : a; o.pristine = false; if (o.driver === 'cop') addCrime(sp * 0.5); else if (o.driver === 'ai') { addCrime(sp > 9 ? 1.5 : 0.3); if (sp > 7 && o.ai) o.ai.flee = 8; } }
+      if (pa || pb) { const o = pa ? b : a; o.pristine = false; if (o.driver === 'cop') { if (o.spec.kind === 'police') addCrime(sp * 0.5); } else if (o.driver === 'ai') { addCrime(sp > 9 ? 1.5 : 0.3); if (sp > 7 && o.ai) o.ai.flee = 8; } }
     }
     if (a.slot && (pa || pb)) a.pristine = false; if (b.slot && (pa || pb)) b.pristine = false;
   }

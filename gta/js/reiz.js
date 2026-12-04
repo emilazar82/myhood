@@ -108,13 +108,13 @@ function revMarke(r) { if (r.m) delMarker(r.m); r.m = addMarker(r.x, r.z, meins(
 const ertrag = () => Reiz.rev.filter(meins).reduce((s, r) => s + 35 + r.stufe * 15, 0);
 function reviere(dt) {
   const p = G.player, K = Reiz.kampf;
-  if (K) { K.t -= dt; const steht = K.L.filter(q => { if (q.state === 'down') q.um = true; return !q.um && G.peds.includes(q); }); objective(`${K.rache ? 'Rache der ' + BANDE : 'Kampf um ' + K.r.n}: noch ${steht.length} Mann (${Math.max(0, Math.ceil(K.t))} s)`);
+  if (K) { K.t -= dt; const steht = K.L.filter(q => { if (q.state === 'down') q.um = true; return !q.um && G.peds.includes(q); }); objective(`${K.falle ? 'Hinterhalt' : K.rache ? 'Rache der ' + BANDE : 'Kampf um ' + K.r.n}: noch ${steht.length} Mann (${Math.max(0, Math.ceil(K.t))} s)`);
     for (const q of steht) if (q.state !== 'wut' && p.onFoot) { q.state = 'wut'; q.wut = true; q.t = 60; q.mutAus = false; }
     const aus = t => { for (const q of K.L) { q.bande = false; if (q.state === 'wut') { q.state = 'flee'; q.t = 6; } } Reiz.kampf = null; objective(''); Reiz.t = Math.max(Reiz.t, 50); if (t) say(t, 4.5); };
-    if (!steht.length) { if (K.rache) { lohn(80, `Die ${BANDE} ziehen ab. ${K.r.n} bleibt deins – und in ihren Taschen waren 80 €.`); aus(); } else { st().rev[K.r.n] = 1; revMarke(K.r); lohn(120 + K.r.stufe * 60, `${K.r.n} gehört jetzt dir! Das Viertel bringt ${35 + K.r.stufe * 15} € am Tag.`); big(K.r.n.toUpperCase(), 'gehört jetzt dir', 'gold'); Sfx.play('pass'); aus(); } return; }
-    if (p.dead || p.inVeh || K.t <= 0 || Math.hypot(K.r0.x - p.x, K.r0.z - p.z) > 75) { if (K.rache) { delete st().rev[K.r.n]; revMarke(K.r); speichern(); aus(`Du hast ${K.r.n} an die ${BANDE} verloren.`); Sfx.play('fail'); } else aus(p.inVeh ? 'Im Auto kämpft man nit – der Angriff ist abgeblasen.' : 'Angriff gescheitert. Die ' + BANDE + ' lachen dich aus.'); } return; }
+    if (!steht.length) { if (K.falle) { lohn(250, `Die vier liegen flach – und einer hatte die 250 € dabei. ${DENNIS} sieht davon nix.`); aus(); } else if (K.rache) { lohn(80, `Die ${BANDE} ziehen ab. ${K.r.n} bleibt deins – und in ihren Taschen waren 80 €.`); aus(); } else { st().rev[K.r.n] = 1; revMarke(K.r); lohn(120 + K.r.stufe * 60, `${K.r.n} gehört jetzt dir! Das Viertel bringt ${35 + K.r.stufe * 15} € am Tag.`); big(K.r.n.toUpperCase(), 'gehört jetzt dir', 'gold'); Sfx.play('pass'); aus(); } return; }
+    if (p.dead || p.inVeh || K.t <= 0 || Math.hypot(K.r0.x - p.x, K.r0.z - p.z) > 75) { if (K.falle) aus('Du bist der Falle entkommen – ohne Geld.'); else if (K.rache) { delete st().rev[K.r.n]; revMarke(K.r); speichern(); aus(`Du hast ${K.r.n} an die ${BANDE} verloren.`); Sfx.play('fail'); } else aus(p.inVeh ? 'Im Auto kämpft man nit – der Angriff ist abgeblasen.' : 'Angriff gescheitert. Die ' + BANDE + ' lachen dich aus.'); } return; }
   if (!p.onFoot || !frei()) return;
-  for (const r of Reiz.rev) { if (meins(r) || Math.hypot(r.x - p.x, r.z - p.z) > 4.5) { if (r.gefragt && Math.hypot(r.x - p.x, r.z - p.z) > 12) r.gefragt = false; continue; } if (r.gefragt) continue; r.gefragt = true; const n = 3 + r.stufe;
+  for (const r of Reiz.rev) { if (meins(r) || Math.hypot(r.x - p.x, r.z - p.z) > 4.5) { if (r.gefragt && Math.hypot(r.x - p.x, r.z - p.z) > 12) r.gefragt = false; continue; } if (r.gefragt) continue; r.gefragt = true; const n = 3 + r.stufe - (r.schwach ? 1 : 0);
     frage(`Revier der ${BANDE} · ${r.n}`, `Hier ist ihr Treff. ${n} Mann stehen bereit, je weiter draußen, desto härter. Gewinnst du, gehört das Viertel dir und bringt Geld.`, ['Uff se! (Kampf beginnen)', 'Liewer nit.'], a => { if (a !== 1) return; Reiz.kampf = { r, r0: { x: p.x, z: p.z }, L: trupp(n, 3 + r.stufe * 2, 7), t: 60 + n * 15 }; say(`„Wat willscht dann du do?!“ – ${n} ${BANDE} gehen auf dich los.`, 4); Sfx.play('star'); }, { rot: true, dauer: 12, aus: 2 }); return; }
 }
 function rache() {
@@ -126,6 +126,65 @@ function einnahmen(dt) {
   if (Reiz.tagT > 420) { Reiz.tagT = 0; const e = ertrag(); if (e > 0) { S.bank += e; speichern(); say(`Deine Viertel haben ${e} € gebracht – das Geld liegt auf der Bank.`, 4); Sfx.play('cash'); } }
 }
 
+/* ---------------- Aufträge mit Wendung, per Anruf: Beschattung, empfindliche Ware, Übergabe mit Hinterhalt ---------------- */
+function knotenVorn(min, max) { const p = G.player; for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, d = min + Math.random() * (max - min), n = nearestNode(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d), nb = neighbors(n[0], n[1]), x = nodeX(n), z = nodeZ(n), pd = Math.hypot(x - p.x, z - p.z); if (nb.length && pd > min * 0.8 && pd < max * 1.3) return { n, nb, x, z }; } return null; }
+function schatten() {
+  const p = G.player; if (!p.inVeh || p.inVeh.spec.still) return false; const k = knotenVorn(G.viewR * 0.5, G.viewR + 60); if (!k) return false;
+  anruf(TRUDE, `„Bub, die Lumbe vun de ${BANDE} hann meim Enkel et Moped geklaut. Do fährt grad ääner vun dene im rode Pritschewaan dorch ${districtAt(k.x, k.z)}. Fahr dem hinnerher un guck, wo die ihr Zeig bunkere – awwer loss dich nit siehn!“`, ['Mach ich, Oma Trude.', 'Dat isch mir ze heiß.'], a => { if (a !== 1) { Reiz.t = 60; return; }
+    const v = spawnVehicle('vanet', k.x, k.z, Math.atan2(nodeZ(k.nb[0]) - k.z, nodeX(k.nb[0]) - k.x), { col: 0x8a1c1c, driver: 'ai', ai: trafficAI(k.n, k.nb[0], 0) }); v.mission = true;
+    Reiz.ev = { typ: 'schatten', v, gut: 0, nah: 0, fern: 0, m: addMarker(k.x, k.z, 0xff3040, 2.6, { follow: v, blip: 'B', big: true }) }; say('Bleib dran, aber halt Abstand: nicht näher als eine Wagenlänge, nicht außer Sicht.', 5); }, { dauer: 12, aus: 2 }); return true;
+}
+function beschatten(dt, E) {
+  const p = G.player, v = E.v, d = ab(v, p); if (!G.vehicles.includes(v) || v.wreck) { say('Der Wagen ist hin – so findest du das Lager nie.', 3.5); Sfx.play('fail'); fertig(); return; }
+  if (d < 13) E.nah += dt; else E.nah = Math.max(0, E.nah - dt * 0.5); if (d > 105) E.fern += dt; else E.fern = 0; if (d >= 13 && d <= 105) E.gut += dt;
+  objective(`Beschatten: ${d < 13 ? 'ZU NAH – zurückfallen!' : d > 105 ? 'ZU WEIT – aufschließen!' : 'Abstand passt'} · noch ${Math.max(0, Math.ceil(50 - E.gut))} s`);
+  if (E.nah > 3 || v.driver === 'player') { v.mission = false; if (v.ai) v.ai.flee = 30; say('Er hat dich bemerkt und gibt Gas. Das war nix.', 4); Sfx.play('fail'); fertig(); return; }
+  if (E.fern > 7) { v.mission = false; say('Du hast ihn verloren.', 3.5); Sfx.play('fail'); fertig(); return; }
+  if (E.gut >= 50) { v.mission = false; v.driver = null; v.ai = null; const r = Reiz.rev.filter(r => !meins(r)).sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z))[0]; if (r) r.schwach = true;
+    lohn(180, `Da ist ihr Lager! ${TRUDE} steckt dir 180 € zu${r ? ` – und in ${r.n} weißt du jetzt, wann sie schwach besetzt sind (ein Mann weniger).` : '.'}`); fertig(); }
+}
+function ware() {
+  const p = G.player, v = p.inVeh; if (!v || v.spec.still) return false; const L = (W.data.orte || []).filter(o => o.n && o.n.length > 3);
+  for (let i = 0; i < 50 && L.length; i++) { const o = zuf(L), d = ab(o, p); if (d < 1500 || d > 3600) continue; const c = curbNear(o.x, o.z, 1.7); if (Math.hypot(c.x - o.x, c.z - o.z) > 120) continue; const m = Math.round(d / W.data.sc / 10) * 10;
+    anruf(KALLE, `„Ich hann do e Kischt geschliffene Achate im Kofferraum vun dir verstaut – frooch nit. Die muss noh ${o.n}, ${m} Meter. 260 Euro, wenn se heil aankummt. Jeder Rempler koscht dich Geld!“`, ['Ich fahr wie uff Eier.', 'Hol dei Kischt widder raus.'], a => { if (a !== 1) { Reiz.t = 60; return; }
+      Reiz.ev = { typ: 'ware', x: c.x, z: c.z, n: o.n, d0: d, v, h0: v.health, geld: 260, raus: 0, jaeger: null, m: addMarker(c.x, c.z, 0xb565ff, 5, { blip: 'A', big: true }) }; if (!G.nav) G.nav = { x: c.x, z: c.z, name: o.n, reiz: true }; }, { dauer: 12, aus: 2 }); return true; }
+  return false;
+}
+function liefern(dt, E) {
+  const p = G.player, v = E.v, d = Math.hypot(E.x - p.x, E.z - p.z); objective(`Achate nach „${E.n}“ (${Math.round(d / W.data.sc / 10) * 10} m) · Ware noch ${E.geld} € wert`);
+  const ende = () => { const j = E.jaeger; if (j && G.vehicles.includes(j) && !j.wreck) { const n = nearestNode(j.x, j.z), nb = neighbors(n[0], n[1]); j.mission = false; if (nb.length) { j.driver = 'ai'; j.ai = trafficAI(n, nb[0], 0); } else j.driver = null; } };
+  if (!G.vehicles.includes(v) || v.wreck) { ende(); say('Der Wagen ist hin und die Achate sind Schotter.', 4); Sfx.play('fail'); fertig(); return; }
+  if (v.health < E.h0 - 3) { E.geld = Math.max(40, Math.round(E.geld * 0.88 / 5) * 5); say(`Rums! Die Steine klirren – noch ${E.geld} €.`, 2.5); } E.h0 = v.health;
+  if (!E.jaeger && d < E.d0 * 0.55) { const k = knotenVorn(G.viewR * 0.45, G.viewR + 30); if (k) { const j = spawnVehicle('vanet', k.x, k.z, Math.atan2(p.z - k.z, p.x - k.x), { col: 0x8a1c1c, driver: 'cop', ai: { mode: 'cop', rt: 0, stuck: 0, rev: 0 } }); j.mission = true; E.jaeger = j; frage(`Die ${BANDE} haben Wind bekommen`, '„Die Stään sinn unser!“ Ein roter Pritschenwagen hängt sich an dich und will dich von der Straße drängen.', ['Dann mol los!'], () => { }, { rot: true, dauer: 4 }); } else E.jaeger = { weg: true }; }
+  if (p.inVeh !== v) { E.raus += dt; if (E.raus > 12) { ende(); say('Du hast die Kiste stehen lassen. Kalle ist stinksauer.', 4); Sfx.play('fail'); fertig(); return; } } else E.raus = 0;
+  if (d < 26 && p.inVeh === v && Math.hypot(v.vx, v.vz) < 4) { ende(); lohn(E.geld, E.geld >= 260 ? 'Kein Kratzer! Volle 260 € für die Achate.' : `Abgeliefert. Für die Ware gibt es noch ${E.geld} €.`); fertig(); }
+}
+function hinterhalt() {
+  const p = G.player; for (let i = 0; i < 20; i++) { const a = Math.random() * 6.283, d = 160 + Math.random() * 260, c = curbNear(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 2.4), pd = Math.hypot(c.x - p.x, c.z - p.z); if (pd < 120 || pd > 520 || blockedPoint(c.x, c.z)) continue;
+    anruf(DENNIS, `„Alder, ich hann e Kunde, der will mir 250 Euro fier e Stään gewwe. Ich kann awwer nit weg. Hol du dat Geld ab, in ${districtAt(c.x, c.z)}, ${Math.round(pd / W.data.sc / 10) * 10} Meter vun dir. Die Hälft isch deins.“`, ['Ich hol et.', 'Hol et selwer.'], a => { if (a !== 1) { Reiz.t = 60; return; }
+      Reiz.ev = { typ: 'falle', x: c.x, z: c.z, t: 150, m: addMarker(c.x, c.z, 0xffc93c, 1.8, { blip: '€', big: true }) }; if (!G.nav) G.nav = { x: c.x, z: c.z, name: 'Übergabe', reiz: true }; }, { dauer: 12, aus: 2 }); return true; }
+  return false;
+}
+function falle(dt, E) {
+  const p = G.player; E.t -= dt; objective(`Geld abholen: zu Fuß zum gelben Punkt (${Math.max(0, Math.ceil(E.t))} s)`); if (E.t <= 0) { say(`Zu spät – der Kunde ist weg. ${DENNIS} ist bedient.`, 4); Sfx.play('fail'); fertig(); return; }
+  if (p.onFoot && Math.hypot(E.x - p.x, E.z - p.z) < 3.2) { delMarker(E.m); if (G.nav && G.nav.reiz) G.nav = null; Reiz.ev = null; const L = trupp(4, 4, 9);
+    Reiz.kampf = { r: { n: 'die Übergabe', stufe: 0 }, r0: { x: p.x, z: p.z }, L, t: 110, falle: true }; frage('Das ist eine Falle!', `Kein Kunde weit und breit – dafür vier ${BANDE}. „Dem Dennis sei Laafbursch! Den holle mir uns.“`, ['Dat wolle mer mol siehn!'], () => { }, { rot: true, dauer: 5 }); Sfx.play('star'); }
+}
+
+/* ---------------- Stellplätze: bis zu vier Wagen vor dem eigenen Haus bleiben erhalten ---------------- */
+const SP = { t: 0, gefragt: false, drin: false };
+const heim = () => (S.haus != null ? W.buildings[S.haus] : null);
+function stellInit() { const o = heim(), r = st(); if (!o || !r.stell) return; const c = curbNear(o.x, o.z, 1.7, 7), h = c.h || 0; r.stell.forEach(([typ, col, tune], i) => { const k = (i + 1) * 8.5 * (i % 2 ? -1 : 1) * (i > 1 ? 0.5 : 1) + (i > 1 ? (i % 2 ? -8.5 : 8.5) : 0), x = c.x + Math.cos(h) * k, z = c.z + Math.sin(h) * k; if (blockedPoint(x, z)) return; const v = spawnVehicle(typ, x, z, h, { col }); if (tune) tunen(v, tune); }); }
+function stellplatz(dt) {
+  const o = heim(), r = st(), drin = !!o && Innen.b === o; if (!drin) { SP.drin = false; SP.gefragt = false; return; } SP.t -= dt; if (SP.t > 0) return; SP.t = 1.2; r.slots = r.slots || 1;
+  const L = G.vehicles.filter(v => !v.driver && !v.wreck && !v.mission && v.spec.kind !== 'police' && v !== G.lastCar && Math.hypot(v.x - o.x, v.z - o.z) < 55).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z));
+  r.stell = L.slice(0, r.slots - 1).map(v => [v.type, v.col, v.tune || 0]);
+  if (L.length > r.slots - 1 && r.slots < 4 && !SP.gefragt && !Reiz.dlg && !Auftrag.akt) { SP.gefragt = true; const preis = 800 * r.slots;
+    frage('Stellplatz', `Vor deinem Haus ${L.length > 1 ? 'stehen noch ' + L.length + ' Wagen' : 'steht noch ein Wagen'}, aber du hast nur ${r.slots} Stellplatz${r.slots > 1 ? 'plätze' : ''}. Was über Nacht nicht auf einem Stellplatz steht, ist morgen weg.`, [`Weiteren Stellplatz mieten – ${preis} €`, 'Brauch ich nit.'], a => { if (a !== 1) return; if (geld() < preis) { say(`Dafür fehlen dir ${preis - geld()} €.`, 3); Sfx.play('fail'); return; } addMoney(-EUR(preis)); r.slots++; SP.t = 0; say(`Du hast jetzt ${r.slots} Stellplätze. Schlaf, damit gespeichert wird.`, 4); speichern(); }, { dauer: 15, aus: 2 }); }
+}
+function karte(c, T, f) { for (const r of Reiz.rev) { const [x, y] = T(r.x, r.z), m = meins(r); c.beginPath(); c.arc(x, y, Math.max(14, 420 * f), 0, 6.283); c.fillStyle = m ? 'rgba(53,224,106,.2)' : 'rgba(255,48,64,.17)'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = m ? 'rgba(53,224,106,.7)' : 'rgba(255,48,64,.6)'; c.stroke(); }
+  const n = Reiz.rev.filter(meins).length; c.font = '700 13px Rubik, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3; c.strokeStyle = '#000'; const t = `Reviere: ${n} von ${Reiz.rev.length} gehören dir · ${ertrag()} € am Tag`; c.strokeText(t, 14, innerHeight - 64); c.fillStyle = '#fff'; c.fillText(t, 14, innerHeight - 64); c.textAlign = 'center'; }
+
 /* ---------------- Werkstatt beim Lackierer: Lack, Motor, Panzerung ---------------- */
 function tunen(v, t) { v.tune = (v.tune || 0) | t; const b = v.spec0 || (v.spec0 = v.spec); v.spec = { ...b, max: b.max * (v.tune & 1 ? 1.18 : 1), acc: b.acc * (v.tune & 1 ? 1.22 : 1), zaeh: (b.zaeh || 1) * (v.tune & 2 ? 0.55 : 1), name: b.name + (v.tune ? ' ✦' : '') }; }
 function werkstatt(v) {
@@ -136,17 +195,17 @@ function werkstatt(v) {
 }
 
 Reiz.init = function () {
-  G.ev.werkstatt = werkstatt; revInit();
+  G.ev.werkstatt = werkstatt; G.ev.karte = karte; revInit(); stellInit();
   const r = st(); if (S.garage && r.gt) for (const v of G.vehicles) if (v.type === S.garage[0] && !v.driver && !v.tune) { tunen(v, r.gt); break; }      // das Tuning des eigenen Wagens bleibt erhalten
 };
 Reiz.update = function (dt) {
   const p = G.player; if (!p || !G.started) return; const D = Reiz.dlg;
   if (D) { D.t -= dt; if (D.t <= 0 || p.dead) antwort(D.aus); }
   const c = G.lastCar; if (c && S.garage && c.type === S.garage[0] && c.col === S.garage[1] && (st().gt || 0) !== (c.tune || 0)) { st().gt = c.tune || 0; }
-  reviere(dt); einnahmen(dt); if (p.dead) { if (Reiz.ev && Reiz.ev.typ !== 'warte') { if (Reiz.ev.v) Reiz.ev.v.mission = false; if (Reiz.ev.q) Reiz.ev.q.mis = false; fertig(60); } return; }
-  const E = Reiz.ev; if (E) { if (Auftrag.akt) { if (E.v) E.v.mission = false; if (E.q) { E.q.mis = false; E.q.geh = null; } fertig(90); return; } if (E.typ === 'raub') raub(dt, E); else if (E.typ === 'geld') geldwagen(dt, E); else if (E.typ === 'dieb') dieb(dt, E); else if (E.typ === 'wette') wettfahrt(dt, E); return; }
+  reviere(dt); einnahmen(dt); stellplatz(dt); if (p.dead) { if (Reiz.ev && Reiz.ev.typ !== 'warte') { if (Reiz.ev.v) Reiz.ev.v.mission = false; if (Reiz.ev.q) Reiz.ev.q.mis = false; fertig(60); } return; }
+  const E = Reiz.ev; if (E) { if (Auftrag.akt) { if (E.v) E.v.mission = false; if (E.q) { E.q.mis = false; E.q.geh = null; } fertig(90); return; } if (E.typ === 'raub') raub(dt, E); else if (E.typ === 'geld') geldwagen(dt, E); else if (E.typ === 'dieb') dieb(dt, E); else if (E.typ === 'wette') wettfahrt(dt, E); else if (E.typ === 'schatten') beschatten(dt, E); else if (E.typ === 'ware') liefern(dt, E); else if (E.typ === 'falle') falle(dt, E); return; }
   if (!frei()) return; Reiz.racheT -= dt; if (Reiz.racheT <= 0) { Reiz.racheT = 200 + Math.random() * 200; if (G.wanted === 0 && rache()) return; }
   Reiz.t -= dt; if (Reiz.t > 0 || G.wanted > 0) return; Reiz.t = 12;
-  const r = Math.random(), ok = r < 0.3 ? ueberfall() : r < 0.52 ? transporter() : r < 0.72 ? wette() : r < 0.86 ? autodieb() : ueberfall(); if (!ok && r >= 0.52) (p.inVeh ? transporter() : ueberfall());
+  const L = p.inVeh ? [transporter, wette, schatten, ware, ueberfall, ueberfall] : [ueberfall, ueberfall, autodieb, autodieb, hinterhalt, hinterhalt, transporter], f = zuf(L); if (!f()) zuf(L)();
 };
-Reiz.test = { ueberfall, transporter, autodieb, wette, rache, frage };
+Reiz.test = { ueberfall, transporter, autodieb, wette, rache, frage, schatten, ware, hinterhalt, karte };
