@@ -26,3 +26,8 @@ Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar,
 - Menschen: „Universal Base Characters“ und „Universal Animation Library“ von Quaternius, Lizenz CC0 – https://quaternius.com (umgewandelt in `figuren.json` und `fig_*.jpg`; Kleidung wird im Spiel aufgefärbt)
 
 - Begrüßungen der Anrufer (`anrufe.json`): mit ElevenLabs erzeugt (Stimmen Mint, Der sympathische Dennis, Carla Blum, Oma Elisabeth).
+
+## Physik, Sprengungen, Gras, Spiegelungen
+- `js/dinge.js`: lose Dinge (Kisten, Fässer, Tonnen, Tische …) mit Rapier (`vendor/rapier.js`, @dimforge/rapier3d-compat, Apache-2.0), nur in Spielernähe berechnet
+- `js/fels.js`: sprengbarer Fels mit Edelsteinen an der Mine Steinkaulenberg; das vermessene Gelände bleibt unverändert
+- `js/gras.js`: Halme im Wind, `js/kraft.js`: Schutzschild und Dynamit, `js/licht.js`: Spiegelungen auf nassen Straßen und Wasser

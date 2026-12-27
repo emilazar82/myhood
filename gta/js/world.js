@@ -29,6 +29,8 @@ function gput(o, x0, z0, x1, z1) { for (let cx = Math.floor(x0 / CS); cx <= Math
 function addAABB(x0, z0, x1, z1) { gput({ x0, z0, x1, z1 }, x0, z0, x1, z1); }
 function addCircle(x, z, r) { gput({ x, z, r, k: 1 }, x - r, z - r, x + r, z + r); }
 function addOBB(x, z, w, d, rot) { const c = Math.cos(rot), s = Math.sin(rot), hw = w / 2, hd = d / 2, ex = Math.abs(c) * hw + Math.abs(s) * hd, ez = Math.abs(s) * hw + Math.abs(c) * hd; gput({ o: 1, x, z, hw, hd, c, s }, x - ex, z - ez, x + ex, z + ez); }
+/** feste Hindernisse im Umkreis (für die Physik der losen Dinge) */
+export function nahe(x, z, r) { const S = new Set(); for (let cx = Math.floor((x - r) / CS); cx <= Math.floor((x + r) / CS); cx++) for (let cz = Math.floor((z - r) / CS); cz <= Math.floor((z + r) / CS); cz++) for (const o of grid.get(cx * 4096 + cz) || []) S.add(o); return S; }
 export function collideCircle(x, z, r, out, ohneKlein) {
   let hit = false, nx = 0, nz = 0;
   for (let it = 0; it < 2; it++) {
@@ -54,9 +56,11 @@ export function collideCircle(x, z, r, out, ohneKlein) {
     }
     if (!any) break;
   }
+  if (W.fels) { const f = W.fels(x, z, r); if (f) { x = f.x; z = f.z; nx = f.nx; nz = f.nz; hit = true; } }
   out.x = x; out.z = z; out.nx = nx; out.nz = nz; return hit;
 }
 export function blockedPoint(x, z) {
+  if (W.felsP && W.felsP(x, z)) return true;
   const a = grid.get(Math.floor(x / CS) * 4096 + Math.floor(z / CS)); if (!a) return false;
   for (const o of a) { if (o.k) { const dx = x - o.x, dz = z - o.z; if (dx * dx + dz * dz < o.r * o.r) return true; } else if (o.o) { const rx = x - o.x, rz = z - o.z; if (Math.abs(rx * o.c - rz * o.s) < o.hw && Math.abs(rx * o.s + rz * o.c) < o.hd) return true; } else if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return true; }
   return false;

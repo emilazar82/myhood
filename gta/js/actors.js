@@ -2,6 +2,8 @@
 import { pbr, lampe, fleck } from './licht.js';
 import { THREE, G, GeoB, C, clamp, angDiff, hash, pick, In } from './core.js';
 import { Hoehe, hy, boden, hFlach, hNeig, padNeu } from './hoehe.js';
+import { Dinge } from './dinge.js';
+import { Fels } from './fels.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
 import { Innen } from './innen.js';
 import { FX, Sfx } from './fx.js';
@@ -221,19 +223,27 @@ export function addCrime(p) { G.crime += p; let s = 0; for (let i = 1; i < CR.le
 export function setWanted(n) { stufe(n); G.crime = CR[n]; }
 
 /* ---------------- Physik ---------------- */
-export function hurt(v, d, byPlayer) { if (v.wreck) return; if (d > 26 && d < 900 && v.driver === 'player' && !v.ueb && Math.hypot(v.vx, v.vz) > v.spec.max * 0.5 && Math.random() < 0.45) kippen(v, Math.random() < 0.5 ? 1 : -1, 'Harter Aufprall – der Wagen überschlägt sich!'); if (byPlayer) v.hitT = 0; d *= (v.spec.zaeh || 1) * (G.isTouch && v.driver === 'player' ? 0.65 : 1); v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.spec.still) {      // Fahrrad und Tretroller brennen und explodieren nicht: sie gehen kaputt, der Fahrer muss absteigen
+export function hurt(v, d, byPlayer) { if (v.wreck) return; if (G.schild > 0 && v.driver === 'player') { G.schild = Math.max(0.01, G.schild - Math.min(3, d * 0.04)); FX.schildHit(v.x + Math.cos(v.h) * 3, v.z + Math.sin(v.h) * 3); return; } if (d > 26 && d < 900 && v.driver === 'player' && !v.ueb && Math.hypot(v.vx, v.vz) > v.spec.max * 0.5 && Math.random() < 0.45) kippen(v, Math.random() < 0.5 ? 1 : -1, 'Harter Aufprall – der Wagen überschlägt sich!'); if (byPlayer) v.hitT = 0; d *= (v.spec.zaeh || 1) * (G.isTouch && v.driver === 'player' ? 0.65 : 1); v.health = Math.max(0, v.health - d); if (v.health <= 0 && v.spec.still) {      // Fahrrad und Tretroller brennen und explodieren nicht: sie gehen kaputt, der Fahrer muss absteigen
     v.wreck = true; v.burn = 0; v.vx *= 0.3; v.vz *= 0.3; v.ai = null; v.kaputt = true; Sfx.play('crash', 0.5); FX.sparks(v.x, 0.6, v.z, 6);
     if (v.driver === 'player') { const p = G.player; v.driver = null; p.inVeh = null; p.onFoot = true; p.x = v.x - Math.sin(v.h) * 1.1; p.z = v.z + Math.cos(v.h) * 1.1; p.vx = p.vz = 0; G.ev.exit(v); G.ev.say(v.type === 'fahrrad' ? 'Das Fahrrad ist hin.' : 'Der Roller ist hin.', 2.5); } else v.driver = null; return; }
   if (v.health <= 0 && v.burn <= 0) { v.burn = v.driver === 'player' ? 5 : 3.5; if (v.driver === 'player') G.ev.say(v.spec.kind === 'bike' ? 'Das Ding ist hin – runter da! (F)' : 'Der Wagen brennt – raus hier! (F)', 3); } }
 function explode(v) {
   v.wreck = true; v.burn = 0; if (v.body.userData.sf) { v.body.material = wreckMat; if (v.fern) v.fern.material = wreckMat; for (const r of v.body.userData.sf.raeder) r.w.material = wreckMat; } else if (v.body.userData.psx) { const px = v.body.userData.psx; px.wrack = px.wrack || new THREE.MeshStandardMaterial({ map: px.mat.map, color: 0x3a342f, roughness: 0.95 }); v.body.material = px.wrack; for (const w of px.raeder) w.material = px.wrack; } else v.body.material = wreckMat; v.lights.visible = false; v.cone.visible = false; if (v.bar) { v.bar.forEach(m => m.visible = false); v.glow.visible = false; }
-  FX.boom(v.x, v.z); const p = G.player, d = Math.hypot(p.x - v.x, p.z - v.z); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.4 - d / 40, 0, 1));
+  FX.boom(v.x, v.z, 1.15); Dinge.wrackteile(v); Dinge.knall(v.x, v.z, 11, 1); const p = G.player, d = Math.hypot(p.x - v.x, p.z - v.z); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.4 - d / 40, 0, 1));
   if (v.driver === 'player') { hurtPlayer(200); } else if (p.onFoot && d < 8) hurtPlayer(80 - d * 6);
   if (v.hitT < 6 && v.driver !== 'player') { addCrime(12); if (v.driver === 'cop' && v.spec.kind === 'police') addCrime(20); }
   v.driver = v.driver === 'player' ? 'player' : null; v.ai = null;
   for (const o of G.vehicles) if (o !== v && !o.wreck) { const dd = Math.hypot(o.x - v.x, o.z - v.z); if (dd < 9) { hurt(o, 70 - dd * 5, v.hitT < 6); const k = 9 / (dd + 1); o.vx += (o.x - v.x) / (dd + 0.1) * k; o.vz += (o.z - v.z) / (dd + 0.1) * k; } }
-  for (const q of G.peds) if (!q.isPlayer && Math.hypot(q.x - v.x, q.z - v.z) < 9) knock(q, (q.x - v.x) * 1.2, (q.z - v.z) * 1.2, 8);
+  for (const q of G.peds) if (!q.isPlayer && Math.hypot(q.x - v.x, q.z - v.z) < 9) knock(q, (q.x - v.x) * 1.2, (q.z - v.z) * 1.2, 8, 7);
 }
+/** Sprengung ohne Auto: Fässer und Dynamit. Wirkt auf Dinge, Wagen, Passanten, den Spieler und den Fels am Steinkaulenberg */
+export function sprengung(x, z, r, hoch) {
+  const p = G.player, d = Math.hypot(p.x - x, p.z - z), y = clamp((hoch === undefined ? 0 : hoch - boden(x, z)) - 0.6, 0, 6), n = Fels.sprengen(x, z, r * 0.36); FX.boom(x, z, r / 9, y, n > 0); Sfx.play('boom'); G.shake = Math.max(G.shake || 0, clamp(1.3 - d / 38, 0, 1)); Dinge.knall(x, z, r, 1.05);
+  for (const o of G.vehicles) { const dd = Math.hypot(o.x - x, o.z - z); if (dd > r || o.wreck) continue; hurt(o, (1 - dd / r) * 95, true); const k = 11 * (1 - dd / r); o.vx += (o.x - x) / (dd + 0.1) * k; o.vz += (o.z - z) / (dd + 0.1) * k; o.av += (Math.random() - 0.5) * 3; if (o.driver === 'ai' && o.ai) o.ai.flee = 10; }
+  for (const q of G.peds) if (!q.isPlayer && !q.innen) { const dd = Math.hypot(q.x - x, q.z - z); if (dd < r * 0.85) knock(q, (q.x - x) / (dd + 0.2) * 9 * (1 - dd / r), (q.z - z) / (dd + 0.2) * 9 * (1 - dd / r), 8, 8 * (1 - dd / r) + 2); }
+  if (p.onFoot && d < r * 0.8 && !Innen.b) { hurtPlayer(70 * (1 - d / (r * 0.8))); if (!(G.schild > 0)) { p.stun = Math.max(p.stun, 0.7); p.kx = (p.x - x) / (d + 0.2) * 9; p.kz = (p.z - z) / (d + 0.2) * 9; } } scare(x, z, 45); if (n <= 0) addCrime(5);
+}
+Dinge.ruf.sprengung = sprengung; Dinge.ruf.knock = (...a) => knock(...a);
 /* Zu schnell in die Kurve, quer am Steilhang, über eine Kuppe geschossen oder hart aufgeprallt: der Wagen überschlägt sich, nimmt bei jeder halben Drehung Schaden
    und bleibt manchmal auf dem Dach liegen – dann fängt er Feuer. Zweiräder stürzen, der Fahrer fliegt herunter. */
 function kippen(v, dir, wucht) {
@@ -419,14 +429,14 @@ function figuren() { for (const q of G.peds) q.fz = 0; if (!Figur.bereit || !fig
     const spieler = v.driver === 'player'; if (q.isPlayer !== spieler) { q.isPlayer = spieler; q.stil = null; } const c = Math.cos(v.h), s = Math.sin(v.h), sp = SITZ[v.type] || SITZ.roller; q.x = v.x + c * sp[0] * v.spec.L; q.z = v.z + s * sp[0] * v.spec.L; q.h = v.h; q.sy = sp[1]; const d = (v.x - p.x) ** 2 + (v.z - p.z) ** 2; if (spieler || d < 7225) { q.fd = spieler ? -1 : d; fnah.push(q); } }
   fnah.sort((a, b) => a.fd - b.fd); if (fnah.length > FMAX) fnah.length = FMAX;
   for (let i = 0; i < fnah.length; i++) { const q = fnah[i], f = FSLOT[i] || (FSLOT[i] = figurNeu(figScene)); q.fz = 1; if (!q.stil) q.stil = q.isPlayer ? stilSpieler() : stilAus(1 + Math.floor(Math.random() * 1e9), q.c0, q.c2); figurStil(f, q.stil); const an = figAnim(q, dt), liegt = an.kipp * an.kipp * (3 - 2 * an.kipp);
-    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, boden(q.x, q.z) + 0.15 + 0.1 * sz + (q.rad ? q.sy : 0), q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt);
+    const sz = an.c === 'sitz' ? 1 : 0; figurPose(f, q.x + Math.cos(q.h) * 0.43 * sz, boden(q.x, q.z) + (q.fy || 0) + 0.15 + 0.1 * sz + (q.rad ? q.sy : 0), q.z + Math.sin(q.h) * 0.43 * sz, -q.h + Math.PI / 2, an.c, an.t, an.pc, an.pt, an.bl, liegt, q.akt);
     if (q.rad) { const v = q.rad, gr = GRIFF[v.type]; if (gr) { const c = Math.cos(v.h), s = Math.sin(v.h), L = v.spec.L, y = v.grp.position.y + STRASSE + gr[1] * L + 0.05, fx = v.x + c * (gr[0] * L - 0.09), fz = v.z + s * (gr[0] * L - 0.09), b = gr[2] * L; figurGriff(f, _gl.set(fx + s * b, y, fz - c * b), _gr.set(fx - s * b, y, fz + c * b)); } } }
   for (let i = fnah.length; i < FSLOT.length; i++) figurAus(FSLOT[i]); }
 function renderPeds() {
   let n = 0, na = 0, nl = 0; const S = 1.3; figuren();
   for (const q of G.peds) {
     if (q.inVeh || q.fz || n >= PMAX) continue; const down = q.state === 'down';
-    pe.set(0, -q.h, down ? Math.PI / 2 : 0, 'YXZ'); pq.setFromEuler(pe); pb.compose(pv.set(q.x, (down ? 0.45 : 0.16) + boden(q.x, q.z), q.z), pq, ps1.set(S, S, S));
+    pe.set(0, -q.h, down ? Math.PI / 2 : 0, 'YXZ'); pq.setFromEuler(pe); pb.compose(pv.set(q.x, (down ? 0.45 : 0.16) + (q.fy || 0) + boden(q.x, q.z), q.z), pq, ps1.set(S, S, S));
     const sw = down ? 0.5 : Math.sin(q.ph) * clamp(q.sp / 3, 0, 1) * 0.75;
     pm.makeTranslation(0, 1.1, 0).premultiply(pb); pedM.torso.setMatrixAt(n, pm); pedM.torso.setColorAt(n, pc.set(q.c0));
     pm.makeTranslation(0.02, 1.58, 0).premultiply(pb); pedM.head.setMatrixAt(n, pm); pedM.head.setColorAt(n, pc.set(q.c1)); n++;
@@ -440,15 +450,22 @@ function pedSnap(q) { const n = nearestAny(q.x, q.z); q.na = n; q.nb = n; if (!q
 /** Ziel eines Passanten: der nächste Knoten, seitlich auf den Gehweg versetzt */
 function pedGoal(q) { const B = nodePos(q.nb); if (q.na === q.nb) return [B.x, B.z]; const A = nodePos(q.na), e = B.em.get(q.na), dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, o = (e ? (e.auto ? e.w / 2 + 1.1 : Math.max(0.3, e.w / 2 - 1)) : 1) * q.side; return [B.x - dz / l * o, B.z + dx / l * o]; }
 export function spawnPed(x, z, b, ci) { const r = Math.random(); const q = { x, z, h: 0, vx: 0, vz: 0, sp: 0, ph: Math.random() * 6, state: 'walk', t: 0, b, ci, dir: Math.random() < 0.5 ? 1 : -1, ws: 1.4 + Math.random() * 0.5, c0: pick(CLOTH, r), c1: pick(HEAD, Math.random()), c2: pick(LEG, Math.random()), wait: 0 }; G.peds.push(q); return q; }
-export function knock(q, vx, vz, t = 7) { if (q.isPlayer) return; q.state = 'down'; q.t = t; q.vx = vx; q.vz = vz; }
+export function knock(q, vx, vz, t = 7, hoch = 0) { if (q.isPlayer) return; if (hoch > 0) { q.vy = hoch; q.fy = Math.max(0.01, q.fy || 0); } q.state = 'down'; q.t = t; q.vx = vx; q.vz = vz; }
 export function scare(x, z, r) { if (G.ev && G.ev.zeuge) G.ev.zeuge(x, z, r); for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && q.state !== 'hol' && !(q.state === 'wut' && r <= 16)) { const d = Math.hypot(q.x - x, q.z - z); if (d < r) { q.state = 'flee'; q.t = 3 + Math.random() * 2; q.h = Math.atan2(q.z - z, q.x - x) + (Math.random() - 0.5); } } }
+/** Vorausschauend ausweichen: Menschen, abgestellte Wagen und lose Dinge im Weg werden seitlich umgangen, die Drehung bleibt weich */
+function ausweichen(q, h, weit, dt) {
+  const c = Math.cos(h), s = Math.sin(h); let st = 0; const pr = (ox, oz, r, ent) => { const dx = ox - q.x, dz = oz - q.z, vor = dx * c + dz * s; if (vor < -0.2 || vor > weit + r) return; const quer = -dx * s + dz * c, br = r + 0.55; if (quer > br || quer < -br) return; const k = (1 - Math.max(0, vor - r) / weit) * (1 - Math.abs(quer) / br * 0.6) * (ent ? 0.55 : 1); st += (Math.abs(quer) < 0.06 ? (q.seit || (q.seit = Math.random() < 0.7 ? 1 : -1)) : quer > 0 ? -1 : 1) * k; };
+  for (const o of G.peds) { if (o === q || o.inVeh || o.innen || o.state === 'down' && o.fy > 0) continue; const dx = o.x - q.x, dz = o.z - q.z; if (dx > 4 || dx < -4 || dz > 4 || dz < -4) continue; pr(o.x, o.z, 0.4, Math.cos(o.h) * c + Math.sin(o.h) * s > 0.5 && o.sp > 0.5); }
+  for (const v of G.vehicles) { const dx = v.x - q.x, dz = v.z - q.z; if (dx > 8 || dx < -8 || dz > 8 || dz < -8 || Math.hypot(v.vx, v.vz) > 3) continue; const cv = Math.cos(v.h), sv = Math.sin(v.h); for (const o of v.offs) pr(v.x + cv * o, v.z + sv * o, v.cr + 0.1); }
+  Dinge.imWeg(q.x, q.z, 4, pr); const ziel = h + clamp(st, -1.15, 1.15); if (!isFinite(q.h)) return ziel; return q.h + angDiff(q.h, ziel) * Math.min(1, dt * 7);
+}
 function updatePeds(dt) {
   const P = G.player;
   for (let i = G.peds.length - 1; i >= 0; i--) {
     const q = G.peds[i]; if (q.isPlayer) continue;
     if (q.innen) { if (q.state === 'down') { q.t -= dt; if (q.t <= 0) q.state = 'walk'; } q.sp = 0; continue; }
     if (!q.mis && Math.hypot(q.x - P.x, q.z - P.z) > Math.max(150, G.viewR + 65)) { G.peds.splice(i, 1); continue; }
-    if (q.state === 'down') { q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-4 * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { if (q.wut) { q.state = 'wut'; q.t = 9; } else { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } } continue; }
+    if (q.state === 'down') { if (q.fy > 0) { q.vy -= 17 * dt; q.fy += q.vy * dt; if (q.fy <= 0) { q.fy = 0; if (q.vy < -5) { FX.dust(q.x, q.z, 2); q.vy = 0; } } } q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-(q.fy > 0 ? 0.3 : 4) * dt); q.vx *= k; q.vz *= k; q.sp = 0; q.t -= dt; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } if (q.t <= 0) { if (q.wut) { q.state = 'wut'; q.t = 9; } else { q.state = 'flee'; q.t = 5; q.h = Math.random() * 6.28; } } continue; }
     if (q.stoss > 0) { q.stoss -= dt; q.x += q.vx * dt; q.z += q.vz * dt; const k = Math.exp(-6 * dt); q.vx *= k; q.vz *= k; q.sp = 0; if (collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; } continue; }
     let sp = q.ws;
     if (q.state === 'wut') {      // wehrt sich: läuft dir nach und schlägt zurück
@@ -466,8 +483,9 @@ function updatePeds(dt) {
       if (q.nb === undefined) pedSnap(q);
       const tp = pedGoal(q), dx = tp[0] - q.x, dz = tp[1] - q.z, d = Math.hypot(dx, dz);
       if (d < 0.9) { const nb = walkNb(q.nb).filter(n => n !== q.na), nx = nb.length ? nb[Math.floor(Math.random() * nb.length)] : q.na; q.na = q.nb; q.nb = nx; if (Math.random() < 0.08) q.side = -q.side; if (Math.random() < 0.06) q.wait = 1 + Math.random() * 4; }
-      else q.h = Math.atan2(dz, dx);
+      else q.h = ausweichen(q, Math.atan2(dz, dx), 2.8, dt);
     }
+    if (q.state === 'flee') q.h = ausweichen(q, q.h, 3.4, dt);
     q.sp = sp; q.ph += sp * dt * 5.2; q.x += Math.cos(q.h) * sp * dt; q.z += Math.sin(q.h) * sp * dt;
     if (q.state === 'flee' && collideCircle(q.x, q.z, 0.4, out)) { q.x = out.x; q.z = out.z; q.h += 1.2 * dt * 8; }
     if (!q.innen) { const amAuto = ausAutos(q, 0.4); q.stauT = (q.stauT || 0) + dt; if (q.stauT > 3) q.stau = 0;      // steht ein Wagen im Weg: kurz warten, dann umdrehen und auf der anderen Seite weiter – nicht dagegen anlaufen
@@ -491,7 +509,7 @@ function updatePeds(dt) {
 }
 
 /* ---------------- Spieler ---------------- */
-export function hurtPlayer(d) { const p = G.player; if (p.dead || G.godT > 0) return; p.health -= d; G.hurtFlash = 1; if (!p.akt) p.akt = { c: 'treffer', t: 0, r: 1.2 }; if (p.health <= 0) { p.health = 0; p.dead = true; G.ev.wasted(); } }
+export function hurtPlayer(d) { const p = G.player; if (p.dead || G.godT > 0) return; if (G.schild > 0) { G.schild = Math.max(0.01, G.schild - Math.min(3, d * 0.05)); const a = Math.random() * 6.28; FX.schildHit(p.x + Math.cos(a) * 3, p.z + Math.sin(a) * 3); return; } p.health -= d; G.hurtFlash = 1; if (!p.akt) p.akt = { c: 'treffer', t: 0, r: 1.2 }; if (p.health <= 0) { p.health = 0; p.dead = true; G.ev.wasted(); } }
 export function initPlayer(x, z) { const p = G.player = { x, z, h: -Math.PI / 2, vx: 0, vz: 0, sp: 0, ph: 0, health: 100, onFoot: true, inVeh: null, isPlayer: true, state: 'walk', c0: 0xf2b01e, c1: 0x15110e, c2: 0x2b4a7a, ammo: 0, stun: 0, kx: 0, kz: 0, shootT: 0, dead: false }; G.peds.push(p); return p; }
 export function placePlayer(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.driver = null; p.inVeh = null; } p.onFoot = true; p.x = x; p.z = z; p.vx = p.vz = 0; p.health = 100; p.dead = false; p.stun = 0; }
 export function enterVehicle(v) { const p = G.player; p.autoGas = false; p.schnell = false; p.inVeh = v; p.onFoot = false; v.driver = 'player'; v.ai = null; v.pristine = false; v.hb = false; Sfx.play('door'); G.ev.enter(v); }
@@ -512,8 +530,8 @@ function tryEnterExit() {
   enterVehicle(v);
 }
 /* ---------------- Waffen: Fäuste, Baseballschläger, Pistole, Schrotflinte, Maschinenpistole ---------------- */
-export const WAFFEN = { faust: { name: 'Fäuste', cd: 0.42 }, schlaeger: { name: 'Baseballschläger', cd: 0.55 }, pistole: { name: 'Pistole', cd: 0.26, mun: 1 }, schrot: { name: 'Schrotflinte', cd: 0.85, mun: 1 }, mp: { name: 'Maschinenpistole', cd: 0.085, mun: 1 } };
-const WF = ['faust', 'schlaeger', 'pistole', 'schrot', 'mp'];
+export const WAFFEN = { faust: { name: 'Fäuste', cd: 0.42 }, schlaeger: { name: 'Baseballschläger', cd: 0.55 }, pistole: { name: 'Pistole', cd: 0.26, mun: 1 }, schrot: { name: 'Schrotflinte', cd: 0.85, mun: 1 }, mp: { name: 'Maschinenpistole', cd: 0.085, mun: 1 }, dynamit: { name: 'Dynamit', cd: 0.7, mun: 1 } };
+const WF = ['faust', 'schlaeger', 'pistole', 'schrot', 'mp', 'dynamit'];
 G.ars = G.ars || { wf: {}, mun: { pistole: 0, schrot: 0, mp: 0 }, akt: 'faust' };
 export const waffeHat = k => k === 'faust' || (!!G.ars.wf[k] && (!WAFFEN[k].mun || G.ars.mun[k] > 0));
 export function waffeGeben(k, mun = 0) { const A = G.ars; A.wf[k] = 1; if (WAFFEN[k].mun) A.mun[k] = Math.min(999, (A.mun[k] || 0) + mun); A.akt = k; if (G.ev && G.ev.hud) G.ev.hud(); }
@@ -521,7 +539,7 @@ export function waffeWechsel() { const A = G.ars; let i = WF.indexOf(A.akt); for
 function strahl(h, reich, k) {
   const p = G.player, dx = Math.cos(h), dz = Math.sin(h); let ex = p.x + dx * reich, ez = p.z + dz * reich;
   outer: for (let d = 1; d < reich; d += 0.6) {
-    const x = p.x + dx * d, z = p.z + dz * d; if (blockedPoint(x, z)) { ex = x; ez = z; FX.sparks(x, 1.4, z, 3); break; }
+    const x = p.x + dx * d, z = p.z + dz * d; if (blockedPoint(x, z)) { ex = x; ez = z; FX.sparks(x, 1.4, z, 3); break; } if (Dinge.treffer(x, z, dx, dz, k === 'schrot' ? 9 : 6)) { ex = x; ez = z; break; }
     for (const v of G.vehicles) { const rx = x - v.x, rz = z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h); if (Math.abs(rx * ch + rz * sh) < v.spec.L / 2 && Math.abs(-rx * sh + rz * ch) < v.spec.Wd / 2) { ex = x; ez = z; hurt(v, k === 'pistole' ? 15 : 9, true); FX.sparks(x, 1.2, z, 5); if (v.ai && v.driver === 'ai') v.ai.flee = 10; if (v.driver === 'cop') addCrime(k === 'pistole' ? 8 : 4); break outer; } }
     for (const q of G.peds) if (!q.isPlayer && q.state !== 'down' && Math.hypot(q.x - x, q.z - z) < 0.6) { ex = x; ez = z; knock(q, dx * (k === 'schrot' ? 7 : 4), dz * (k === 'schrot' ? 7 : 4), 60); q.wut = false; addCrime(14); G.stats.hits++; break outer; }
   }
@@ -541,6 +559,7 @@ function nahkampf(bat) {
   const p = G.player, r = bat ? 2.4 : 1.7, dx = Math.cos(p.h), dz = Math.sin(p.h); let hit = false;
   for (const q of G.peds) { if (q.isPlayer || q.state === 'down' || q.innen) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > r || Math.abs(angDiff(p.h, Math.atan2(q.z - p.z, q.x - p.x))) > 1.05) continue; getroffen(q, dx, dz, bat, !!(p.akt && p.akt.c === 'tritt')); addCrime(bat ? 6 : 3); G.stats.hits++; hit = true; }
   const x = p.x + dx * 1.3, z = p.z + dz * 1.3; for (const v of G.vehicles) { const rx = x - v.x, rz = z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h); if (Math.abs(rx * ch + rz * sh) < v.spec.L / 2 + 0.3 && Math.abs(-rx * sh + rz * ch) < v.spec.Wd / 2 + 0.3) { hurt(v, bat ? 10 : 2, true); FX.sparks(x, 1.1, z, bat ? 5 : 2); if (v.ai && v.driver === 'ai') v.ai.flee = 8; if (v.driver === 'cop') addCrime(8); else addCrime(bat ? 2 : 0.5); hit = true; break; } }
+  if (Dinge.treffer(p.x + dx * 1.1, p.z + dz * 1.1, dx, dz, bat ? 9 : 6, 0.45)) hit = true;
   if (bat) FX.tracer(p.x - dz * 0.9 + dx * 0.9, p.z + dx * 0.9 + dz * 0.9, p.x + dz * 0.9 + dx * 1.5, p.z - dx * 0.9 + dz * 1.5);
   p.vx += dx * 2; p.vz += dz * 2; if (hit) { Sfx.play(bat ? 'crash' : 'ped'); scare(p.x, p.z, bat ? 16 : 8); FX.dust(x, z, 1); G.shake = Math.max(G.shake || 0, bat ? 0.5 : 0.25); }
 }
@@ -548,6 +567,7 @@ function shoot() {
   const p = G.player, A = G.ars; let k = A.akt; const w = WAFFEN[k];
   if (w.mun && A.mun[k] <= 0) { A.akt = A.wf.schlaeger ? 'schlaeger' : 'faust'; p.shootT = 0.4; G.ev.say(w.name + ' ist leer.', 1.6); G.ev.hud(); return; }
   p.shootT = w.cd; if (!w.mun) { p.hauN = ((p.hauN || 0) + 1) % 3; const c = k === 'schlaeger' ? 'kreuz' : ['schlag', 'kreuz', 'tritt'][p.hauN]; p.akt = c === 'tritt' ? { c, t: 0.12, t0: 0.12, r: 1.5 } : { c, t: c === 'kreuz' ? 0.22 : 0.12, t0: c === 'kreuz' ? 0.22 : 0.12, r: 1.9 }; nahkampf(k === 'schlaeger'); return; }
+  if (k === 'dynamit') { A.mun[k]--; p.akt = { c: 'kreuz', t: 0.2, t0: 0.2, r: 1.6, nurOben: true }; Dinge.wurf(p, p.h); if (!G.dynT) { G.dynT = 1; G.ev.say('Lunte brennt – zwei Sekunden! Abstand halten.', 2.5); } G.ev.hud(); return; }
   p.akt = { c: 'schuss', t: 0.02, t0: 0.02, r: 1.6, nurOben: true };
   A.mun[k]--; const reich = k === 'schrot' ? 24 : 45;
   let h = p.h, bestA = 0.5; for (const v of G.vehicles) if (v.driver === 'cop' || v.target) { const a = angDiff(p.h, Math.atan2(v.z - p.z, v.x - p.x)); if (Math.abs(a) < bestA && Math.hypot(v.x - p.x, v.z - p.z) < 40) { bestA = Math.abs(a); h = p.h + a; } }
@@ -742,7 +762,7 @@ export function stepAll(dt) {
   updatePlayer(dt);
   for (const v of G.vehicles) { if (v.wreck) continue; if (v.driver === 'ai' && v.ai) aiTraffic(v, dt); else if (v.driver === 'cop') aiCop(v, dt); if (v.hornT > 0) { v.hornT -= dt; if (v.hornT <= 0 && Math.hypot(v.x - G.player.x, v.z - G.player.z) < 45) Sfx.tone(380 + hash(v.col, 1) * 120, 0.22, 'square', 0.04); } }
   for (const v of G.vehicles) stepVehicle(v, dt);
-  collideVehicles(); updatePeds(dt); updatePolice(dt); updatePopulation(dt);
+  collideVehicles(); updatePeds(dt); updatePolice(dt); updatePopulation(dt); Dinge.schritt(dt);
   const p = G.player, pv_ = p.inVeh, S = G.snd; S.inCar = !!pv_ && !pv_.wreck && !pv_.spec.still; if (pv_) { S.frac = Math.abs(pv_.vf || 0) / pv_.spec.max; S.thr = Math.abs(pv_.throttle); S.slide = clamp(((pv_.slide || 0) - 4) / 8, 0, 1) + (pv_.hb && Math.abs(pv_.vf) > 6 ? 0.5 : 0); S.horn = pv_.horn; S.pitch = pv_.spec.kind === 'bus' || pv_.spec.kind === 'truck' ? 0.6 : pv_.spec.kind === 'sport' ? 1.25 : pv_.spec.sub === 'motorrad' ? 1.5 : pv_.spec.sub === 'roller' ? 1.7 : pv_.spec.kind === 'tractor' ? 0.5 : 1; } else { S.slide = 0; S.horn = false; }
 }
 let radT = 0;

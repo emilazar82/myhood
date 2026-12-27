@@ -6,6 +6,10 @@ import { W, buildWorld, blockedPoint, nearestNode, neighbors } from './world.js'
 import { Hoehe, hy, boden, hFlach, ladeHoehe } from './hoehe.js';
 import { FX, Sfx, Radio } from './fx.js';
 import { Licht, lampe } from './licht.js';
+import { Dinge } from './dinge.js';
+import { Fels } from './fels.js';
+import { Gras } from './gras.js';
+import { Kraft } from './kraft.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos, ladeFiguren, trafficAI } from './actors.js';
 import { Auftrag } from './auftrag.js';
 import { Innen } from './innen.js';
@@ -26,7 +30,7 @@ addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].includes(e.key)) e.preventDefault(); });
 
 function applyQuality() {
-  const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low'; Licht.ao = Licht.bloom = !lo;
+  const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low'; Licht.ao = Licht.bloom = Licht.spiegel = Gras.an = !lo;
   G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5); if (GFX > 0 && !lo && !mobile) G.q.dpr = Math.min(devicePixelRatio, 2);      // am Handy bleibt es bei 1,5-facher Auflösung und kleiner Schattenkarte: spart Grafikspeicher
   G.q.shadow = lo ? 0 : hi ? 2048 : 1024; if (GFX > 1 && !lo && !mobile) G.q.shadow = 2048; G.q.traffic = lo ? 12 : hi ? 24 : 16; G.q.peds = lo ? 14 : hi ? 34 : 22; G.q.park = lo ? 0.05 : hi ? 0.11 : 0.07;
   if (renderer) { renderer.setPixelRatio(G.q.dpr); renderer.shadowMap.enabled = G.q.shadow > 0; sun.castShadow = G.q.shadow > 0; if (G.q.shadow && sun.shadow.mapSize.x !== G.q.shadow) { sun.shadow.mapSize.set(G.q.shadow, G.q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
@@ -44,7 +48,7 @@ function init() {
   sun = new THREE.DirectionalLight(0xffffff, 3); const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 20; sc.far = 520; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
   applyQuality(); G.renderer = renderer; Licht.init(renderer, scene, camera);
   buildWorld(scene); FX.init(scene); initActors(scene);
-  const hasSave = loadSave(); initPlayer(W.poi.start.x, W.poi.start.z); cx = G.player.x; cz = G.player.z; initGame(); Navi.init(); initInput(); resize(); addEventListener('resize', resize);
+  const hasSave = loadSave(); initPlayer(W.poi.start.x, W.poi.start.z); cx = G.player.x; cz = G.player.z; initGame(); Dinge.init(scene); Fels.init(scene); Gras.init(scene); Kraft.init(); Navi.init(); initInput(); resize(); addEventListener('resize', resize);
   G.viewR = 95; populate(); clearAround(W.poi.startCar.x, W.poi.startCar.z, 5); spawnVehicle('paykar', W.poi.startCar.x, W.poi.startCar.z, W.poi.startCar.h, { col: 0xe9e2cf });
   // Menü
   const start = $('start'), fresh = $('fresh');
@@ -144,16 +148,16 @@ function schritt(dt, kam) {
     G.dt = dt; G.t += dt; if (G.godT > 0) G.godT -= dt;
     const steps = dt > 0.022 ? 2 : 1; for (let i = 0; i < steps; i++) stepAll(dt / steps);
     if (G.started) updateGame(dt);
-    FX.update(dt); updateLight(G.started ? dt : dt * 0.4); lightT -= dt; if (lightT <= 0) { lightT = 0.25; W.updateLights(); }
+    Fels.schritt(dt); Kraft.schritt(dt); FX.update(dt); updateLight(G.started ? dt : dt * 0.4); lightT -= dt; if (lightT <= 0) { lightT = 0.25; W.updateLights(); }
   }
   updateCamera(dt); if (kam) { camera.up.set(0, 1, 0); if (kam.fov && camera.fov !== kam.fov) { camera.fov = kam.fov; camera.updateProjectionMatrix(); } camera.position.set(kam.x, kam.y, kam.z); camera.lookAt(kam.tx, kam.ty, kam.tz); }
-  syncVisuals();
+  syncVisuals(); Dinge.zeichnen(); Gras.schritt(k3an);
   if (G.started && run) { hudT -= dt; updateHud(dt); }
   Sfx.frame(dt, G.started ? G.snd : { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 });
   Licht.stand(run ? dt : 0, sonneE, sonneX, sonneZ, !!scene.fog, Leben.regen, boden(G.player.x, G.player.z), belicht, !!Innen.b); Licht.bild(); endInput();
   // adaptive Auflösung
   if (run && quality === 'auto' && !G.film) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr <= 1.1 && Licht.sparen()) { } else if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
 }
-window.__G = G; window.__T = { bild(dt, kam) { G.film = true; schritt(dt, kam || null); }, boden, trafficAI, hurtPlayer: null, enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, Leben, Reiz, nearestNode, neighbors, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
+window.__G = G; window.__T = { bild(dt, kam) { G.film = true; schritt(dt, kam || null); }, boden, trafficAI, hurtPlayer: null, enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, Leben, Reiz, nearestNode, neighbors, Dinge, Fels, Gras, Kraft, Licht, FX, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
 const boot = async () => { await Promise.all([ladeAutos(), ladeFiguren(), ladeHoehe()]); try { W.data = await (await fetch('stadt.json')).json(); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } requestAnimationFrame(() => setTimeout(init, 30)); };
 if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('700 30px Rubik'), document.fonts.load('30px Bungee')]), new Promise(r => setTimeout(r, 1800))]).then(boot, boot); else boot();
