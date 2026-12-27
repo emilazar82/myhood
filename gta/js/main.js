@@ -10,6 +10,7 @@ import { Dinge } from './dinge.js';
 import { Fels } from './fels.js';
 import { Gras } from './gras.js';
 import { Kraft } from './kraft.js';
+import { Marken, umbenennen, schilderMalen } from './marken.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos, ladeFiguren, trafficAI } from './actors.js';
 import { Auftrag } from './auftrag.js';
 import { Innen } from './innen.js';
@@ -48,7 +49,7 @@ function init() {
   hemi = new THREE.HemisphereLight(0xbfd6ff, 0x8a7a5c, 1); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xffffff, 3); const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 20; sc.far = 520; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
   applyQuality(); G.renderer = renderer; Licht.init(renderer, scene, camera);
-  buildWorld(scene); FX.init(scene); initActors(scene);
+  buildWorld(scene); Marken.bauen(scene); FX.init(scene); initActors(scene);
   const hasSave = loadSave(); initPlayer(W.poi.start.x, W.poi.start.z); cx = G.player.x; cz = G.player.z; initGame(); Dinge.init(scene); Fels.init(scene); Gras.init(scene); Kraft.init(); Navi.init(); initInput(); resize(); addEventListener('resize', resize);
   G.viewR = 95; populate(); clearAround(W.poi.startCar.x, W.poi.startCar.z, 5); spawnVehicle('paykar', W.poi.startCar.x, W.poi.startCar.z, W.poi.startCar.h, { col: 0xe9e2cf });
   // Menü
@@ -82,7 +83,7 @@ function updateLight(dt) {
   else { sd.set(-0.35, 0.62, -0.45).normalize(); sun.color.copy(cMoon); sun.intensity = 0.75; }
   sonneE = el * 0.52; sonneX = Math.cos(a) * 0.95; sonneZ = 0.42;
   hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d); if (GFX > 1) { hemi.intensity = lerp(1.15, 0.85, d); hemi.color.lerp(skyKalt, d * 0.8); }
-  belicht = lerp(1.25, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.36; if (W.lampMat) W.lampMat.visible = n > 0.35; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d)); if (W.tafelMats) for (const m of W.tafelMats) m.color.setScalar(lerp(0.6, 1, d));
+  Marken.licht(n); belicht = lerp(1.25, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.36; if (W.lampMat) W.lampMat.visible = n > 0.35; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d)); if (W.tafelMats) for (const m of W.tafelMats) m.color.setScalar(lerp(0.6, 1, d));
   if (Innen.b && Innen.drei) {      // Zimmerlicht: weiches Licht von schräg oben mit Schatten unter den Möbeln, abends wärmer
     const w = G.night, p = G.player, ty = boden(p.x, p.z), fx = Math.cos(G.k3yaw || 0) * 4, fz = Math.sin(G.k3yaw || 0) * 4, qx = Math.round((p.x + fx) * 2) / 2, qz = Math.round((p.z + fz) * 2) / 2; sun.color.setRGB(1, lerp(0.95, 0.80, w), lerp(0.86, 0.56, w)); sun.intensity = lerp(2.9, 2.3, w); hemi.color.setRGB(1, lerp(0.97, 0.86, w), lerp(0.92, 0.68, w)); hemi.groundColor.setRGB(0.80, 0.70, 0.58); hemi.intensity = lerp(2.2, 2.0, w); belicht = 1.08;
     sun.target.position.set(qx, ty, qz); sun.position.set(qx + 9, ty + 40, qz + 6); sun.shadow.normalBias = 0.04; return; } sun.shadow.normalBias = 0.5;
@@ -169,6 +170,6 @@ function schritt(dt, kam) {
   // adaptive Auflösung
   if (run && quality === 'auto' && !G.film) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr <= 1.1 && Licht.sparen()) { } else if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
 }
-window.__G = G; window.__T = { bild(dt, kam) { G.film = true; schritt(dt, kam || null); }, boden, trafficAI, hurtPlayer: null, enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, Leben, Reiz, nearestNode, neighbors, Dinge, Fels, Gras, Kraft, Licht, FX, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
-const boot = async () => { await Promise.all([ladeAutos(), ladeFiguren(), ladeHoehe()]); try { W.data = await (await fetch('stadt.json')).json(); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } requestAnimationFrame(() => setTimeout(init, 30)); };
+window.__G = G; window.__T = { bild(dt, kam) { G.film = true; schritt(dt, kam || null); }, boden, trafficAI, hurtPlayer: null, enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, Leben, Reiz, nearestNode, neighbors, Dinge, Fels, Gras, Kraft, Marken, Licht, FX, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
+const boot = async () => { await Promise.all([ladeAutos(), ladeFiguren(), ladeHoehe()]); try { W.data = await (await fetch('stadt.json')).json(); umbenennen(W.data); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } try { await schilderMalen(); } catch (e) { console.warn('Schilder nicht gemalt', e); } requestAnimationFrame(() => setTimeout(init, 30)); };
 if (document.fonts && document.fonts.load) Promise.race([Promise.all([document.fonts.load('700 30px Rubik'), document.fonts.load('30px Bungee')]), new Promise(r => setTimeout(r, 1800))]).then(boot, boot); else boot();

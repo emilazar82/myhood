@@ -6,6 +6,7 @@ import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { W, gebZeigen } from './world.js';
 import { tafelZeigen } from './ort.js';
 import { raumBauen } from './raum.js';
+import { markenFarbe } from './marken.js';
 
 const POI_TYP = { place_of_worship: 'kirche', church: 'kirche', chapel: 'kirche', hospital: 'klinik', clinic: 'klinik', doctors: 'klinik', dentist: 'klinik', townhall: 'amt', courthouse: 'amt', public: 'amt', bank: 'amt', post_office: 'amt', community_centre: 'amt', social_facility: 'amt', police: 'polizei', school: 'schule', kindergarten: 'schule', childcare: 'schule', restaurant: 'lokal', cafe: 'lokal', pub: 'lokal', bar: 'lokal', fast_food: 'lokal', bakery: 'lokal', gambling: 'lokal', nightclub: 'lokal', fire_station: 'halle', stock_exchange: 'amt', taxi: 'amt', archive: 'amt', fuel: 'laden', hotel: 'hotel', hostel: 'hotel', museum: 'museum', attraction: 'museum', castle: 'museum', industrial: 'halle', theatre: 'theater', apartment: 'wohnung', hairdresser: 'friseur', tattoo: 'friseur' };
 const F_TYP = { 3040: 'kirche', 3041: 'kirche', 3043: 'kirche', 3045: 'kirche', 3081: 'kirche', 3046: 'moschee', 3050: 'klinik', 3051: 'klinik', 3052: 'klinik', 3000: 'amt', 3010: 'amt', 3012: 'amt', 3014: 'amt', 3015: 'amt', 3017: 'amt', 3019: 'amt', 3060: 'amt', 3070: 'amt', 3071: 'polizei', 3072: 'halle', 3020: 'schule', 3021: 'schule', 3022: 'schule', 3065: 'schule', 3030: 'museum', 3031: 'museum', 3032: 'theater', 3034: 'museum', 3037: 'museum', 3211: 'sport', 3221: 'sport', 2513: 'halle', 2523: 'halle', 2611: 'halle', 2461: 'halle', 3090: 'halle', 2072: 'hotel', 2463: 'garage' };
@@ -226,6 +227,7 @@ function plan(o) {
   roh(-hw, -hd, hw, -hd + T, 3.0, wandF, WANDKRONE); roh(-hw, -hd, -hw + T, hd, 3.0, wandF, WANDKRONE); roh(hw - T, -hd, hw, hd, 3.0, wandF, WANDKRONE);
   roh(-hw, hd - T, -1.1, hd, 3.0, wandF, WANDKRONE); roh(1.1, hd - T, hw, hd, 3.0, wandF, WANDKRONE);
   for (let i = nI; i < K.length; i++) K[i].aussen = true;
+  { const mf = markenFarbe(o), t = merk.theke; if (mf && t) for (const n of npc) if (Math.hypot(n.x - t[0], n.z - t[1]) < 3) n.c0 = mf; }      // Personal trägt die Farbe der Kette
   return { K, F, npc, boden, typ, anim, merk };
 }
 

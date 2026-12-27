@@ -29,6 +29,7 @@ function gput(o, x0, z0, x1, z1) { for (let cx = Math.floor(x0 / CS); cx <= Math
 function addAABB(x0, z0, x1, z1) { gput({ x0, z0, x1, z1 }, x0, z0, x1, z1); }
 function addCircle(x, z, r) { gput({ x, z, r, k: 1 }, x - r, z - r, x + r, z + r); }
 function addOBB(x, z, w, d, rot) { const c = Math.cos(rot), s = Math.sin(rot), hw = w / 2, hd = d / 2, ex = Math.abs(c) * hw + Math.abs(s) * hd, ez = Math.abs(s) * hw + Math.abs(c) * hd; gput({ o: 1, x, z, hw, hd, c, s }, x - ex, z - ez, x + ex, z + ez); }
+export const festKreis = (x, z, r) => addCircle(x, z, r);
 /** feste Hindernisse im Umkreis (für die Physik der losen Dinge) */
 export function nahe(x, z, r) { const S = new Set(); for (let cx = Math.floor((x - r) / CS); cx <= Math.floor((x + r) / CS); cx++) for (let cz = Math.floor((z - r) / CS); cz <= Math.floor((z + r) / CS); cz++) for (const o of grid.get(cx * 4096 + cz) || []) S.add(o); return S; }
 export function collideCircle(x, z, r, out, ohneKlein) {
@@ -344,7 +345,7 @@ export function buildWorld(scene) {
   const P = W.poi, ort = re => D.orte.find(p => re.test(p.n)), bei = (re, off) => { const p = ort(re); return p ? curbNear(p.x, p.z, off) : randomCurb(R, off); };
   const fest = rng(77), rc = off => randomCurb(fest, off);
   Object.assign(P, {
-    start: curbNear(D.start[0], D.start[1], -1.2, 6), startCar: curbNear(D.start[0] + 14, D.start[1] + 6, 1.4, 10), hospital: bei(/Apotheke|Arzt|Klinik|Praxis/i, -1.2), police: bei(/Polizei|Amtsgericht|Rathaus|Stadtverwaltung/i, -1.2), garage: bei(/Autohaus|Werkstatt|Tankstelle|Aral|Garage/i, 1.6),
+    start: curbNear(D.start[0], D.start[1], -1.2, 6), startCar: curbNear(D.start[0] + 14, D.start[1] + 6, 1.4, 10), hospital: bei(/Apotheke|Arzt|Klinik|Praxis/i, -1.2), police: bei(/Polizei|Amtsgericht|Rathaus|Stadtverwaltung/i, -1.2), garage: bei(/Autohaus|Werkstatt|Tankstelle|Leergut|Garage/i, 1.6),
     phones: Array.from({ length: 7 }, () => rc(-1.2)), sprays: [rc(1.6), rc(1.6), rc(1.6)], guns: [rc(-1.2), rc(-1.2), rc(-1.2)],
     bazaarLoad: rc(1.6), tajrishDrop: rc(1.6), debtStart: rc(1.6), raceCar: rc(1.6), jeweler: bei(/Edelstein|Juwel|Schmuck|Mineralien/i, 1.6), finalCar: rc(1.6), azadiEnd: rc(1.6),
     taxi: Array.from({ length: 6 }, () => rc(1.6)), race: Array.from({ length: 6 }, () => rc(3)), final: Array.from({ length: 4 }, () => rc(3)), coins: (() => { const F = D.fels || [], out = []; for (let i = 0; i < 4000 && out.length < 40 && F.length; i++) { const f = F[Math.floor(fest() * F.length)], a = fest() * 6.28, x = f[0] + Math.cos(a) * (f[2] * 0.5 + 1.6), z = f[1] + Math.sin(a) * (f[2] * 0.5 + 1.6); if (!blockedPoint(x, z) && out.every(q => Math.hypot(q.x - x, q.z - z) > 160)) out.push({ x, z }); } while (out.length < 14) out.push(rc(-1.4)); return out; })(),
