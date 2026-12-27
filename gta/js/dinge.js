@@ -11,7 +11,7 @@ export const Dinge = { an: false, L: [], ruf: {}, zahl: 0 };
 let R = null, welt = null, grund = null, gx = 1e9, gz = 1e9, wx = 1e9, wz = 1e9, bauten = [], felsK = null; const wagen = new Map(), weg = new Map(), MS = {};
 
 /* ---------- Werkstoffe: Farbe, Normale und Rauheit aus Rauschen gerechnet ---------- */
-function werk(N, f, stark) {
+export function werk(N, f, stark) {
   const c = new Uint8Array(N * N * 4), h = new Float32Array(N * N), n = new Uint8Array(N * N * 4), r = new Uint8Array(N * N * 4), o = [0, 0, 0, 0, 0];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; f(x / N, y / N, o); for (let k = 0; k < 3; k++) c[i * 4 + k] = clamp(o[k] * 255, 0, 255); c[i * 4 + 3] = 255; h[i] = o[3]; r[i * 4 + 1] = clamp(o[4] * 255, 0, 255); r[i * 4 + 2] = clamp((o[5] || 0) * 255, 0, 255); r[i * 4 + 3] = 255; }
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, dx = (h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N]) * stark, dy = (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) * stark, l = 1 / Math.hypot(dx, dy, 1); n[i * 4] = (-dx * l * .5 + .5) * 255; n[i * 4 + 1] = (-dy * l * .5 + .5) * 255; n[i * 4 + 2] = (l * .5 + .5) * 255; n[i * 4 + 3] = 255; }

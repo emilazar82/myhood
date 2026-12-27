@@ -13,6 +13,7 @@ import { Kraft } from './kraft.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos, ladeFiguren, trafficAI } from './actors.js';
 import { Auftrag } from './auftrag.js';
 import { Innen } from './innen.js';
+import { uSicht } from './raum.js';
 import { Navi } from './navi.js';
 import { initGame, updateGame, updateHud, loadSave, resetSave, welcome, toggleMap, isMapOpen, say, S } from './game.js';
 
@@ -82,6 +83,9 @@ function updateLight(dt) {
   sonneE = el * 0.52; sonneX = Math.cos(a) * 0.95; sonneZ = 0.42;
   hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d); if (GFX > 1) { hemi.intensity = lerp(1.15, 0.85, d); hemi.color.lerp(skyKalt, d * 0.8); }
   belicht = lerp(1.25, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.36; if (W.lampMat) W.lampMat.visible = n > 0.35; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d)); if (W.tafelMats) for (const m of W.tafelMats) m.color.setScalar(lerp(0.6, 1, d));
+  if (Innen.b && Innen.drei) {      // Zimmerlicht: weiches Licht von schräg oben mit Schatten unter den Möbeln, abends wärmer
+    const w = G.night, p = G.player, ty = boden(p.x, p.z), fx = Math.cos(G.k3yaw || 0) * 4, fz = Math.sin(G.k3yaw || 0) * 4, qx = Math.round((p.x + fx) * 2) / 2, qz = Math.round((p.z + fz) * 2) / 2; sun.color.setRGB(1, lerp(0.95, 0.80, w), lerp(0.86, 0.56, w)); sun.intensity = lerp(2.9, 2.3, w); hemi.color.setRGB(1, lerp(0.97, 0.86, w), lerp(0.92, 0.68, w)); hemi.groundColor.setRGB(0.80, 0.70, 0.58); hemi.intensity = lerp(2.2, 2.0, w); belicht = 1.08;
+    sun.target.position.set(qx, ty, qz); sun.position.set(qx + 9, ty + 40, qz + 6); sun.shadow.normalBias = 0.04; return; } sun.shadow.normalBias = 0.5;
   const tx = Math.round(cx / 2) * 2, tz = Math.round(cz / 2) * 2; { const ty = boden(tx, tz); sun.target.position.set(tx, ty, tz); sun.position.set(tx + sd.x * 260, ty + sd.y * 260, tz + sd.z * 260); }
 }
 
@@ -92,11 +96,18 @@ let k3x = 0, k3y = 4, k3z = 0, k3h = 0, k3an = false; const himmelT = new THREE.
 G.k3 = KAM3 > 0 || (() => { try { const s = localStorage.getItem('myhood_k3'); return s !== '0'; } catch (e) { return true; } })();      // die Ansicht von hinten ist der Standard; wer mit V oder der Kamera-Taste auf oben umstellt, behält das G.k3yaw = -Math.PI / 2;
 function k3Schalten(an) { G.k3 = an; try { localStorage.setItem('myhood_k3', an ? '1' : '0'); } catch (e) {} const p = G.player; G.k3yaw = p.inVeh ? p.inVeh.h : p.h; k3h = G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; }
 let k3g = 0;
+/** Kamera im Haus: gleiche Bedienung wie draußen, nur näher dran. Was im Weg steht, wird um die Figur herum durchsichtig (raum.js) */
+let raumAb = 4, raumY = 3, raumS = 0; function raumKamera(dt, p) {
+  if (!(dt > 0) || !isFinite(dt)) dt = 0.016; if (G.k3neu) { G.k3neu = false; k3h = G.k3yaw; raumAb = 2.4; raumY = 3.1; } if (camera.fov !== 66 || camera.near > 0.2) { camera.fov = 66; camera.near = 0.15; camera.updateProjectionMatrix(); }
+  k3h += angDiff(k3h, G.k3yaw) * Math.min(1, dt * 9); const fx = Math.cos(k3h), fz = Math.sin(k3h), ab = Math.max(0.9, Innen.platz(p, fx, fz, 4.6)), gy = boden(p.x, p.z) + 0.1, hoch = Math.min(2.95 + (4.6 - ab) * 0.26, 3.85); raumAb += (ab - raumAb) * Math.min(1, dt * 7); raumY += (hoch - raumY) * Math.min(1, dt * 6);
+  const sei = raumS += (Innen.seite(p, -fz, fx, 0.55, fx, fz, raumAb) - raumS) * Math.min(1, dt * 7); k3x = p.x - fx * raumAb - fz * sei; k3z = p.z - fz * raumAb + fx * sei; camera.up.set(0, 1, 0); camera.position.set(k3x, gy + raumY, k3z); /* mit dem Rücken zur Wand schaut die Kamera von oben auf die Figur */ { const n = clamp((raumAb - 0.9) / 2.4, 0, 1), w = 0.75 + 2.85 * n; camera.lookAt(p.x + fx * w - fz * 0.35 * n, gy + 0.9 + 0.6 * n, p.z + fz * w + fx * 0.35 * n); } uSicht.p.value.set(p.x, gy + 1.4, p.z); G.viewR = 105;
+}
 function kam3(dt, p) {
-  const aktiv = G.k3 && G.started && !Innen.b;
+  const drin = !!Innen.b; const aktiv = G.k3 && G.started && (!drin || Innen.drei); uSicht.an.value = aktiv && drin ? 1 : 0;
   if (aktiv !== k3an) { k3an = aktiv; if (aktiv) { camera.near = 0.5; camera.far = 2600; scene.background = null; scene.fog = new THREE.Fog(0xb9d2e8, 0, 0); schattenWeite(85); if (!isFinite(G.k3yaw)) G.k3yaw = p.h || 0; if (!p.inVeh) { const frei = h => { for (let s = 1.5; s <= 6.5; s += 1.2) if (blockedPoint(p.x - Math.cos(h) * s, p.z - Math.sin(h) * s)) return false; return true; }; for (let i = 0; i < 8 && !frei(G.k3yaw); i++) G.k3yaw += Math.PI / 4; }      // nicht mit dem Rücken zur Wand anfangen
     k3h = p.inVeh ? p.inVeh.h : G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; } else { camera.near = 3; camera.far = 1800; scene.fog = null; scene.background = new THREE.Color(0x3a4a2e); schattenWeite(140); } camera.updateProjectionMatrix(); }
-  if (!aktiv) return;
+  if (!aktiv) return; schattenWeite(drin ? 15 : 85); if (drin) { raumKamera(dt, p); return; }
+  if (G.k3neu) { G.k3neu = false; if (!p.inVeh) { const fr = h => { for (let s = 1.5; s <= 5; s += 0.7) if (blockedPoint(p.x - Math.cos(h) * s, p.z - Math.sin(h) * s)) return false; return true; }, y0 = G.k3yaw; for (const d of [0, 1.2, -1.2, 1.57, -1.57, 2.1, -2.1]) if (fr(y0 + d) && d) { G.k3yaw = p.h = y0 + d; break; } } k3h = G.k3yaw; k3x = p.x - Math.cos(k3h) * 6; k3z = p.z - Math.sin(k3h) * 6; k3g = boden(p.x, p.z) + 3.1; k3y = 3.1; camera.near = 0.5; camera.updateProjectionMatrix(); }
   if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
   if (!(dt > 0) || !isFinite(dt)) dt = 0.016; if (!isFinite(k3h) || !isFinite(k3x) || !isFinite(k3z) || !isFinite(k3y)) { k3h = isFinite(G.k3yaw) ? G.k3yaw : 0; k3x = p.x; k3z = p.z; k3y = 4; }
   const v = p.inVeh, rueck = v && (v.vf || 0) < -1.5, soll = v ? v.h : G.k3yaw; k3h += angDiff(k3h, soll) * Math.min(1, dt * (v ? 4.5 : 9));
@@ -154,7 +165,7 @@ function schritt(dt, kam) {
   syncVisuals(); Dinge.zeichnen(); Gras.schritt(k3an);
   if (G.started && run) { hudT -= dt; updateHud(dt); }
   Sfx.frame(dt, G.started ? G.snd : { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 });
-  Licht.stand(run ? dt : 0, sonneE, sonneX, sonneZ, !!scene.fog, Leben.regen, boden(G.player.x, G.player.z), belicht, !!Innen.b); Licht.bild(); endInput();
+  Licht.stand(run ? dt : 0, sonneE, sonneX, sonneZ, !!scene.fog, Leben.regen, boden(G.player.x, G.player.z), belicht, !!Innen.b, !!Innen.drei); Licht.bild(); endInput();
   // adaptive Auflösung
   if (run && quality === 'auto' && !G.film) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr <= 1.1 && Licht.sparen()) { } else if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
 }

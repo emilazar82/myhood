@@ -5,6 +5,7 @@ import { THREE, G, GeoB, C, clamp, rng, hash, INNEN } from './core.js';
 import { Hoehe, hy, boden, hFlach, hNeig } from './hoehe.js';
 import { W, gebZeigen } from './world.js';
 import { tafelZeigen } from './ort.js';
+import { raumBauen } from './raum.js';
 
 const POI_TYP = { place_of_worship: 'kirche', church: 'kirche', chapel: 'kirche', hospital: 'klinik', clinic: 'klinik', doctors: 'klinik', dentist: 'klinik', townhall: 'amt', courthouse: 'amt', public: 'amt', bank: 'amt', post_office: 'amt', community_centre: 'amt', social_facility: 'amt', police: 'polizei', school: 'schule', kindergarten: 'schule', childcare: 'schule', restaurant: 'lokal', cafe: 'lokal', pub: 'lokal', bar: 'lokal', fast_food: 'lokal', bakery: 'lokal', gambling: 'lokal', nightclub: 'lokal', fire_station: 'halle', stock_exchange: 'amt', taxi: 'amt', archive: 'amt', fuel: 'laden', hotel: 'hotel', hostel: 'hotel', museum: 'museum', attraction: 'museum', castle: 'museum', industrial: 'halle', theatre: 'theater', apartment: 'wohnung', hairdresser: 'friseur', tattoo: 'friseur' };
 const F_TYP = { 3040: 'kirche', 3041: 'kirche', 3043: 'kirche', 3045: 'kirche', 3081: 'kirche', 3046: 'moschee', 3050: 'klinik', 3051: 'klinik', 3052: 'klinik', 3000: 'amt', 3010: 'amt', 3012: 'amt', 3014: 'amt', 3015: 'amt', 3017: 'amt', 3019: 'amt', 3060: 'amt', 3070: 'amt', 3071: 'polizei', 3072: 'halle', 3020: 'schule', 3021: 'schule', 3022: 'schule', 3065: 'schule', 3030: 'museum', 3031: 'museum', 3032: 'theater', 3034: 'museum', 3037: 'museum', 3211: 'sport', 3221: 'sport', 2513: 'halle', 2523: 'halle', 2611: 'halle', 2461: 'halle', 3090: 'halle', 2072: 'hotel', 2463: 'garage' };
@@ -30,28 +31,29 @@ const WARE = [0xd9342b, 0xf2b01e, 0x2e8b57, 0x2f6fd0, 0xf4f1e6, 0xe07b2a, 0x8e44
 const BODEN = { wohnung: 0xb89468, kirche: 0xb7b0a2, moschee: 0x7d2b2b, klinik: 0xdde5e7, amt: 0xa9a394, polizei: 0x9aa0a6, schule: 0xc4b48e, lokal: 0x7c5c3e, laden: 0xcfcabd, hotel: 0x8a3b3b, museum: 0x6f6a63, halle: 0x8f9092, garage: 0x9a9a98, schuppen: 0x9d8f7a, sport: 0xc99a55, bahnhof: 0xb9b3a6, theater: 0x4a2326, friseur: 0xd8d2c4 };
 const dk = (c, k = 0.72) => (Math.min(255, (c >> 16 & 255) * k) << 16) | (Math.min(255, (c >> 8 & 255) * k) << 8) | Math.min(255, (c & 255) * k) | 0;
 
+const A_ = (t, a) => Object.assign(t, a);      // Form des Möbels für die Ansicht von hinten (raum.js); die Kästen bleiben für Kollision und Schrägblick
 /* ---------------- Möbel: Teile [x0, z0, x1, z1, Höhe, Farbe, Deckfarbe, Unterkante, fest], Vorderseite zeigt nach +z ---------------- */
-const sofa = c => [[-1.9, -0.8, 1.9, 0.8, 0.75, c], [-1.9, -0.8, 1.9, -0.38, 1.45, dk(c)], [-1.9, -0.8, -1.5, 0.8, 1.1, dk(c)], [1.5, -0.8, 1.9, 0.8, 1.1, dk(c)]];
-const sessel = c => [[-0.8, -0.8, 0.8, 0.8, 0.75, c], [-0.8, -0.8, 0.8, -0.4, 1.4, dk(c)]];
-const TV = [[-1.5, -0.45, 1.5, 0.45, 0.8, HOLZD], [-1.25, -0.1, 1.25, 0.08, 1.9, 0x0f1114, 0x2a4566]];
-const bett = (c, dop) => { const w = dop ? 1.75 : 1.0; return [[-w, -1.9, w, 1.9, 0.7, c], [-w, -2.05, w, -1.9, 1.35, HOLZD], [-w + 0.2, -1.75, dop ? -0.15 : w - 0.2, -1.1, 0.14, WEISS, WEISS, 0.7, false], ...(dop ? [[0.15, -1.75, w - 0.2, -1.1, 0.14, WEISS, WEISS, 0.7, false]] : [])]; };
-const stuhl = (c = HOLZD) => [[-0.42, -0.42, 0.42, 0.42, 0.72, c], [-0.42, -0.42, 0.42, -0.26, 1.45, dk(c)]];
-const tisch = (w, d, c = HOLZ) => [[-w / 2, -d / 2, w / 2, d / 2, 1.2, dk(c), c]];
-const schrank = (w, c = HOLZD) => [[-w / 2, -0.45, w / 2, 0.45, 3.1, c, dk(c, 1.25)]];
-const PFLANZE = [[-0.38, -0.38, 0.38, 0.38, 0.6, 0xa5562f], [-0.6, -0.6, 0.6, 0.6, 1.1, 0x3f7a35, 0x57a049, 0.6, false]];
-const TISCHPLATZ = [[-1.3, 0.0, 1.3, 1.1, 1.2, dk(HOLZ), HOLZ], [-0.5, 0.55, 0.5, 0.7, 0.65, 0x15171b, 0x2f4a6b, 1.2, false], [-0.42, -1.15, 0.42, -0.35, 0.72, 0x2d3138], [-0.42, -1.15, 0.42, -1.0, 1.45, 0x1f2227]];
-const theke = (len, c = HOLZD, top = 0xc9b38a) => [[-len / 2, -0.55, len / 2, 0.55, 1.6, c, top]];
-const bank = (L, c = HOLZ) => [[-L / 2, -0.4, L / 2, 0.4, 0.72, c], [-L / 2, -0.4, L / 2, -0.24, 1.3, dk(c)]];
-const KBETT = [[-1.0, -1.9, 1.0, 1.9, 0.95, 0xcfe0ea], [-1.0, -2.02, 1.0, -1.9, 1.5, 0xb9c2c9], [-0.8, -1.75, 0.8, -1.1, 0.14, WEISS, WEISS, 0.95, false], [1.15, -1.9, 1.75, -1.3, 1.1, 0xe4e6e8], [1.3, -0.9, 1.44, -0.76, 2.6, 0xaab3ba]];
-const vitrine = s => [[-0.9, -0.9, 0.9, 0.9, 1.35, 0x2a2f3a, 0x18203a], [-0.34, -0.34, 0.34, 0.34, 0.5, s[0], s[1], 1.35, false]];
-const kiste = (s, h, c = 0xb08a55) => [[-s / 2, -s / 2, s / 2, s / 2, h, dk(c), c]];
+const sofa = c => A_([[-1.9, -0.8, 1.9, 0.8, 0.75, c], [-1.9, -0.8, 1.9, -0.38, 1.45, dk(c)], [-1.9, -0.8, -1.5, 0.8, 1.1, dk(c)], [1.5, -0.8, 1.9, 0.8, 1.1, dk(c)]], { art: 'sofa', c });
+const sessel = c => A_([[-0.8, -0.8, 0.8, 0.8, 0.75, c], [-0.8, -0.8, 0.8, -0.4, 1.4, dk(c)]], { art: 'sessel', c });
+const TV = A_([[-1.5, -0.45, 1.5, 0.45, 0.8, HOLZD], [-1.25, -0.1, 1.25, 0.08, 1.9, 0x0f1114, 0x2a4566]], { art: 'tv' });
+const bett = (c, dop) => { const w = dop ? 1.75 : 1.0; return A_([[-w, -1.9, w, 1.9, 0.7, c], [-w, -2.05, w, -1.9, 1.35, HOLZD], [-w + 0.2, -1.75, dop ? -0.15 : w - 0.2, -1.1, 0.14, WEISS, WEISS, 0.7, false], ...(dop ? [[0.15, -1.75, w - 0.2, -1.1, 0.14, WEISS, WEISS, 0.7, false]] : [])], { art: 'bett', c, dop }); };
+const stuhl = (c = HOLZD) => A_([[-0.42, -0.42, 0.42, 0.42, 0.72, c], [-0.42, -0.42, 0.42, -0.26, 1.45, dk(c)]], { art: 'stuhl', c });
+const tisch = (w, d, c = HOLZ) => A_([[-w / 2, -d / 2, w / 2, d / 2, 1.2, dk(c), c]], { art: 'tisch', w, d, c });
+const schrank = (w, c = HOLZD) => A_([[-w / 2, -0.45, w / 2, 0.45, 3.1, c, dk(c, 1.25)]], { art: 'schrank', w, c });
+const PFLANZE = A_([[-0.38, -0.38, 0.38, 0.38, 0.6, 0xa5562f], [-0.6, -0.6, 0.6, 0.6, 1.1, 0x3f7a35, 0x57a049, 0.6, false]], { art: 'pflanze' });
+const TISCHPLATZ = A_([[-1.3, 0.0, 1.3, 1.1, 1.2, dk(HOLZ), HOLZ], [-0.5, 0.55, 0.5, 0.7, 0.65, 0x15171b, 0x2f4a6b, 1.2, false], [-0.42, -1.15, 0.42, -0.35, 0.72, 0x2d3138], [-0.42, -1.15, 0.42, -1.0, 1.45, 0x1f2227]], { art: 'schreib' });
+const theke = (len, c = HOLZD, top = 0xc9b38a) => A_([[-len / 2, -0.55, len / 2, 0.55, 1.6, c, top]], { art: 'theke', len, c, top });
+const bank = (L, c = HOLZ) => A_([[-L / 2, -0.4, L / 2, 0.4, 0.72, c], [-L / 2, -0.4, L / 2, -0.24, 1.3, dk(c)]], { art: 'bank', L, c });
+const KBETT = A_([[-1.0, -1.9, 1.0, 1.9, 0.95, 0xcfe0ea], [-1.0, -2.02, 1.0, -1.9, 1.5, 0xb9c2c9], [-0.8, -1.75, 0.8, -1.1, 0.14, WEISS, WEISS, 0.95, false], [1.15, -1.9, 1.75, -1.3, 1.1, 0xe4e6e8], [1.3, -0.9, 1.44, -0.76, 2.6, 0xaab3ba]], { art: 'kbett' });
+const vitrine = s => A_([[-0.9, -0.9, 0.9, 0.9, 1.35, 0x2a2f3a, 0x18203a], [-0.34, -0.34, 0.34, 0.34, 0.5, s[0], s[1], 1.35, false]], { art: 'vitrine', s });
+const kiste = (s, h, c = 0xb08a55) => A_([[-s / 2, -s / 2, s / 2, s / 2, h, dk(c), c]], { art: 'kiste', s, h, c });
 
 function plan(o) {
   const typ = typVon(o), hw = o.Wc / 2, hd = o.Dc / 2, T = 0.4, R = rng(o.i * 7919 + 13), pick = a => a[Math.floor(R() * a.length)];
-  const K = [], npc = [], anim = [], merk = {}, x0 = -hw + T, x1 = hw - T, z0 = -hd + T, z1 = hd - T, IW = x1 - x0, ID = z1 - z0, wandF = dk(o.col, 0.9);
+  const K = [], F = [], npc = [], anim = [], merk = {}, x0 = -hw + T, x1 = hw - T, z0 = -hd + T, z1 = hd - T, IW = x1 - x0, ID = z1 - z0, wandF = dk(o.col, 0.9);
   const roh = (a, b, c, d, h, col, top = col, y0 = 0, solid = true) => K.push({ x0: Math.min(a, c), z0: Math.min(b, d), x1: Math.max(a, c), z1: Math.max(b, d), h, col, top, y0, solid });
   const flach = (a, b, c, d, col, y = 0.03) => { if (c - a > 0.2 && d - b > 0.2) roh(a, b, c, d, 0.02, col, col, y, false); };
-  const wand = (a, b, c, d) => { if (c - a > 0.05 && d - b > 0.05) roh(a, b, c, d, 3.0, wandF, WANDKRONE); };
+  const wand = (a, b, c, d) => { if (c - a > 0.05 && d - b > 0.05) { roh(a, b, c, d, 3.0, wandF, WANDKRONE); K[K.length - 1].wand = true; } };
   const mensch = (x, z, h, c0, sitz) => npc.push({ x, z, h, sitz: !!sitz, c0: c0 ?? pick([0x3b6ea5, 0x8a3b3b, 0x4a7a4a, 0x7a5a8a, 0xb5892e, 0x3d4047, 0xd9d2c4]) });
   let lim = [x0, z0, x1, z1];
   const dreh = (lx, lz, q) => q === 0 ? [lx, lz] : q === 1 ? [lz, -lx] : q === 2 ? [-lx, -lz] : [-lz, lx];
@@ -64,11 +66,11 @@ function plan(o) {
       if (k.x1 > -1.5 && k.x0 < 1.5 && k.z1 > hd - 2.7) return false;
       for (const m of K) if (m.solid && m.y0 < 0.4 && k.x0 < m.x1 - 0.02 && k.x1 > m.x0 + 0.02 && k.z0 < m.z1 - 0.02 && k.z1 > m.z0 + 0.02) return false;
     }
-    K.push(...out); return true;
+    if (teile.art) { for (const k of out) k.weg = true; F.push({ a: teile, x, z, q }); } K.push(...out); return true;
   }
-  const waren = (w, farben, h = 2.2, korpus = 0x6b6f76) => { const t = [[-w / 2, -0.45, w / 2, 0.45, h, korpus]]; for (let u = -w / 2 + 0.08; u < w / 2 - 0.3; u += 0.62) t.push([u, -0.38, Math.min(u + 0.54, w / 2 - 0.08), 0.38, 0.32 + R() * 0.3, pick(farben), undefined, h, false]); return t; };
+  const waren = (w, farben, h = 2.2, korpus = 0x6b6f76) => { const t = [[-w / 2, -0.45, w / 2, 0.45, h, korpus]]; for (let u = -w / 2 + 0.08; u < w / 2 - 0.3; u += 0.62) t.push([u, -0.38, Math.min(u + 0.54, w / 2 - 0.08), 0.38, 0.32 + R() * 0.3, pick(farben), undefined, h, false]); return A_(t, { art: 'regal', w, h, farben, korpus, buch: farben === BUCH }); };
   const essgruppe = (x, z, c) => { if (!it(x, z, 0, tisch(2.4, 1.5))) return false; it(x - 0.6, z - 1.25, 0, stuhl(c)); it(x + 0.6, z - 1.25, 0, stuhl(c)); it(x - 0.6, z + 1.25, 2, stuhl(c)); it(x + 0.6, z + 1.25, 2, stuhl(c)); return true; };
-  const rundtisch = (x, z, gast) => { if (!it(x, z, 0, tisch(1.7, 1.7, 0x9a7a55))) return; it(x, z - 1.35, 0, stuhl()); it(x, z + 1.35, 2, stuhl()); it(x - 1.35, z, 1, stuhl()); it(x + 1.35, z, 3, stuhl()); if (gast && R() < 0.45) mensch(x, z - 1.35, Math.PI / 2); if (gast && R() < 0.3) mensch(x + 1.35, z, Math.PI); };
+  const rundtisch = (x, z, gast) => { if (!it(x, z, 0, tisch(1.7, 1.7, 0x9a7a55))) return; it(x, z - 1.35, 0, stuhl()); it(x, z + 1.35, 2, stuhl()); it(x - 1.35, z, 1, stuhl()); it(x + 1.35, z, 3, stuhl()); if (gast && R() < 0.45) mensch(x, z - 1.35, Math.PI / 2, undefined, !!G.k3); if (gast && R() < 0.3) mensch(x + 1.35, z, Math.PI, undefined, !!G.k3); };
   /** teilt eine Fläche in Zimmer; die Durchgänge liegen immer am Süd- und Westende, dort bleibt ein Streifen frei */
   function raster(a, b, c, d, minW, minD, maxX = 4, maxZ = 3) {
     const nx = clamp(Math.floor((c - a) / minW), 1, maxX), nz = clamp(Math.floor((d - b) / minD), 1, maxZ), cw = (c - a) / nx, cd = (d - b) / nz, Z = [];
@@ -86,7 +88,7 @@ function plan(o) {
     if (w < 1.6 || t < 1.6) return;
     if (rolle === 'wohn') {
       flach(a, b + 1.0, c, Math.min(d, b + 5.4), pick(TEPP)); if (it(mx, b + 0.5, 0, TV)) anim.push({ t: 'tv', x: mx, z: b + 0.5 });
-      if (it(mx, clamp(b + 4.0, b + 2.9, d - 0.85), 2, sofa(pick(SOFA))) && R() < 0.6) mensch(mx - 0.6, clamp(b + 4.0, b + 2.9, d - 0.85) - 0.2, -Math.PI / 2);
+      if (it(mx, clamp(b + 4.0, b + 2.9, d - 0.85), 2, sofa(pick(SOFA))) && R() < 0.6) mensch(mx - 0.6, clamp(b + 4.0, b + 2.9, d - 0.85) - 0.2, -Math.PI / 2, undefined, !!G.k3);
       it(c - 0.65, b + 0.65, 0, PFLANZE); if (w > 7.4) it(a + 0.85, b + 2.9, 1, sessel(pick(SOFA))); if (t > 8.6) essgruppe(mx, b + 7.0);
       if (w > 6) it(a + 0.5, b + 0.9, 1, waren(1.6, BUCH, 2.6, HOLZD));
     } else if (rolle === 'schlaf') {
@@ -94,10 +96,10 @@ function plan(o) {
       if (!it(c - 0.5, b + Math.min(1.8, t / 2), 3, schrank(Math.min(3.2, t - 0.3)))) it(c - 0.5, b + 0.9, 3, schrank(1.6));
       it(a + (dop ? 4.0 : 2.5), b + 0.45, 0, kiste(0.8, 0.9, HOLZD));
     } else if (rolle === 'kueche') {
-      const L = Math.min(w, 7); it(a + L / 2, b + 0.55, 0, [[-L / 2, -0.55, L / 2 - 1.25, 0.55, 1.5, 0xe6e2d6, 0x8d9299], [-L / 2 + 0.25, -0.4, -L / 2 + 1.25, 0.4, 0.04, 0x1a1a1c, 0x1a1a1c, 1.5, false], [-L / 2 + 1.9, -0.35, -L / 2 + 2.8, 0.35, 0.04, 0xcfd6da, 0xcfd6da, 1.5, false], [L / 2 - 1.15, -0.55, L / 2, 0.55, 3.0, 0xf4f4f2]]);
+      const L = Math.min(w, 7); it(a + L / 2, b + 0.55, 0, A_([[-L / 2, -0.55, L / 2 - 1.25, 0.55, 1.5, 0xe6e2d6, 0x8d9299], [-L / 2 + 0.25, -0.4, -L / 2 + 1.25, 0.4, 0.04, 0x1a1a1c, 0x1a1a1c, 1.5, false], [-L / 2 + 1.9, -0.35, -L / 2 + 2.8, 0.35, 0.04, 0xcfd6da, 0xcfd6da, 1.5, false], [L / 2 - 1.15, -0.55, L / 2, 0.55, 3.0, 0xf4f4f2]], { art: 'kueche', L }));
       flach(cell.x0, cell.z0, cell.x1, cell.z1, 0xd6d0c2, 0.02); if (t > 4.6) essgruppe(mx, b + 3.6, 0x7a6248); if (R() < 0.4) mensch(a + L / 2 - 0.4, b + 1.7, -Math.PI / 2);
     } else if (rolle === 'bad') {
-      flach(cell.x0, cell.z0, cell.x1, cell.z1, 0xbcd7e0, 0.02); it(a + 1.6, b + 0.75, 0, [[-1.6, -0.75, 1.6, 0.75, 1.0, WEISS, 0x9fd3e6]]); it(c - 0.5, b + 0.6, 0, [[-0.45, -0.6, 0.45, 0.6, 0.85, WEISS]]); it(c - 0.5, b + 2.4, 3, [[-0.6, -0.45, 0.6, 0.45, 1.5, WEISS, 0xd3e2e7]]);
+      flach(cell.x0, cell.z0, cell.x1, cell.z1, 0xbcd7e0, 0.02); it(a + 1.6, b + 0.75, 0, A_([[-1.6, -0.75, 1.6, 0.75, 1.0, WEISS, 0x9fd3e6]], { art: 'wanne' })); it(c - 0.5, b + 0.6, 0, A_([[-0.45, -0.6, 0.45, 0.6, 0.85, WEISS]], { art: 'wc' })); it(c - 0.5, b + 2.4, 3, A_([[-0.6, -0.45, 0.6, 0.45, 1.5, WEISS, 0xd3e2e7]], { art: 'wasch' }));
     } else if (rolle === 'kind') {
       flach(a + 1.0, b + 1.2, c - 0.2, Math.min(d, b + 4.6), pick(BUNT)); it(a + 1.05, b + 2.1, 0, bett(pick(BUNT), false)); it(c - 1.35, b + 1.15, 2, TISCHPLATZ);
       for (let k = 0; k < 3; k++) it(a + 2.8 + R() * Math.max(0.1, w - 4.5), b + 3.2 + R() * Math.max(0.1, t - 3.8), 0, kiste(0.6, 0.5, pick(BUNT)));
@@ -105,7 +107,7 @@ function plan(o) {
       it(mx, b + 1.15, 2, TISCHPLATZ); it(c - 0.5, b + Math.min(3.4, t - 1.4), 3, waren(Math.min(2.6, t - 0.4), BUCH, 2.6, HOLZD)); it(a + 0.65, b + 0.65, 0, PFLANZE); flach(a + 0.4, b + 2.4, c - 1.2, Math.min(d, b + 5), pick(TEPP));
     }
   }
-  const buero = cell => { const [a, b, c, d] = cell.f, mx = (a + c) / 2; lim = [cell.x0, cell.z0, cell.x1, cell.z1]; if (c - a < 2.7 || d - b < 2.4) return; if (it(mx, b + 1.3, 0, TISCHPLATZ) && R() < 0.6) mensch(mx, b + 0.55, Math.PI / 2, 0x2f3b55); it(mx, Math.min(d - 0.5, b + 3.6), 2, stuhl(0x3a4a6a)); it(c - 0.5, b + Math.min(2.2, (d - b) / 2), 3, waren(Math.min(2.4, d - b - 0.3), [0x2f4f8f, 0x8a8f96, 0x3d4047, 0xb08a3a], 2.5, 0x8b9097)); it(a + 0.65, b + 0.65, 0, PFLANZE); };
+  const buero = cell => { const [a, b, c, d] = cell.f, mx = (a + c) / 2; lim = [cell.x0, cell.z0, cell.x1, cell.z1]; if (c - a < 2.7 || d - b < 2.4) return; if (it(mx, b + 1.3, 0, TISCHPLATZ) && R() < 0.6) mensch(mx, b + 0.55, Math.PI / 2, 0x2f3b55, !!G.k3); it(mx, Math.min(d - 0.5, b + 3.6), 2, stuhl(0x3a4a6a)); it(c - 0.5, b + Math.min(2.2, (d - b) / 2), 3, waren(Math.min(2.4, d - b - 0.3), [0x2f4f8f, 0x8a8f96, 0x3d4047, 0xb08a3a], 2.5, 0x8b9097)); it(a + 0.65, b + 0.65, 0, PFLANZE); };
 
   let boden = BODEN[typ] || 0xb89468;
   if (typ === 'wohnung') {
@@ -113,7 +115,7 @@ function plan(o) {
     if (Z.length === 1) {      // Einraumwohnung
       const [a, b, c, d] = [x0 + 0.25, z0 + 0.25, x1 - 0.25, z1 - 2.7], w = c - a;
       it(a + 1.05, b + 2.1, 0, bett(pick(DECKE), false));
-      if (w > 5.2) { const L = Math.min(4.2, w - 2.7); it(c - L / 2, b + 0.55, 0, [[-L / 2, -0.55, L / 2 - 1.2, 0.55, 1.5, 0xe6e2d6, 0x8d9299], [L / 2 - 1.1, -0.55, L / 2, 0.55, 3.0, 0xf4f4f2]]); }
+      if (w > 5.2) { const L = Math.min(4.2, w - 2.7); it(c - L / 2, b + 0.55, 0, A_([[-L / 2, -0.55, L / 2 - 1.2, 0.55, 1.5, 0xe6e2d6, 0x8d9299], [L / 2 - 1.1, -0.55, L / 2, 0.55, 3.0, 0xf4f4f2]], { art: 'kueche', L })); }
       if (!it(c - 1.4, b + 3.4, 0, tisch(1.7, 1.4)) || !it(c - 1.4, b + 4.55, 2, stuhl())) it(c - 0.9, d - 0.9, 0, tisch(1.3, 1.3));
       it(a + 0.6, d - 0.6, 0, PFLANZE); if (R() < 0.5) mensch(a + 3, Math.min(d, b + 3.4), 0);
     } else {
@@ -140,7 +142,7 @@ function plan(o) {
     const foyer = Math.min(7, ID * 0.45), L = Math.min(6, IW - 3.4), tx = clamp(2.4 + L / 2, x0 + L / 2 + 0.3, x1 - L / 2 - 0.3), stoff = typ === 'klinik' ? 0xe9edf0 : typ === 'hotel' ? 0x5a2a2a : HOLZD;
     if (typ === 'hotel') flach(-1.2, z1 - foyer, 1.2, z1, 0xb08a3a, 0.035);
     if (L > 2 && it(tx, z1 - foyer + 1.7, 0, theke(L, stoff))) merk.theke = [tx, z1 - foyer + 2.9]; if (merk.theke) mensch(tx, z1 - foyer + 0.75, Math.PI / 2, typ === 'klinik' ? 0xf4f6f7 : typ === 'polizei' ? 0x1f3f7a : 0x2f3b55);
-    for (let x = x0 + 0.6, k = 0; x < -2.2 && k < 5; x += 1.0, k++) { it(x, z1 - 0.6, 2, stuhl(typ === 'klinik' ? 0x4a8fb5 : 0x5a6a7a)); if (R() < 0.3) mensch(x, z1 - 0.6, -Math.PI / 2); }
+    for (let x = x0 + 0.6, k = 0; x < -2.2 && k < 5; x += 1.0, k++) { it(x, z1 - 0.6, 2, stuhl(typ === 'klinik' ? 0x4a8fb5 : 0x5a6a7a)); if (R() < 0.3) mensch(x, z1 - 0.6, -Math.PI / 2, undefined, !!G.k3); }
     it(x0 + 0.65, z1 - foyer + 0.9, 0, PFLANZE);
     if (typ === 'polizei' && IW > 12) { const cx = x1 - 3.4, cz = z1 - foyer + 0.4; for (let x = cx; x <= x1 + 0.01; x += 0.5) roh(x - 0.06, cz, x + 0.06, cz + 0.12, 3, STAHL); roh(cx - 0.06, cz, cx + 0.06, z1 - 3.2, 3, STAHL); lim = [cx, cz, x1, z1]; it(x1 - 1.05, cz + 2.2, 0, bett(0x8b9097, false)); lim = [x0, z0, x1, z1]; }
     if (ID - foyer > 5.5) {
@@ -220,19 +222,22 @@ function plan(o) {
     if (IW > 9) { it(x0 + 2.2, z1 - 4.2, 0, tisch(3.2, 1.2, 0x8b9097)); mensch(x0 + 2.2, z1 - 5.3, Math.PI / 2, 0x2f6fd0); }
   }
   // Außenwände mit Türöffnung
+  const nI = K.length;
   roh(-hw, -hd, hw, -hd + T, 3.0, wandF, WANDKRONE); roh(-hw, -hd, -hw + T, hd, 3.0, wandF, WANDKRONE); roh(hw - T, -hd, hw, hd, 3.0, wandF, WANDKRONE);
   roh(-hw, hd - T, -1.1, hd, 3.0, wandF, WANDKRONE); roh(1.1, hd - T, hw, hd, 3.0, wandF, WANDKRONE);
-  return { K, npc, boden, typ, anim, merk };
+  for (let i = nI; i < K.length; i++) K[i].aussen = true;
+  return { K, F, npc, boden, typ, anim, merk };
 }
 
 /* ---------------- Bewegte Dinge im Haus ---------------- */
-const BM = c => new THREE.MeshBasicMaterial({ color: c }), Y0 = 0.1;
+const BM = c => Innen.drei ? new THREE.MeshStandardMaterial({ color: c, roughness: .6 }) : new THREE.MeshBasicMaterial({ color: c }), Y0 = 0.1;
 const kiste_ = (g, w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), BM(c)); m.position.set(x, y, z); g.add(m); return m; };
+function tvBild() { const cv = document.createElement('canvas'); cv.width = 192; cv.height = 108; const c = cv.getContext('2d'); c.fillStyle = '#6fae5a'; c.fillRect(0, 0, 192, 108); for (let i = 0; i < 8; i += 2) { c.fillStyle = '#629f4e'; c.fillRect(i * 24, 0, 24, 108); } c.strokeStyle = '#eef6ea'; c.lineWidth = 2; c.strokeRect(8, 14, 176, 86); c.beginPath(); c.moveTo(96, 14); c.lineTo(96, 100); c.stroke(); c.beginPath(); c.arc(96, 57, 17, 0, 7); c.stroke(); c.strokeRect(8, 36, 24, 42); c.strokeRect(160, 36, 24, 42); for (let i = 0; i < 14; i++) { c.fillStyle = i % 2 ? '#d8332a' : '#f4f4f4'; c.fillRect(20 + hash(i, 1) * 150, 20 + hash(i, 2) * 70, 4, 7); } c.fillStyle = '#10141c'; c.fillRect(6, 4, 58, 9); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }      // Fußball läuft immer
 function baueAnim(a, grp, o, leute) {
   if (a.t === 'tv') {      // Fernseher: flackernder Schein auf dem Boden davor
     const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(a.x, Y0 + 0.06, a.z + 1.8); grp.add(m);
-    const sch = kiste_(grp, 2.4, 0.06, 0.2, 0x9fc4ff, a.x, Y0 + 1.93, a.z - 0.01); let n = 0, c = new THREE.Color();
-    return t => { const k = Math.floor(t * 2.6); if (k !== n) { n = k; c.setHSL(hash(k, 3), 0.55, 0.45 + hash(k, 7) * 0.25); m.material.color.copy(c); sch.material.color.copy(c).multiplyScalar(1.4); } m.material.opacity = 0.2 + 0.1 * Math.sin(t * 23); };
+    const sch = Innen.drei ? new THREE.Mesh(new THREE.PlaneGeometry(2.32, 1.3), new THREE.MeshBasicMaterial({ color: 0x9fc4ff, map: tvBild() })) : kiste_(grp, 2.4, 0.06, 0.2, 0x9fc4ff, a.x, Y0 + 1.93, a.z - 0.01); if (Innen.drei) { sch.position.set(a.x, Y0 + 1.47, a.z + 0.03); grp.add(sch); m.material.opacity = 0; } let n = 0, c = new THREE.Color();
+    return t => { const k = Math.floor(t * 2.6); if (k !== n) { n = k; if (Innen.drei) { sch.material.color.setScalar(0.95 + hash(k, 7) * 0.25); m.material.opacity = 0; return; } c.setHSL(hash(k, 3), 0.55, 0.45 + hash(k, 7) * 0.25); m.material.color.copy(c); sch.material.color.copy(c).multiplyScalar(1.4); } if (!Innen.drei) m.material.opacity = 0.2 + 0.1 * Math.sin(t * 23); };
   }
   if (a.t === 'kerzen') { const fl = [-0.8, 0.8].map(x => kiste_(grp, 0.14, 0.22, 0.14, 0xffd27a, a.x + x, Y0 + 2.15, a.z)); return t => fl.forEach((m, i) => { m.scale.y = 0.8 + 0.5 * Math.abs(Math.sin(t * 9 + i * 2)); m.material.color.setHex(Math.sin(t * 13 + i) > 0 ? 0xffe08a : 0xffb347); }); }
   if (a.t === 'kuehl') { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.set(a.x, Y0 + 0.05, a.z); grp.add(m); return t => { m.material.opacity = 0.2 + 0.03 * Math.sin(t * 2); }; }
@@ -303,9 +308,9 @@ Innen.betreten = function (o) {
   const niedrig = k => { if (!INNEN || k.h < 2.5 || k.y0 > 0.01) return false; const dick = Math.min(k.x1 - k.x0, k.z1 - k.z0); if (dick > 1.3) return false;
     if (k.x0 <= -hw + e && k.x1 < 0) return -nX > 0.3; if (k.x1 >= hw - e && k.x0 > 0) return nX > 0.3; if (k.z0 <= -hd + e && k.z1 < 0) return -nZ > 0.3; if (k.z1 >= hd - e && k.z0 > 0) return nZ > 0.3; return false; };
   for (const k of P.K) { const c = C(k.col), s = [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6], h = niedrig(k) ? 0.3 : k.h; if (k.h <= 0.021) gb.flat(k.x0, k.z0, k.x1, k.z1, Y + k.y0, C(k.top)); else gb.box(k.x0, Y + k.y0, k.z0, k.x1, Y + k.y0 + h, k.z1, s, 1, C(k.top)); }
-  const grp = new THREE.Group(), m = new THREE.Mesh(gb.build(), MAT); let yI = o.y0 || 0; if (Hoehe.an) { for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const [wx, wz] = zuWelt(o, i / 3 * (hw + 4), j / 3 * (hd + 4)); yI = Math.max(yI, hy(wx, wz) + 0.08); } }      // der Hausboden liegt über dem höchsten Geländepunkt unter dem Haus – sonst ragt am Hang der Boden von draußen ins Zimmer
+  const drei = Innen.drei = !!G.k3, grp = new THREE.Group(), m = drei ? new THREE.Group() : new THREE.Mesh(gb.build(), MAT); if (drei) raumBauen(o, P, m); let yI = o.y0 || 0; if (Hoehe.an) { for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const [wx, wz] = zuWelt(o, i / 3 * (hw + 4), j / 3 * (hd + 4)); yI = Math.max(yI, hy(wx, wz) + 0.08); } }      // der Hausboden liegt über dem höchsten Geländepunkt unter dem Haus – sonst ragt am Hang der Boden von draußen ins Zimmer
   grp.add(m); grp.position.set(o.x, yI, o.z); grp.rotation.y = o.R; G.scene.add(grp); Hoehe.innen = Hoehe.an ? yI : null;
-  if (INNEN) {      // Bühne: dunkler Boden rings ums Haus und dunkle Wände an den Seiten, die von der Kamera wegzeigen – die Umgebung lenkt nicht mehr ab
+  if (INNEN && !drei) {      // Bühne: dunkler Boden rings ums Haus und dunkle Wände an den Seiten, die von der Kamera wegzeigen – die Umgebung lenkt nicht mehr ab
     const dunkel = new THREE.MeshBasicMaterial({ color: 0x0b0e14, side: THREE.DoubleSide, fog: false }), F = 1500, m = 1.0, a = hw + m, b = hd + m;
     const fl = (w, h, x, y, z, rx, ry) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), dunkel); q.position.set(x, y, z); q.rotation.set(rx, ry, 0); grp.add(q); };
     const ring = (x0, z0, x1, z1) => fl(x1 - x0, z1 - z0, (x0 + x1) / 2, 0.3, (z0 + z1) / 2, -Math.PI / 2, 0);
@@ -315,15 +320,15 @@ Innen.betreten = function (o) {
   Innen.b = o; Innen.grp = grp; Innen.K = P.K.filter(k => k.solid && k.y0 < 1.2); Innen.camH = clamp(30 + Math.hypot(o.Wc, o.Dc) * 0.42, 34, 74);
   Innen.leute = P.npc.map(n => { const [x, z] = zuWelt(o, n.x, n.z); const q = { x, z, h: n.h - o.R, vx: 0, vz: 0, sp: 0, ph: 0, state: 'walk', t: 0, dir: 1, ws: 0, c0: n.c0, c1: [0x15110e, 0x5a3a22, 0xc9a26a, 0x8b8b8b][Math.floor(hash(x * 9, z * 9) * 4)], c2: 0x2b3a4a, wait: 0, innen: true, sitz: n.sitz }; G.peds.push(q); return q; });
   Innen.A = P.anim.map(a => baueAnim(a, grp, o, Innen.leute)).filter(Boolean); Innen.merk = P.merk; Innen.t = 0;
-  const rad = Math.hypot(o.w, o.d) / 2; Innen.nachbarn = W.buildings.filter(q => q !== o && ((Math.hypot(q.x - o.x, q.z - o.z) < rad + Math.hypot(q.w, q.d) / 2 && ueberlappt(o, q)) || (INNEN && q.z > o.z - rad && q.z - o.z < rad + 110 && Math.abs(q.x - o.x) < rad + 45 + Math.hypot(q.w, q.d) / 2)));      // beim Schrägblick auch alles, was zwischen Kamera (im Süden) und Raum steht
+  const rad = Math.hypot(o.w, o.d) / 2; Innen.nachbarn = W.buildings.filter(q => q !== o && ((Math.hypot(q.x - o.x, q.z - o.z) < rad + Math.hypot(q.w, q.d) / 2 && ueberlappt(o, q)) || (INNEN && !drei && q.z > o.z - rad && q.z - o.z < rad + 110 && Math.abs(q.x - o.x) < rad + 45 + Math.hypot(q.w, q.d) / 2)));      // beim Schrägblick auch alles, was zwischen Kamera (im Süden) und Raum steht
   for (const q of [o, ...Innen.nachbarn]) { gebZeigen(q, false); tafelZeigen(q, false); }
-  const p = G.player, [wx, wz] = zuWelt(o, 0, hd - 1.15); p.x = wx; p.z = wz; G.ev.say(hausName(o), 2.6);
+  const p = G.player, [wx, wz] = zuWelt(o, 0, hd - 1.15); p.x = wx; p.z = wz; p.h = G.k3yaw = Math.atan2(-o.cR, -o.sR); G.k3neu = true; G.ev.say(hausName(o), 2.6);
 };
 Innen.verlassen = function (hinaus = true) {
-  const o = Innen.b; if (!o) return; G.scene.remove(Innen.grp); Innen.grp.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material && m.material !== MAT) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); Innen.A = [];
+  const o = Innen.b; if (!o) return; G.scene.remove(Innen.grp); Innen.grp.traverse(m => { if (m.userData.bleibt) { m.geometry.dispose(); return; } if (m.geometry) m.geometry.dispose(); if (m.material && m.material !== MAT) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); Innen.A = [];
   for (const q of Innen.leute) { const i = G.peds.indexOf(q); if (i >= 0) G.peds.splice(i, 1); }
   for (const q of [o, ...(Innen.nachbarn || [])]) { gebZeigen(q, true); tafelZeigen(q, true); } Innen.nachbarn = []; Innen.b = null; Hoehe.innen = null; Innen.grp = null; Innen.K = null; Innen.leute = []; Innen.sperre = 0.5;
-  if (hinaus) { const p = G.player, [wx, wz] = zuWelt(o, 0, o.Dc / 2 + 0.95); p.x = wx; p.z = wz; }
+  if (hinaus) { const p = G.player, [wx, wz] = zuWelt(o, 0, o.Dc / 2 + 0.95); p.x = wx; p.z = wz; p.h = G.k3yaw = Math.atan2(o.cR, o.sR); G.k3neu = true; }
 };
 /** Spieler im Haus: Wände und Möbel halten ihn auf, durch die Türöffnung geht es hinaus */
 Innen.schritt = function (p) {
@@ -338,6 +343,10 @@ Innen.schritt = function (p) {
   if (z > hd - 0.3 && Math.abs(x) < 1.1) { Innen.verlassen(true); return; }
   x = clamp(x, -hw + 0.3, hw - 0.3); z = clamp(z, -hd + 0.3, hd + 0.2); const w = zuWelt(o, x, z); p.x = w[0]; p.z = w[1];
 };
+/** wie weit die Kamera hinter die Figur darf: Innenwände werden durchsichtig, nur Außenwände begrenzen */
+Innen.platz = function (p, fx, fz, ab) { const o = Innen.b, [x, z] = zuHaus(o, p.x, p.z), dx = -(fx * o.cR - fz * o.sR), dz = -(fx * o.sR + fz * o.cR), hw = o.Wc / 2 - .7, hd = o.Dc / 2 - .7; let t = ab; if (dx > 1e-3) t = Math.min(t, (hw - x) / dx); else if (dx < -1e-3) t = Math.min(t, (-hw - x) / dx); if (dz > 1e-3) t = Math.min(t, (hd - z) / dz); else if (dz < -1e-3) t = Math.min(t, (-hd - z) / dz); return clamp(t, 0, ab); };
+/** wie weit die Kamera seitlich über die Schulter darf, ohne in einer Wand oder einem hohen Möbel zu stecken */
+Innen.seite = function (p, dx, dz, ab, hx, hz, tief) { const o = Innen.b; let t = Math.min(ab, Innen.platz(p, -dx, -dz, ab)); for (let q = 0; q <= 1; q += .25) { const [x, z] = zuHaus(o, p.x - hx * tief * q, p.z - hz * tief * q), ux = dx * o.cR - dz * o.sR, uz = dx * o.sR + dz * o.cR; for (const k of Innen.K) { if (k.h < 2.4) continue; for (let s = 0; s <= t + .35; s += .15) if (x + ux * s > k.x0 && x + ux * s < k.x1 && z + uz * s > k.z0 && z + uz * s < k.z1) { if (s > 0) t = Math.min(t, Math.max(0, s - .35)); break; } } } return t; };
 /** ein sicher erreichbarer Punkt tief im Haus (für Aufträge: dort liegt der Gegenstand) */
 Innen.punkt = function (o, was) {
   const P = plan(o); if (was && P.merk[was]) { const w = zuWelt(o, P.merk[was][0], P.merk[was][1]); return { x: w[0], z: w[1] }; }
@@ -347,9 +356,16 @@ Innen.punkt = function (o, was) {
   for (let h = 0; h < qu.length; h++) { const [i, j] = qu[h]; if (tief[i * nz + j] > tief[best[0] * nz + best[1]]) best = [i, j]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = i + a, v = j + b; if (u < 0 || v < 0 || u >= nx || v >= nz || tief[u * nz + v] >= 0 || !frei[u * nz + v]) continue; tief[u * nz + v] = tief[i * nz + j] + 1; qu.push([u, v]); } }
   const w = zuWelt(o, -hw + (best[0] + 0.5) * g, -hd + (best[1] + 0.5) * g); return { x: w[0], z: w[1] };
 };
+/** Haus an der Tür: Öffnungszeiten prüfen und hinein */
+function oeffnen(o) { if ((G.tod < 6 || G.tod >= 22) && !G.auftragAn && /^(laden|amt|klinik|museum|schule|friseur|theater)$/.test(typVon(o))) { Innen.sperre = 2; G.ev.say(hausName(o) + ': geschlossen – geöffnet von 6 bis 22 Uhr.', 2.5); return; } Innen.betreten(o); }
+/** Taste REIN / RAUS: draußen vor einer Tür hinein, drinnen in Türnähe hinaus */
+Innen.taste = function (p) {
+  const o = Innen.b; if (o) { const [x, z] = zuHaus(o, p.x, p.z); if (Math.hypot(x, z - o.Dc / 2) < 4.2) Innen.verlassen(true); else G.ev.say('Zum Ausgang geht es durch die Tür, durch die du gekommen bist.', 2.5); return true; }
+  const L = W.tuerenBei(p.x, p.z); let b = null, bd = 9; for (const q of L || []) { const [x, z] = zuHaus(q, p.x, p.z), d = Math.hypot(x, z - q.Dc / 2); if (z > q.Dc / 2 - .3 && d < 3 && d < bd) { bd = d; b = q; } } if (!b) return false; oeffnen(b); return true;
+};
 /** Spieler draußen: wer in eine Tür hineinläuft, steht im Haus */
 Innen.tuer = function (p, dt) {
   if (Innen.sperre > 0) { Innen.sperre -= dt; return; }
   if (p.sp < 1) return; const L = W.tuerenBei(p.x, p.z); if (!L) return;
-  for (const o of L) { const [x, z] = zuHaus(o, p.x, p.z), hd = o.Dc / 2; if (Math.abs(x) > 0.95 || z < hd || z > hd + 0.85) continue; const vz = p.vx * o.sR + p.vz * o.cR; if (vz < -2.2) { if ((G.tod < 6 || G.tod >= 22) && !G.auftragAn && /^(laden|amt|klinik|museum|schule|friseur|theater)$/.test(typVon(o))) { Innen.sperre = 2; G.ev.say(hausName(o) + ': geschlossen – geöffnet von 6 bis 22 Uhr.', 2.5); return; } Innen.betreten(o); return; } }
+  for (const o of L) { const [x, z] = zuHaus(o, p.x, p.z), hd = o.Dc / 2; if (Math.abs(x) > 0.95 || z < hd || z > hd + 0.85) continue; const vz = p.vx * o.sR + p.vz * o.cR; if (vz < -2.2) { oeffnen(o); return; } }
 };

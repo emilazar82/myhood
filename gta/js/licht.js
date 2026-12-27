@@ -167,13 +167,13 @@ void main(){ vec3 m = texture2D(t, v).rgb; float a = L(texture2D(t, v - px).rgb)
 function groesse(w, h) { if (w === W_ && h === H_) return; W_ = w; H_ = h; B.s.setSize(w, h); B.f.setSize(w, h); B.a.setSize(w >> 1, h >> 1); B.b.setSize(w >> 1, h >> 1); B.r.setSize(w >> 1, h >> 1); B.bl.forEach((r, i) => r.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1))); B.bu.forEach((r, i) => r.setSize(B.bl[i].width, B.bl[i].height)); }
 const blit = (m, ziel, von) => { if (von) { if (m.uniforms.t) m.uniforms.t.value = von.texture; m.uniforms.px.value.set(1 / von.width, 1 / von.height); } tri.material = m; R.setRenderTarget(ziel); R.render(triS, triC); };
 /** Sonnenstand (E = Sinus der Höhe), Himmel, Nebel und Spiegelung; hinten = Ansicht von hinten (mit Himmel) */
-Licht.stand = function (dt, E, sx, sz, hinten, regen, talhoehe, belichtung, drin) {
+Licht.stand = function (dt, E, sx, sz, hinten, regen, talhoehe, belichtung, drin, zimmer) {
   U.uT.value = (U.uT.value + dt) % 3000; U.uNass.value += ((regen ? 1 : 0) - U.uNass.value) * Math.min(1, dt * (regen ? 0.25 : 0.035)); Licht.re = (Licht.re || 0) + ((regen ? 1 : 0) - (Licht.re || 0)) * Math.min(1, dt * 0.25); const re = Licht.re; Licht.drin = drin;      // nach dem Regen klart es schnell auf, die Straßen bleiben aber noch eine Weile nass
  
   const so = kuppel.material.uniforms; so.so.value.set(E, sx, sz); so.re.value = re; kuppel.visible = hinten; if (hinten) kuppel.position.copy(K.position);
   if (S.fog) { S.fog.color.setRGB(E, sx, sz, THREE.LinearSRGBColorSpace); S.fog.near = re; S.fog.far = talhoehe; }
-  let best = umg[0]; for (const u of umg) if (Math.abs(u.e - E) < Math.abs(best.e - E)) best = u; if (S.environment !== best.t) S.environment = best.t; S.environmentIntensity = drin ? 0.25 : lerp(0.35, 0.62, clamp(E * 5 + 0.4, 0, 1)) * (1 - re * 0.3);
-  B.pC.uniforms.ex.value = belichtung; B.pC.uniforms.st.value = drin ? 0.25 : 1;
+  let best = umg[0]; for (const u of umg) if (Math.abs(u.e - E) < Math.abs(best.e - E)) best = u; if (S.environment !== best.t) S.environment = best.t; S.environmentIntensity = drin ? (zimmer ? 0.42 : 0.25) : lerp(0.35, 0.62, clamp(E * 5 + 0.4, 0, 1)) * (1 - re * 0.3);
+  B.pC.uniforms.ex.value = belichtung; B.pC.uniforms.st.value = drin ? (zimmer ? 0.8 : 0.25) : 1;
 };
 /** dämpft Kosten, wenn das Gerät nicht mitkommt: erst Bloom-Rest, dann Umgebungsverdeckung */
 Licht.sparen = function () { if (Licht.spiegel) { Licht.spiegel = false; return true; } if (Licht.ao) { Licht.ao = false; return true; } if (Licht.bloom) { Licht.bloom = false; return true; } return false; };

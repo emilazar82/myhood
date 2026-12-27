@@ -520,10 +520,10 @@ function tryEnterExit() {
     const ch = Math.cos(v.h), sh = Math.sin(v.h), o = v.spec.Wd / 2 + 0.95; let x = v.x + sh * o, z = v.z - ch * o; if (blockedPoint(x, z)) { x = v.x - sh * o; z = v.z + ch * o; }
     v.driver = null; v.throttle = 0; v.steerIn = 0; p.inVeh = null; p.onFoot = true; p.x = x; p.z = z; p.vx = p.vz = 0; Sfx.play('door'); G.ev.exit(v); return;
   }
-  if (Innen.b) return;
+  if (Innen.b) { Innen.taste(p); return; }
   let best = null, bd = 1e9;
   for (const v of G.vehicles) { if (v.wreck || v.burn > 0) continue; const dx = p.x - v.x, dz = p.z - v.z, ch = Math.cos(v.h), sh = Math.sin(v.h), lx = clamp(dx * ch + dz * sh, -v.spec.L / 2, v.spec.L / 2), d = Math.hypot(dx - ch * lx, dz - sh * lx) - v.spec.Wd / 2; if (d < 2.3 && d < bd) { bd = d; best = v; } }
-  if (!best) return; const v = best;
+  if (!best) { Innen.taste(p); return; } const v = best;
   if (v.driver && Math.hypot(v.vx, v.vz) > 6) { G.ev.say('Der fährt zu schnell – stell dich ihm in den Weg.', 2); return; }
   if (v.driver === 'ai' || v.driver === 'cop') { const ch = Math.cos(v.h), sh = Math.sin(v.h), alt = v.wer && !G.peds.includes(v.wer) ? v.wer : null, q = alt || spawnPed(v.x - sh * 2.2, v.z + ch * 2.2, blockAt(v.x, v.z) || W.blocks[0], 0); if (alt) { alt.x = v.x - sh * 2.2; alt.z = v.z + ch * 2.2; alt.vx = alt.vz = 0; alt.nb = undefined; alt.geh = null; alt.wait = 0; alt.mis = false; G.peds.push(alt); } else if (v.fq && v.fq[0]) { const f = v.fq[0]; q.c0 = f.c0; q.c1 = f.c1; q.c2 = f.c2; if (f.stil) q.stil = f.stil; if (f.sv !== undefined) q.sv = f.sv; } v.wer = q;      // aus demselben Wagen steigt immer derselbe Mensch
     q.state = 'flee'; q.t = 6; q.h = v.h + Math.PI / 2; if (v.driver === 'ai' && !v.mission && Math.random() < 0.6) { q.state = 'hol'; q.t = 16; q.auto = v; q.mis = true; q.holT = 1.7; if (G.ev.ruf) G.ev.ruf(q, pick(['Halt! Dat isch mei Auto!', 'Ei, bischte noch ze redde? Raus do!', 'Dat isch mei Kischt, du Lumbes!'], Math.random())); } addCrime(v.driver === 'cop' ? 30 : 4); scare(v.x, v.z, 12); G.stats.jacked++; }
@@ -623,7 +623,7 @@ function updatePlayer(dt) {
   } else {
     let mx = In.jOn ? In.jx : In.kx, mz = In.jOn ? -In.jy : -In.ky; const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
     let blick = null;      // Ansicht von hinten: links/rechts dreht die Blickrichtung, vor/zurück läuft in Blickrichtung
-    if (G.k3 && !Innen.b) { const dreh = (In.jOn ? In.jx : In.kx) || 0, vor = (In.jOn ? In.jy : In.ky) || 0; if (!isFinite(G.k3yaw)) G.k3yaw = isFinite(p.h) ? p.h : 0; const zu = dreh * 2.5 * dt; if (isFinite(zu)) G.k3yaw += zu; const g = Math.abs(vor) < 0.12 ? 0 : vor * (vor < 0 ? 0.55 : 1); mx = Math.cos(G.k3yaw) * g; mz = Math.sin(G.k3yaw) * g; blick = G.k3yaw; }
+    if (G.k3 && (!Innen.b || Innen.drei)) { const dreh = (In.jOn ? In.jx : In.kx) || 0, vor = (In.jOn ? In.jy : In.ky) || 0; if (!isFinite(G.k3yaw)) G.k3yaw = isFinite(p.h) ? p.h : 0; const zu = dreh * 2.5 * dt; if (isFinite(zu)) G.k3yaw += zu; const g = Math.abs(vor) < 0.12 ? 0 : vor * (vor < 0 ? 0.55 : 1); mx = Math.cos(G.k3yaw) * g; mz = Math.sin(G.k3yaw) * g; blick = G.k3yaw; }
     if (p.stun > 0) { p.stun -= dt; p.x += p.kx * dt; p.z += p.kz * dt; p.kx *= 0.9; p.kz *= 0.9; mx = mz = 0; }
     const sp = 8.7; p.vx = mx * sp; p.vz = mz * sp; p.sp = Math.hypot(p.vx, p.vz);
     { const bh = boden(p.x, p.z), fall = p.bh0 === undefined ? 0 : (bh - p.bh0) / Math.max(dt, 1e-3); p.bh0 = bh; if (p.sp > 7 && fall < -p.sp * 0.8 && !Innen.b && !(p.stun > 0)) p.stolp = (p.stolp || 0) + dt; else p.stolp = Math.max(0, (p.stolp || 0) - dt);      // im vollen Lauf den Steilhang hinunter: irgendwann stolpert man

@@ -31,3 +31,4 @@ Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar,
 - `js/dinge.js`: lose Dinge (Kisten, Fässer, Tonnen, Tische …) mit Rapier (`vendor/rapier.js`, @dimforge/rapier3d-compat, Apache-2.0), nur in Spielernähe berechnet
 - `js/fels.js`: sprengbarer Fels mit Edelsteinen an der Mine Steinkaulenberg; das vermessene Gelände bleibt unverändert
 - `js/gras.js`: Halme im Wind, `js/kraft.js`: Schutzschild und Dynamit, `js/licht.js`: Spiegelungen auf nassen Straßen und Wasser
+- `js/raum.js`: Räume von innen (Wände, Fenster, Licht, selbst modellierte Möbel); Wände zwischen Kamera und Figur werden durchsichtig
