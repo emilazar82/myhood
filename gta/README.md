@@ -34,3 +34,4 @@ Stand 4: Stadtleben (`js/leben.js`): die Nahe ist nur über Brücken passierbar,
 - `js/raum.js`: Räume von innen (Wände, Fenster, Licht, selbst modellierte Möbel); Wände zwischen Kamera und Figur werden durchsichtig
 - `js/marken.js`: erfundene Ketten statt echter Marken (Namen, Leuchtschilder, Masten, Preistafeln); ersetzt die Namen beim Laden der Karte
 - `js/drivein.js`: Drive-in der beiden Burgerläden (Spur, Bestellsäule, Ausgabefenster, Proviant im Handschuhfach)
+- `js/schlange.js`: Kundenautos am Drive-in (Anfahrt, Schlange, Bestellen, Hupen, Weiterfahrt)

@@ -9,6 +9,7 @@ import { addMarker, delMarker, say, addMoney, speichern, S } from './game.js';
 import { figurNeu, figurStil, figurPose, figurAus, stilAus, Figur } from './figur.js';
 import { Reiz } from './reiz.js';
 import { Innen } from './innen.js';
+import { Schlange } from './schlange.js';
 
 const BR = 1.85, EUR = n => Math.round(n * 1e4), PMAX = 3, euro = n => n.toFixed(2).replace('.', ',') + ' €';
 /* Gericht: Name, Preis wie auf der Tafel, Gesundheit, Spruch bei der Ausgabe */
@@ -84,12 +85,12 @@ DriveIn.bauen = function (scene, o, id, m, f, N, H, kasten, EINS, MARKEN) {
   netz(D, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: .8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); netz(S_, lampe(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })));
   // Tüte, die durchs Fenster gereicht wird
   { const e = P.tuete = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(.34, .46, .24), new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: .9 })), c = new THREE.Mesh(new THREE.BoxGeometry(.35, .16, .25), new THREE.MeshStandardMaterial({ color: parseInt(m.bg.slice(1), 16), roughness: .8 })); a.castShadow = true; e.add(a, c); e.visible = false; scene.add(e); }
-  P.st = 0; P.t = 0; P.scene = scene; P.farbe = parseInt(m.bg.slice(1), 16); DriveIn.L.push(P); return true;
+  P.st = 0; P.t = 0; P.scene = scene; P.S = Schlange.weg(P, welt); P.farbe = parseInt(m.bg.slice(1), 16); DriveIn.L.push(P); return true;
 };
 
 /** Quäkstimme aus der Bestellsäule: kurze Silben durch einen schmalen Lautsprecherfilter, dazu Rauschen */
-function quaek(silben, tief = 1) {
-  const c = Sfx.ctx; if (!c || !Sfx.on || !Sfx.master) return; const t0 = c.currentTime + .05, bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 1.6; g.gain.value = .5; bp.connect(g); g.connect(Sfx.master);
+export function quaek(silben, tief = 1, laut = 1) {
+  const c = Sfx.ctx; if (!c || !Sfx.on || !Sfx.master) return; const t0 = c.currentTime + .05, bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 1.6; g.gain.value = .5 * laut; bp.connect(g); g.connect(Sfx.master);
   let t = t0; for (let i = 0; i < silben; i++) { const o = c.createOscillator(), h = c.createGain(), d = .07 + Math.random() * .1, f = (120 + Math.random() * 70) * tief; o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (.8 + Math.random() * .5), t + d); h.gain.setValueAtTime(0, t); h.gain.linearRampToValueAtTime(.5, t + .02); h.gain.linearRampToValueAtTime(0, t + d); o.connect(h); h.connect(bp); o.start(t); o.stop(t + d + .02); t += d + (Math.random() < .25 ? .1 : .03); }
   if (Sfx.noise) { const r = c.createBufferSource(), h = c.createGain(); r.buffer = Sfx.noise; r.loop = true; h.gain.value = .07; r.connect(h); h.connect(bp); r.start(t0); r.stop(t + .1); }
 }
@@ -106,14 +107,16 @@ function ausgeben(P) {
   if (b.pr) addMoney(-EUR(b.pr)); let t; const L = proviant(); if (p.health >= 99 && b.h > 5) { if (L.length < PMAX) { L.push({ n: b.n, h: b.h }); t = `Du bist fit – ${b.n} liegt im Handschuhfach (${L.length} von ${PMAX}). Gegessen wird, wenn’s dir schlecht geht.`; } else t = `Handschuhfach voll – du isst ${b.n} trotzdem. Bappsatt.`; } else t = essen(b.n, b.h) + '.';
   say(`„${b.s}“ ${t}`, 5.5); P.st = 0; P.best = null; P.zu = true; FX.glint(p.x, p.z, .4, 1, .5); Sfx.play('cash'); speichern();
 }
+/** Tüte vom Fenster zum Wagen; gibt den Fortschritt 0..1 zurück */
+function reichen(P, z, x, zz) { const t = clamp((z - .5) / 1.1, 0, 1), k = t * t * (3 - 2 * t), a = welt(P.o, P.fen.u - .3, P.vF); P.tuete.visible = z > .4 && t < 1; P.tuete.position.set(a[0] + (x - a[0]) * k, P.fen.y + Math.sin(k * 3.14) * .35 - k * .35, a[1] + (zz - a[1]) * k); P.tuete.rotation.y = z * 2; return t; }
 const lok = (P, x, z) => { const dx = x - P.o.x, dz = z - P.o.z; return [dx * P.rx + dz * P.rz, dx * P.vx + dz * P.vz]; };
 let huT = 0;
 DriveIn.schritt = function (dt) {
   const p = G.player; if (!p || !G.started) return;
   { const L = proviant(); if (L.length && p.health < 40 && !p.dead && !Innen.b) { huT += dt; if (huT > .6) { huT = 0; const e = L.shift(); say(`Zum Glück noch was im Handschuhfach! ${essen(e.n, e.h)}.`, 3.5); speichern(); } } else huT = 0; }
   for (const P of DriveIn.L) {
-    const d = Math.hypot(P.o.x - p.x, P.o.z - p.z), nah = d < 260; if (!nah) { if (P.m) { delMarker(P.m); P.m = null; } if (P.f) figurAus(P.f); if (P.st) { P.st = 0; P.best = null; } P.zu = false; P.tuete.visible = false; continue; }
-    const [u, v] = lok(P, p.x, p.z), c = p.inVeh, spur = Math.abs(u - P.U) < 2.4, sp = Math.hypot(p.vx, p.vz), ziel = P.st >= 2 ? P.vF : P.vB;
+    const d = Math.hypot(P.o.x - p.x, P.o.z - p.z), nah = d < 260; if (!nah) { if (P.m) { delMarker(P.m); P.m = null; } if (P.f) figurAus(P.f); if (P.st) { P.st = 0; P.best = null; } P.zu = false; P.tuete.visible = false; Schlange.leer(P); continue; }
+    const [u, v] = lok(P, p.x, p.z), c = p.inVeh, spur = Math.abs(u - P.U) < 2.4, sp = Math.hypot(p.vx, p.vz), ziel = P.st >= 2 ? P.vF : P.vB; Schlange.schritt(P, dt, d, u, v);
     if (!P.m || P.mv !== ziel) { delMarker(P.m); const q = welt(P.o, P.U, ziel); P.m = addMarker(q[0], q[1], 0xffc93c, 1.5, { blip: 'B' }); P.m.g.children[2].visible = false; P.mv = ziel; }
     if (P.zu && (Math.abs(u - P.U) > 5 || v < P.vF - 6 || v > P.vB + 7)) P.zu = false;
     if (spur && Math.abs(v - P.vB) < 2.6 && P.st === 0 && !P.zu && !p.dead && !Reiz.dlg) { if (c && sp < 1.6) bestellen(P, c); else if (!c && !P.fuss) { P.fuss = 1; quaek(7); say('„Zu Fuß? Do is de Drive-in! Kumm mit em Auto widder oder geh vorne nin.“', 4); } }
@@ -121,10 +124,11 @@ DriveIn.schritt = function (dt) {
     if (P.st === 1 && (!c || Math.abs(v - P.vB) > 5.5) && Reiz.dlg) Reiz.dlg.t = 0;      // losgefahren, ohne zu wählen
     if (P.st === 2 && (p.dead || d > 90)) { P.st = 0; P.best = null; say('Deine Bestellung ist kalt geworden.', 3); }
     if (P.st === 2 && c && spur && Math.abs(v - P.vF) < 2.8 && sp < 1.6) { P.st = 3; P.t = 0; }
-    if (P.st === 3) { P.t += dt; if (!c || Math.abs(v - P.vF) > 4.5) { P.st = 2; P.tuete.visible = false; } else { const t = clamp((P.t - .5) / 1.1, 0, 1), k = t * t * (3 - 2 * t), a = welt(P.o, P.fen.u - .3, P.vF); P.tuete.visible = P.t > .4 && t < 1; P.tuete.position.set(a[0] + (p.x - a[0]) * k, P.fen.y + Math.sin(k * 3.14) * .35 - k * .35, a[1] + (p.z - a[1]) * k); P.tuete.rotation.y = P.t * 2; if (t >= 1) { P.tuete.visible = false; ausgeben(P); } } }
+    if (P.st === 3) { P.kd = null; P.t += dt; if (!c || Math.abs(v - P.vF) > 4.5) { P.st = 2; P.tuete.visible = false; } else { if (reichen(P, P.t, p.x, p.z) >= 1) { P.tuete.visible = false; ausgeben(P); } } }
+    if (P.kd) reichen(P, P.kd.t, P.kd.v.x, P.kd.v.z); else if (P.st !== 3) P.tuete.visible = false;
     // Bedienung im Fenster
     if (Figur.bereit && d < 95 && !Innen.b) { if (!P.f) { P.f = figurNeu(P.scene); P.stil = { ...stilAus(P.id === 'schorsch' ? 4711 : 815, P.farbe, 0x23262b), hemd: P.farbe }; figurStil(P.f, P.stil); const q = P.f.akt.mk, alt = q.onBeforeCompile, hl = P.fl = { value: 0 }; q.onBeforeCompile = (sh, r) => { alt(sh, r); sh.uniforms.uHl = hl; sh.fragmentShader = 'uniform float uHl;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .66) * uHl;'); }; q.customProgramCacheKey = () => 'myhoodfigurfenster'; q.needsUpdate = true;      // im Fenster ist Licht: Kleidung und Haut behalten nachts ihre eigene Farbe
-      } else if (!P.f.akt || !P.f.akt.g.visible) { P.f.akt.g.visible = true; } P.fl.value = .9 * G.night; const q = welt(P.o, P.fig.u, P.vF), h = Math.atan2(P.rz, P.rx), an = P.st === 3 && P.t > .2 ? 'nimm' : P.st >= 1 ? 'red' : 'steh'; figurPose(P.f, q[0], P.fig.y, q[1], -h + Math.PI / 2, an, an === 'nimm' ? P.t - .2 : G.t, 'steh', G.t, 0, 0, false); } else if (P.f) figurAus(P.f);
+      } else if (!P.f.akt || !P.f.akt.g.visible) { P.f.akt.g.visible = true; } P.fl.value = .9 * G.night; const q = welt(P.o, P.fig.u, P.vF), h = Math.atan2(P.rz, P.rx), an = (P.kd ? P.kd.t : P.st === 3 ? P.t : 0) > .2 ? 'nimm' : P.st >= 1 || P.rede > G.t ? 'red' : 'steh'; figurPose(P.f, q[0], P.fig.y, q[1], -h + Math.PI / 2, an, an === 'nimm' ? (P.kd ? P.kd.t : P.t) - .2 : G.t, 'steh', G.t, 0, 0, false); } else if (P.f) figurAus(P.f);
   }
 };
 DriveIn.licht = n => { for (const P of DriveIn.L) P.li.material.color.setRGB(1, .84, .6).multiplyScalar(.5 + .55 * n); };
