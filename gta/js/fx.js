@@ -13,7 +13,7 @@ function mkSys(scene, additive) {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     vertexShader: 'attribute vec3 iPos; attribute vec3 iSR; attribute vec4 iCol; varying vec4 vC; varying vec2 vU; void main(){ vU = uv * 2. - 1.; vC = iCol; float c = cos(iSR.z), s = sin(iSR.z); vec2 p = position.xz * iSR.xy; p = vec2(p.x * c - p.y * s, p.x * s + p.y * c); gl_Position = projectionMatrix * viewMatrix * vec4(iPos.x + p.x, iPos.y, iPos.z + p.y, 1.); }',
-    fragmentShader: 'varying vec4 vC; varying vec2 vU; void main(){ float a = smoothstep(1., 0.15, length(vU)); gl_FragColor = vec4(vC.rgb, vC.a * a); }',
+    fragmentShader: 'varying vec4 vC; varying vec2 vU; void main(){ float a = smoothstep(1., 0.15, length(vU)); gl_FragColor = vec4(pow(vC.rgb, vec3(2.2)) * ' + (additive ? '4.5' : '1.0') + ', vC.a * a); }',
   });
   const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = additive ? 6 : 5; scene.add(m); return { geo, a, n: 0 };
 }

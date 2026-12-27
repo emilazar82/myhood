@@ -1,4 +1,5 @@
 // TEHRAN 1405 – Fahrzeuge, Fahrphysik, Verkehrs-KI, Passanten, Polizei, Spielerfigur
+import { pbr, lampe, fleck } from './licht.js';
 import { THREE, G, GeoB, C, clamp, angDiff, hash, pick, In } from './core.js';
 import { Hoehe, hy, boden, hFlach, hNeig, padNeu } from './hoehe.js';
 import { W, N, collideCircle, blockedPoint, losClear, neighbors, laneLine, nearestNode, route, blockAt, isAv, lightAt, lightState, AVX, AVZ, hasH, hasV, walkNb, straightest, axisOf, nodeX, nodeZ, edgesNear, nodePos, nearestAny } from './world.js';
@@ -60,7 +61,7 @@ async function ladeAutos3() {
       x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = G.isTouch ? 2 : 8; x.flipY = false; ok(x); }, undefined, () => ok(null)));
     const geo = e => { const q = new Int16Array(by(e.p).buffer), pos = new Float32Array(q.length); for (let i = 0; i < q.length; i++) pos[i] = q[i] / 30000; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(by(e.nr).buffer), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(by(e.uv).buffer), 2, true)); g.setIndex(new THREE.BufferAttribute(e.i32 ? new Uint32Array(by(e.ix).buffer) : new Uint16Array(by(e.ix).buffer), 1)); e.grp.forEach(([s, n, m]) => g.addGroup(s, n, m)); g.computeBoundingSphere(); return g; };
     const T = {}; await Promise.all(Object.keys(d.t || {}).map(async k => { T[k] = await tx(d.t[k]); }));
-    for (const k in d.m) { const m = d.m[k], mats = []; for (const a of m.mats) { const map = a.tex ? T[a.tex] || null : null; mats.push(a.art === 'glas' ? new THREE.MeshStandardMaterial({ color: 0x0e1820, roughness: 0.15, metalness: 0 }) : new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : a.farbe, roughness: a.art === 'lack' ? 0.4 : Math.max(0.45, a.rau), metalness: 0, alphaTest: a.art === 'alpha' ? 0.5 : 0, polygonOffset: a.art === 'alpha', polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); }
+    for (const k in d.m) { const m = d.m[k], mats = []; for (const a of m.mats) { const map = a.tex ? T[a.tex] || null : null; mats.push(a.art === 'glas' ? new THREE.MeshStandardMaterial({ color: 0x0e1820, roughness: 0.06, metalness: 0, envMapIntensity: 1.8 }) : new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : a.farbe, roughness: a.art === 'lack' ? 0.4 : Math.max(0.45, a.rau), metalness: 0, alphaTest: a.art === 'alpha' ? 0.5 : 0, polygonOffset: a.art === 'alpha', polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); }
       S3[k] = { geo: geo(m.koerper), mats, lack: m.mats.findIndex(a => a.art === 'lack' && (!a.tex || a.toen)), b: m.b, h: m.h, arts: m.mats.map(a => a.art), raeder: m.raeder.map(r => ({ geo: geo(r), c: r.c, r: r.r })) }; }
   } catch (e) { console.warn('Detailmodelle nicht geladen – es bleiben die bisherigen', e); }
 }
@@ -76,7 +77,7 @@ export async function ladeAutos() {
     for (const k of kopf) { let n = 0; for (const g of k.g) n += g[1]; const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) { pos[i] = P[o * 3 + i] / 16000; nor[i] = N[o * 3 + i] / 127; }
       const geo = new THREE.BufferGeometry(); let s = 0, lack = 0; for (const [key, cnt] of k.g) { if (key === 'LACK') lack = cnt; const c = key === 'LACK' ? [1, 1, 1] : FARBE[key] || key.split(',').map(x => x / 255); for (let i = s; i < s + cnt; i++) { col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; } s += cnt; }
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (lack) geo.addGroup(0, lack, 0); geo.addGroup(lack, n - lack, 1); glatt(pos, nor); geo.computeBoundingSphere(); M3[k.n] = { geo, b: k.b, h: k.h }; o += n; }
-    restMat3 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });      // kein Metallglanz: ohne Spiegelumgebung würde er die Flächen nur abdunkeln
+    restMat3 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.1, envMapIntensity: 1.4 });
   } catch (e) { console.warn('Automodelle nicht geladen – es bleiben die einfachen Wagen', e); }
 }
 /** Modell für einen Fahrzeugtyp: Länge wie im Fahrverhalten, Breite etwas schmaler als im Original, damit der Wagen zur Fahrspur und zur Kollision passt */
@@ -84,7 +85,7 @@ let taxiNeg = false; const sfVon = type => type === 'taxi' && taxiNeg && S3.Neg 
 function modell3(type, col) {
   const sm = S3[sfVon(type)]; if (sm) { const sp = SPECS[type], kb = Math.min(sm.b * sp.L, sp.Wd * 1.12) / (sm.b * sp.L), lack = sm.lack >= 0 ? sm.mats[sm.lack].clone() : null, mm = lack ? sm.mats.map((x, i) => i === sm.lack ? lack : x) : sm.mats, mesh = new THREE.Mesh(sm.geo, mm); if (lack) { lack.color.set(col); mesh.userData.lack = lack; } mesh.scale.set(sp.L, sp.L * (0.9 + 0.1 * kb), sp.L * kb); mesh.castShadow = true;
     const raeder = sm.raeder.map(a => { const lenk = new THREE.Group(); lenk.position.set(a.c[0], a.c[1], a.c[2]); const w = new THREE.Mesh(a.geo, sm.mats); w.castShadow = true; lenk.add(w); mesh.add(lenk); return { w, lenk, vorn: a.c[0] > 0 && sp.kind !== 'bike', rr: a.r * sp.L * (0.9 + 0.1 * kb) }; }); mesh.position.y = STRASSE; mesh.userData.sf = { raeder }; mesh.userData.hoch = sm.h + STRASSE / (sp.L * (0.9 + 0.1 * kb)); return mesh; }
-  const pm = P3[PSXM[type]]; if (pm) { const sp = SPECS[type], kb = Math.min(pm.b * sp.L, sp.Wd * 1.2) / (pm.b * sp.L), nr = psxNr(pm, col), mat = new THREE.MeshStandardMaterial({ map: PTEX[pm.t[nr]], roughness: 0.55, metalness: 0 }), mesh = new THREE.Mesh(pm.geo, mat); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; const raeder = pm.achsen.map(a => { const w = new THREE.Mesh(a.geo, mat); w.position.set(a.c[0], a.c[1], 0); w.castShadow = true; mesh.add(w); return w; }); mesh.position.y = STRASSE; mesh.userData.psx = { m: pm, nr, mat, raeder, rr: (pm.achsen[0] ? pm.achsen[0].r : 0.08) * sp.L }; mesh.userData.hoch = pm.h; return mesh; }
+  const pm = P3[PSXM[type]]; if (pm) { const sp = SPECS[type], kb = Math.min(pm.b * sp.L, sp.Wd * 1.2) / (pm.b * sp.L), nr = psxNr(pm, col), mat = new THREE.MeshStandardMaterial({ map: PTEX[pm.t[nr]], roughness: 0.30, metalness: 0.12, envMapIntensity: 1.5 }), mesh = new THREE.Mesh(pm.geo, mat); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; const raeder = pm.achsen.map(a => { const w = new THREE.Mesh(a.geo, mat); w.position.set(a.c[0], a.c[1], 0); w.castShadow = true; mesh.add(w); return w; }); mesh.position.y = STRASSE; mesh.userData.psx = { m: pm, nr, mat, raeder, rr: (pm.achsen[0] ? pm.achsen[0].r : 0.08) * sp.L }; mesh.userData.hoch = pm.h; return mesh; }
   return modellM(type, col);
 }
 /** Fernansicht eines Detailwagens: derselbe Wagen, nur grob – Ecken in einem Raster zusammengelegt, Farben aus Lack und Textur.
@@ -109,12 +110,12 @@ function fernGeo(sm) {
 }
 function modellF(type, col) {
   const sm = S3[sfVon(type)]; if (!sm) return null; const g = fernGeo(sm), sp = SPECS[type], kb = Math.min(sm.b * sp.L, sp.Wd * 1.12) / (sm.b * sp.L); if (!fernRest) fernRest = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
-  const lack = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, roughness: 0.4, metalness: 0, side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, [lack, fernRest]); mesh.scale.set(sp.L, sp.L * (0.9 + 0.1 * kb), sp.L * kb); mesh.position.y = STRASSE; mesh.castShadow = true; mesh.userData.lack = lack; mesh.userData.sfern = true; return mesh;
+  const lack = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, roughness: 0.27, metalness: 0.15, envMapIntensity: 1.5, side: THREE.DoubleSide }), mesh = new THREE.Mesh(g, [lack, fernRest]); mesh.scale.set(sp.L, sp.L * (0.9 + 0.1 * kb), sp.L * kb); mesh.position.y = STRASSE; mesh.castShadow = true; mesh.userData.lack = lack; mesh.userData.sfern = true; return mesh;
 }
 /** Einfaches Modell – allein, wo es kein besseres gibt, und als Fernansicht der Detailwagen */
 function modellM(type, col) {
   const m = M3[MODELL[type]]; if (!m) return null; const sp = SPECS[type], kb = Math.min(m.b * sp.L, sp.Wd * (BREIT[MODELL[type]] || 1.22)) / (m.b * sp.L), pol = sp.kind === 'police';
-  const lack = new THREE.MeshStandardMaterial({ color: pol ? 0x1f4fa0 : col, roughness: 0.42, metalness: 0.08 }), mesh = new THREE.Mesh(m.geo, [lack, restMat3]); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; mesh.position.y = STRASSE * 0.5; mesh.userData.lack = lack; mesh.userData.hoch = m.h; return mesh;
+  const lack = new THREE.MeshStandardMaterial({ color: pol ? 0x1f4fa0 : col, roughness: 0.27, metalness: 0.15, envMapIntensity: 1.5 }), mesh = new THREE.Mesh(m.geo, [lack, restMat3]); mesh.scale.set(sp.L, sp.L * (0.86 + 0.14 * kb), sp.L * kb); mesh.castShadow = true; mesh.position.y = STRASSE * 0.5; mesh.userData.lack = lack; mesh.userData.hoch = m.h; return mesh;
 }
 
 function carGeo(type, hex) {
@@ -168,13 +169,18 @@ function carGeo(type, hex) {
   }
   return geoCache[key] = { body: b.build(), lights: l.build(), roofY, cabX };
 }
+let scheinMat; const SCHEIN = new Map();
+/** Rücklichter und Scheinwerfer als kleine leuchtende Punkte, je Fahrzeugart nur eine Geometrie */
+function scheinGeo(type) { let g = SCHEIN.get(type); if (g) return g; const s = SPECS[type], P = [], U = [], C = [], I = [], q = (x, y, z, w, h, f, c) => { const o = P.length / 3; P.push(x, y - h, z - w, x, y - h, z + w, x, y + h, z + w, x, y + h, z - w); U.push(0, 0, 1, 0, 1, 1, 0, 1); for (let i = 0; i < 4; i++) C.push(...c); I.push(...(f > 0 ? [o, o + 2, o + 1, o, o + 3, o + 2] : [o, o + 1, o + 2, o, o + 2, o + 3])); }, bike = s.kind === 'bike', y = s.L > 6 ? 1.0 : bike ? 0.75 : 0.72 * s.L / 4.6;
+  for (const z of bike ? [0] : [-0.37, 0.37]) { q(-s.L / 2 - 0.10, y * 1.12, z * s.Wd, 0.30, 0.17, -1, [9, 0.5, 0.25]); q(s.L / 2 + 0.10, y, z * s.Wd, 0.34, 0.24, 1, [9, 8, 6]); }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); SCHEIN.set(type, g); return g; }
 let bodyMat, wreckMat, lightMat, coneGeo, coneMat, glowGeo;
 export function initActors(scene) {
   bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.4 });
-  wreckMat = new THREE.MeshStandardMaterial({ color: 0x191614, roughness: 1 }); lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  wreckMat = new THREE.MeshStandardMaterial({ color: 0x191614, roughness: 1 }); lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); scheinMat = lampe(new THREE.MeshBasicMaterial({ map: W.glowTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), gr = c.createRadialGradient(0, 64, 2, 0, 64, 128); gr.addColorStop(0, 'rgba(255,240,200,.95)'); gr.addColorStop(0.5, 'rgba(255,235,190,.35)'); gr.addColorStop(1, 'rgba(255,230,180,0)');
   c.fillStyle = gr; c.beginPath(); c.moveTo(0, 50); c.lineTo(128, 0); c.lineTo(128, 128); c.lineTo(0, 78); c.fill();
-  const t = new THREE.CanvasTexture(cv); coneMat = new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.8 });
+  const t = new THREE.CanvasTexture(cv); coneMat = fleck(lampe(new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.42 })), 0.5, 34);
   coneGeo = new THREE.PlaneGeometry(17, 11).rotateX(-Math.PI / 2); glowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   initPeds(scene);
 }
@@ -183,7 +189,7 @@ let FZID = 0;
 export function spawnVehicle(type, x, z, h, o = {}) {
   const spec = SPECS[type], col = o.col || pick(spec.cols, Math.random()), gg = carGeo(type, col), grp = new THREE.Group();
   taxiNeg = Math.random() < 0.5; const m3 = modell3(type, col), body = m3 || new THREE.Mesh(gg.body, bodyMat); body.castShadow = true; grp.add(body); const lights = new THREE.Mesh(gg.lights, lightMat); grp.add(lights); if (m3) lights.visible = false; let fern = null; if (m3 && m3.userData.sf) { fern = modellF(type, col) || modellM(type, col); if (fern) { fern.visible = false; grp.add(fern); } }
-  const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone);
+  const cone = new THREE.Mesh(coneGeo, coneMat); cone.position.set(spec.L / 2 + 8.3, 0.3, 0); cone.visible = false; cone.renderOrder = 3; grp.add(cone); { const sl = new THREE.Mesh(scheinGeo(type), scheinMat); sl.position.set(-cone.position.x, -0.3, 0); sl.renderOrder = 4; cone.add(sl); }
   const n = spec.L > 6 ? 5 : 3, r = spec.Wd * 0.54, offs = []; for (let i = 0; i < n; i++) offs.push(-(spec.L / 2 - r) + (spec.L - 2 * r) * i / (n - 1));
   const v = { id: ++FZID, type, spec, col, x, z, h, vx: 0, vz: 0, av: 0, steer: 0, steerIn: 0, throttle: 0, brake: 0, hb: false, health: 100, driver: o.driver || null, ai: o.ai || null, grp, body, lights, cone, offs, cr: r, pristine: true, wreck: false, burn: 0, hitT: 9, sk: null, horn: false, roll: 0, fern };
   if (spec.kind === 'bike') {      // Fahrer sitzt sichtbar drauf, sobald jemand fährt
@@ -193,8 +199,8 @@ export function spawnVehicle(type, x, z, h, o = {}) {
     t1.castShadow = true; rd.add(t1, t2); rd.visible = false; if (m3) rd.scale.setScalar(1 / m3.scale.y * (spec.gr || 1)); else rd.scale.setScalar(spec.gr || 1); body.add(rd); v.rider = rd;
   }
   if (spec.kind === 'police') {
-    v.bar = [0x2060ff, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), new THREE.MeshBasicMaterial({ color: cc, toneMapped: false })); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
-    v.glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.13; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
+    v.bar = [0x2060ff, 0x2060ff].map((cc, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.5), lampe(new THREE.MeshBasicMaterial({ color: cc, toneMapped: false }))); m.position.set(gg.cabX, gg.roofY + 0.09, i ? 0.3 : -0.3); grp.add(m); return m; });
+    v.glow = new THREE.Mesh(glowGeo, fleck(lampe(new THREE.MeshBasicMaterial({ map: W.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xff2020 })), 0.4)); v.glow.scale.set(11, 1, 11); v.glow.position.y = 0.13; v.glow.visible = false; v.glow.renderOrder = 3; grp.add(v.glow);
   }
   if (m3 && v.bar) v.bar.forEach(b => { b.position.x = -spec.L * 0.02; b.position.y = m3.scale.y * m3.userData.hoch - (m3.userData.psx ? 0.06 : 0.03); });
   grp.rotation.order = 'YXZ'; grp.position.set(x, boden(x, z), z); grp.rotation.y = -h; G.scene.add(grp); G.vehicles.push(v); return v;
@@ -746,7 +752,7 @@ export function syncVisuals() {
     v.grp.position.set(v.x, boden(v.x, v.z), v.z); v.grp.rotation.y = -v.h; if (Hoehe.an) { const c = Math.cos(v.h), s = Math.sin(v.h), L2 = v.spec.L * 0.32, B2 = v.spec.Wd * 0.4, hv = boden(v.x + c * L2, v.z + s * L2), hh = boden(v.x - c * L2, v.z - s * L2), hr = boden(v.x - s * B2, v.z + c * B2), hl = boden(v.x + s * B2, v.z - c * B2), nick = Math.atan2(hv - hh, 2 * L2), kipp = -Math.atan2(hr - hl, 2 * B2), k = Math.min(1, radDt * 12); v.nick = (v.nick || 0) + (nick - (v.nick || 0)) * k; v.kipp = (v.kipp || 0) + (kipp - (v.kipp || 0)) * k; v.grp.rotation.z = v.nick; v.grp.rotation.x = v.kipp; v.grp.position.y = (hv + hh + hr + hl) / 4; }
     if (v.ueb || v.dach) { const u = v.ueb, a = u ? u.dir * 6.2832 * u.n * (1 - (1 - Math.min(1, u.t / u.T)) ** 1.6) : v.dach * Math.PI, hoch = Math.abs(Math.sin(a)) * v.spec.Wd * 0.45 + (1 - Math.cos(a)) * 0.5 * (v.spec.h3 || 1.3) + (u ? Math.sin(Math.min(1, u.t / u.T) * Math.PI) * 0.9 : 0); if (!Hoehe.an) v.grp.rotation.x = 0; v.grp.rotation.x += a; v.grp.position.y += hoch; }      // Überschlag um die Längsachse      // der Wagen liegt mit allen vier Rädern auf dem Hang
     { const sf = v.body.userData.sf; if (v.fern) { const nah = G.fernTest ? G.fernTest < 0 : v.driver === 'player' || (v.x - kx) * (v.x - kx) + (v.z - kz) * (v.z - kz) < nah2; v.body.visible = nah; v.fern.visible = !nah; if (!nah) v.fern.rotation.x = v.roll; } if (sf && v.body.visible) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h), d = v.wreck ? 0 : -vf * radDt, ein = clamp(-(v.steer || 0) * 0.55, -0.6, 0.6); for (const r of sf.raeder) { r.w.rotation.z += d / r.rr; if (r.vorn) r.lenk.rotation.y += (ein - r.lenk.rotation.y) * Math.min(1, radDt * 10); } } const px = v.body.userData.psx; if (px && !v.wreck) { const vf = (v.vx || 0) * Math.cos(v.h) + (v.vz || 0) * Math.sin(v.h); if (vf > 0.05 || vf < -0.05) { const d = -vf * radDt / px.rr; for (const w of px.raeder) w.rotation.z += d; } } } v.body.rotation.x = v.kaputt ? 1.4 : v.rider ? clamp(v.roll * 5, -0.5, 0.5) : v.roll + (v.wack ? Math.sin(v.wackT * 1.3) * v.wack * 0.09 : 0); v.body.rotation.z = v.kaputt || v.rider || v.wreck ? 0 : (v.nickV || 0); if (v.rider) v.rider.visible = !!v.driver && !v.wreck && !(v.fq && v.fq.fz); v.cone.visible = night && !!v.driver && !v.wreck && !v.spec.still;
-    if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x4a8cff : 0x101c55); v.bar[1].material.color.setHex(on && !fl ? 0x4a8cff : 0x101c55); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
+    if (v.bar && !v.wreck) { const on = !!((v.driver === 'cop' && G.wanted > 0) || v.sperre); v.bar[0].material.color.setHex(on && fl ? 0x3a78ff : 0x101c55).multiplyScalar(on && fl ? 7 : 1); v.bar[1].material.color.setHex(on && !fl ? 0x3a78ff : 0x101c55).multiplyScalar(on && !fl ? 7 : 1); v.glow.visible = on; if (on) { v.glow.material.color.setHex(0x2a60ff); v.glow.material.opacity = (fl ? 1 : 0.45) * (0.1 + G.night * 0.3); } }      // Blaulicht nur im Einsatz, kleiner und blau
   }
   renderPeds();
 }

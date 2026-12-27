@@ -1,9 +1,10 @@
 /* Wahrzeichen von Oberstein als handgebaute Modelle: Felsenkirche in der Felswand, Burg Bosselstein darüber, Schloss Oberstein.
    Stufe WAHR: 1 = Kirche als Modell vor der Felswand, 2 = Kirche erhöht in der Wand mit Tunnelzugang, 3 = zusätzlich Burgruine und Schloss. */
+import { pbr } from './licht.js';
 import { THREE, WAHR, hash } from './core.js';
 import { Hoehe, hy } from './hoehe.js';
 
-const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...o });
+const mat = (c, o = {}) => pbr(new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...o }), 'putz');
 const PUTZ = mat(0xf2efe6), SCHIEFER = mat(0x4f5966, { roughness: 0.7 }), STEIN = mat(0x9c9182), STEIN2 = mat(0x857b6e), DUNKEL = mat(0x15181d), GLAS = mat(0x27364a, { roughness: 0.3 }), HOLZ = mat(0x5a4030), PFLASTER = mat(0xd2cbbb), WIESE = mat(0x5f8a3e, { roughness: 1 }), KIES = mat(0xb9ad94, { roughness: 1 });
 const FELS = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62, 0x86796a].map(c => mat(c, { roughness: 1, flatShading: true }));
 const schatten = m => { m.castShadow = m.receiveShadow = true; return m; };
@@ -78,7 +79,7 @@ function felswand(scene, k, hd, welt) {
   const P = [], C = [], F = [0x8d8579, 0x7b746a, 0x9a8f80, 0x6f6a62, 0x86796a].map(c => new THREE.Color(c)), dreieck = (a, b, c, n) => { if (a[3] <= 0.3 && b[3] <= 0.3 && c[3] <= 0.3) return; P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); const f = F[Math.floor(hash(n * 31, n * 7 + 5) * F.length)]; for (let q = 0; q < 3; q++) C.push(f.r, f.g, f.b); };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = V[j * (nx + 1) + i], b = V[j * (nx + 1) + i + 1], c = V[(j + 1) * (nx + 1) + i], d = V[(j + 1) * (nx + 1) + i + 1], n = j * nx + i; if ((i + j) % 2) { dreieck(a, c, b, n * 2); dreieck(b, c, d, n * 2 + 1); } else { dreieck(a, c, d, n * 2); dreieck(a, d, b, n * 2 + 1); } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); geo.computeVertexNormals();
-  const m = schatten(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide }))); scene.add(m); return hoch;
+  const m = schatten(new THREE.Mesh(geo, pbr(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide }), 'fels'))); scene.add(m); return hoch;
 }
 
 export function wahrBauen(scene, W, addOBB) {

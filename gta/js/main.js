@@ -5,6 +5,7 @@ import { THREE, G, clamp, lerp, smooth, In, initInput, pollInput, endInput, angD
 import { W, buildWorld, blockedPoint, nearestNode, neighbors } from './world.js';
 import { Hoehe, hy, boden, hFlach, ladeHoehe } from './hoehe.js';
 import { FX, Sfx, Radio } from './fx.js';
+import { Licht, lampe } from './licht.js';
 import { initActors, initPlayer, populate, stepAll, syncVisuals, spawnVehicle, clearAround, setWanted, enterVehicle, ladeAutos, ladeFiguren, trafficAI } from './actors.js';
 import { Auftrag } from './auftrag.js';
 import { Innen } from './innen.js';
@@ -25,22 +26,23 @@ addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].includes(e.key)) e.preventDefault(); });
 
 function applyQuality() {
-  const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low';
+  const hi = quality === 'high' || (quality === 'auto' && !mobile), lo = quality === 'low'; Licht.ao = Licht.bloom = !lo;
   G.q.dpr = lo ? Math.min(devicePixelRatio, 1) : hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5); if (GFX > 0 && !lo && !mobile) G.q.dpr = Math.min(devicePixelRatio, 2);      // am Handy bleibt es bei 1,5-facher Auflösung und kleiner Schattenkarte: spart Grafikspeicher
   G.q.shadow = lo ? 0 : hi ? 2048 : 1024; if (GFX > 1 && !lo && !mobile) G.q.shadow = 2048; G.q.traffic = lo ? 12 : hi ? 24 : 16; G.q.peds = lo ? 14 : hi ? 34 : 22; G.q.park = lo ? 0.05 : hi ? 0.11 : 0.07;
   if (renderer) { renderer.setPixelRatio(G.q.dpr); renderer.shadowMap.enabled = G.q.shadow > 0; sun.castShadow = G.q.shadow > 0; if (G.q.shadow && sun.shadow.mapSize.x !== G.q.shadow) { sun.shadow.mapSize.set(G.q.shadow, G.q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
 }
+function schattenWeite(w) { const c = sun.shadow.camera; if (c.right === w) return; c.left = c.bottom = -w; c.right = c.top = w; c.updateProjectionMatrix(); }      // von hinten gesehen reicht ein kleinerer, dafür scharfer Schattenbereich
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); document.body.classList.toggle('portrait', h > w); }
 
 function init() {
   const canvas = $('c');
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile || GFX > 0, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'WebGL wird von diesem Gerät/Browser nicht unterstützt.'; return; }
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'WebGL wird von diesem Gerät/Browser nicht unterstützt.'; return; }
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap; 
   scene = G.scene = new THREE.Scene(); scene.background = new THREE.Color(0x66755a);
   camera = G.camera = new THREE.PerspectiveCamera(FOV, 1, 3, 1800); camera.up.set(0, 0, -1);
   hemi = new THREE.HemisphereLight(0xbfd6ff, 0x8a7a5c, 1); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xffffff, 3); const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 20; sc.far = 520; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.5; scene.add(sun, sun.target);
-  applyQuality(); G.renderer = renderer;
+  applyQuality(); G.renderer = renderer; Licht.init(renderer, scene, camera);
   buildWorld(scene); FX.init(scene); initActors(scene);
   const hasSave = loadSave(); initPlayer(W.poi.start.x, W.poi.start.z); cx = G.player.x; cz = G.player.z; initGame(); Navi.init(); initInput(); resize(); addEventListener('resize', resize);
   G.viewR = 95; populate(); clearAround(W.poi.startCar.x, W.poi.startCar.z, 5); spawnVehicle('paykar', W.poi.startCar.x, W.poi.startCar.z, W.poi.startCar.h, { col: 0xe9e2cf });
@@ -67,14 +69,15 @@ function pause() { G.paused = true; toggleMap(false); $('menu').classList.remove
 
 /* ---------------- Tag & Nacht ---------------- */
 const cDay = new THREE.Color(1, 0.96, 0.88), cDusk = new THREE.Color(1, 0.5, 0.22), cMoon = new THREE.Color(0.45, 0.6, 1), skyD = new THREE.Color(0.75, 0.86, 1), skyN = new THREE.Color(0.2, 0.28, 0.55), gndD = new THREE.Color(0.55, 0.48, 0.38), gndN = new THREE.Color(0.1, 0.1, 0.16), sd = new THREE.Vector3();
-const skyKalt = new THREE.Color(0.6, 0.75, 1);
+const skyKalt = new THREE.Color(0.80, 0.88, 1); let sonneE = 0.4, sonneX = 0.4, sonneZ = 0.42, belicht = 1.05;
 function updateLight(dt) {
   const day = G.tod > 5.5 && G.tod < 19.5; G.tod += dt * (day ? 1 / 26 : 1 / 9); if (G.tod >= 24) G.tod -= 24;
   const a = (G.tod - 6) / 12 * Math.PI, el = Math.sin(a), d = smooth(-0.12, 0.22, el), n = 1 - d; G.night = n; G.uNight.value = smooth(0.35, 0.9, n);
-  if (d > 0.02) { sd.set(Math.cos(a) * 0.9, Math.max(0.16, el * 1.15), 0.5).normalize(); sun.color.copy(cDusk).lerp(cDay, smooth(0.05, 0.55, el)); sun.intensity = 3.3 * d; if (GFX > 1) { sd.set(Math.cos(a) * 0.9, Math.max(0.3, el * 0.8), 0.55).normalize(); sun.intensity = 3.9 * d; } }
-  else { sd.set(-0.35, 0.8, 0.45).normalize(); sun.color.copy(cMoon); sun.intensity = 0.55; }
-  hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d); if (GFX > 1) { hemi.intensity = lerp(1.25, 0.8, d); hemi.color.lerp(skyKalt, d * 0.5); }
-  renderer.toneMappingExposure = lerp(1.2, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.85; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d)); if (W.tafelMats) for (const m of W.tafelMats) m.color.setScalar(lerp(0.6, 1, d));
+  if (d > 0.02) { sd.set(Math.cos(a) * 0.9, Math.max(0.16, el * 1.15), 0.5).normalize(); sun.color.copy(cDusk).lerp(cDay, smooth(0.05, 0.55, el)); sun.intensity = 3.3 * d; if (GFX > 1) { sd.set(Math.cos(a) * 0.95, Math.max(0.10, el * 0.52), 0.42).normalize(); sun.color.setRGB(1, lerp(0.56, 0.90, smooth(0.04, 0.6, el)), lerp(0.24, 0.72, smooth(0.04, 0.6, el))); sun.intensity = 5.2 * d * (Leben.regen ? 0.3 : 1); } }
+  else { sd.set(-0.35, 0.62, -0.45).normalize(); sun.color.copy(cMoon); sun.intensity = 0.75; }
+  sonneE = el * 0.52; sonneX = Math.cos(a) * 0.95; sonneZ = 0.42;
+  hemi.color.copy(skyN).lerp(skyD, d); hemi.groundColor.copy(gndN).lerp(gndD, d); hemi.intensity = lerp(1.25, 1.0, d); if (GFX > 1) { hemi.intensity = lerp(1.15, 0.85, d); hemi.color.lerp(skyKalt, d * 0.8); }
+  belicht = lerp(1.25, 1.02, d); W.glowMat.opacity = smooth(0.3, 0.85, n) * 0.36; if (W.lampMat) W.lampMat.visible = n > 0.35; if (W.signMat) W.signMat.color.setScalar(lerp(1, 0.82, d)); if (W.tafelMats) for (const m of W.tafelMats) m.color.setScalar(lerp(0.6, 1, d));
   const tx = Math.round(cx / 2) * 2, tz = Math.round(cz / 2) * 2; { const ty = boden(tx, tz); sun.target.position.set(tx, ty, tz); sun.position.set(tx + sd.x * 260, ty + sd.y * 260, tz + sd.z * 260); }
 }
 
@@ -87,8 +90,8 @@ function k3Schalten(an) { G.k3 = an; try { localStorage.setItem('myhood_k3', an 
 let k3g = 0;
 function kam3(dt, p) {
   const aktiv = G.k3 && G.started && !Innen.b;
-  if (aktiv !== k3an) { k3an = aktiv; if (aktiv) { camera.near = 0.5; camera.far = 2600; scene.fog = new THREE.Fog(0xb9d2e8, 240, 2100); if (!isFinite(G.k3yaw)) G.k3yaw = p.h || 0; if (!p.inVeh) { const frei = h => { for (let s = 1.5; s <= 6.5; s += 1.2) if (blockedPoint(p.x - Math.cos(h) * s, p.z - Math.sin(h) * s)) return false; return true; }; for (let i = 0; i < 8 && !frei(G.k3yaw); i++) G.k3yaw += Math.PI / 4; }      // nicht mit dem Rücken zur Wand anfangen
-    k3h = p.inVeh ? p.inVeh.h : G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; } else { camera.near = 3; camera.far = 1800; scene.fog = null; scene.background.set(0x66755a); } camera.updateProjectionMatrix(); }
+  if (aktiv !== k3an) { k3an = aktiv; if (aktiv) { camera.near = 0.5; camera.far = 2600; scene.background = null; scene.fog = new THREE.Fog(0xb9d2e8, 0, 0); schattenWeite(85); if (!isFinite(G.k3yaw)) G.k3yaw = p.h || 0; if (!p.inVeh) { const frei = h => { for (let s = 1.5; s <= 6.5; s += 1.2) if (blockedPoint(p.x - Math.cos(h) * s, p.z - Math.sin(h) * s)) return false; return true; }; for (let i = 0; i < 8 && !frei(G.k3yaw); i++) G.k3yaw += Math.PI / 4; }      // nicht mit dem Rücken zur Wand anfangen
+    k3h = p.inVeh ? p.inVeh.h : G.k3yaw; k3x = p.x - Math.cos(k3h) * 8; k3z = p.z - Math.sin(k3h) * 8; } else { camera.near = 3; camera.far = 1800; scene.fog = null; scene.background = new THREE.Color(0x3a4a2e); schattenWeite(140); } camera.updateProjectionMatrix(); }
   if (!aktiv) return;
   if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
   if (!(dt > 0) || !isFinite(dt)) dt = 0.016; if (!isFinite(k3h) || !isFinite(k3x) || !isFinite(k3z) || !isFinite(k3y)) { k3h = isFinite(G.k3yaw) ? G.k3yaw : 0; k3x = p.x; k3z = p.z; k3y = 4; }
@@ -97,8 +100,7 @@ function kam3(dt, p) {
   // nicht durch Hauswände: von der Figur aus nach hinten tasten und vor dem ersten Hindernis stehen bleiben
   let frei = ab; for (let s = 1.5; s <= ab; s += 1.2) if (blockedPoint(p.x - fx * s, p.z - fz * s) && !(v && s < v.spec.L)) { frei = Math.max(1.6, s - 1.2); break; }
   const zx = p.x - fx * frei, zz = p.z - fz * frei, zy = hoch + (ab - frei) * 0.35, k = Math.min(1, dt * 9); k3x += (zx - k3x) * k; k3z += (zz - k3z) * k; k3y += (zy - k3y) * Math.min(1, dt * 6);
-  const tag = clamp(sun.intensity / 3.3, 0, 1); scene.background.copy(himmelN).lerp(himmelT, tag); scene.fog.color.copy(k3far.copy(himmelN).lerp(dunstT, tag));
-  const gy = boden(p.x, p.z), lx_ = p.x + fx * (v ? 9 : 6), lz_ = p.z + fz * (v ? 9 : 6), zielY = Hoehe.an ? Math.max(gy + k3y, boden(k3x, k3z) + 1.3) : k3y; k3g += (zielY - k3g) * (Math.abs(zielY - k3g) > 30 ? 1 : Math.min(1, dt * 10));
+    const gy = boden(p.x, p.z), lx_ = p.x + fx * (v ? 9 : 6), lz_ = p.z + fz * (v ? 9 : 6), zielY = Hoehe.an ? Math.max(gy + k3y, boden(k3x, k3z) + 1.3) : k3y; k3g += (zielY - k3g) * (Math.abs(zielY - k3g) > 30 ? 1 : Math.min(1, dt * 10));
   camera.up.set(0, 1, 0); camera.position.set(k3x, Hoehe.an ? Math.max(k3g, boden(k3x, k3z) + 0.9) : k3y, k3z); camera.lookAt(lx_, 1.7 + (Hoehe.an ? gy * 0.55 + boden(lx_, lz_) * 0.45 : 0), lz_); G.viewR = 105;      // Umkreis, außerhalb dessen Verkehr und Passanten entstehen: nah genug, dass die Stadt belebt bleibt
 }
 function updateCamera(dt) {
@@ -148,9 +150,9 @@ function schritt(dt, kam) {
   syncVisuals();
   if (G.started && run) { hudT -= dt; updateHud(dt); }
   Sfx.frame(dt, G.started ? G.snd : { inCar: false, frac: 0, thr: 0, slide: 0, siren: 0, horn: false, pitch: 1 });
-  renderer.render(scene, camera); endInput();
+  Licht.stand(run ? dt : 0, sonneE, sonneX, sonneZ, !!scene.fog, Leben.regen, boden(G.player.x, G.player.z), belicht, !!Innen.b); Licht.bild(); endInput();
   // adaptive Auflösung
-  if (run && quality === 'auto' && !G.film) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
+  if (run && quality === 'auto' && !G.film) { fpsAcc += dt; fpsN++; if (fpsAcc > 3) { const avg = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (avg > 0.03) { slowT++; if (slowT >= 2) { slowT = 0; if (G.q.dpr <= 1.1 && Licht.sparen()) { } else if (G.q.dpr > 0.8) { G.q.dpr = Math.max(0.75, G.q.dpr - 0.25); renderer.setPixelRatio(G.q.dpr); resize(); } else if (G.q.shadow) { G.q.shadow = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; G.q.traffic = 12; G.q.peds = 14; } } } else slowT = 0; } }
 }
 window.__G = G; window.__T = { bild(dt, kam) { G.film = true; schritt(dt, kam || null); }, boden, trafficAI, hurtPlayer: null, enterVehicle, spawnVehicle, setWanted, W, In, Innen, Auftrag, Leben, Reiz, nearestNode, neighbors, sim(sec, ky = 0, kx = 0) { const dt = 1 / 60; for (let i = 0; i < sec * 60; i++) { In.ky = ky; In.kx = kx; G.t += dt; stepAll(dt); updateGame(dt); In.press = {}; } }, tp(x, z) { const p = G.player; if (p.inVeh) { p.inVeh.x = x; p.inVeh.z = z; p.inVeh.vx = p.inVeh.vz = 0; } p.x = x; p.z = z; cx = x; cz = z; } };
 const boot = async () => { await Promise.all([ladeAutos(), ladeFiguren(), ladeHoehe()]); try { W.data = await (await fetch('stadt.json')).json(); } catch (e) { const l = document.getElementById('load'); if (l) l.textContent = 'Stadtdaten konnten nicht geladen werden – bitte neu laden.'; return; } requestAnimationFrame(() => setTimeout(init, 30)); };

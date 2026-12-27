@@ -35,3 +35,6 @@ Three.js, eine einzige `index.html`. Die Welt liegt in 24 Kacheln zu je 1 km unt
 - three.js: MIT
 
 Marken- und Modellnamen gehören den jeweiligen Inhabern; das Projekt ist privat und nicht kommerziell.
+
+## Licht und Oberflächen
+`gta/js/licht.js` enthält Himmel, Nebel nach Entfernung und Höhe, Oberflächen aus mehrlagigem Rauschen (Farbe, Rauheit, Normalen), Umgebungsverdeckung, Bloom nur auf Lampen und ACES-Tonwerte. Das vermessene Gelände wird davon nicht verändert.
