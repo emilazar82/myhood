@@ -7,6 +7,7 @@ import { W, gebZeigen } from './world.js';
 import { tafelZeigen } from './ort.js';
 import { raumBauen } from './raum.js';
 import { markenFarbe } from './marken.js';
+import { Ausweg, feld, pfad } from './ausweg.js';
 
 const POI_TYP = { place_of_worship: 'kirche', church: 'kirche', chapel: 'kirche', hospital: 'klinik', clinic: 'klinik', doctors: 'klinik', dentist: 'klinik', townhall: 'amt', courthouse: 'amt', public: 'amt', bank: 'amt', post_office: 'amt', community_centre: 'amt', social_facility: 'amt', police: 'polizei', school: 'schule', kindergarten: 'schule', childcare: 'schule', restaurant: 'lokal', cafe: 'lokal', pub: 'lokal', bar: 'lokal', fast_food: 'lokal', bakery: 'lokal', gambling: 'lokal', nightclub: 'lokal', fire_station: 'halle', stock_exchange: 'amt', taxi: 'amt', archive: 'amt', fuel: 'laden', hotel: 'hotel', hostel: 'hotel', museum: 'museum', attraction: 'museum', castle: 'museum', industrial: 'halle', theatre: 'theater', apartment: 'wohnung', hairdresser: 'friseur', tattoo: 'friseur' };
 const F_TYP = { 3040: 'kirche', 3041: 'kirche', 3043: 'kirche', 3045: 'kirche', 3081: 'kirche', 3046: 'moschee', 3050: 'klinik', 3051: 'klinik', 3052: 'klinik', 3000: 'amt', 3010: 'amt', 3012: 'amt', 3014: 'amt', 3015: 'amt', 3017: 'amt', 3019: 'amt', 3060: 'amt', 3070: 'amt', 3071: 'polizei', 3072: 'halle', 3020: 'schule', 3021: 'schule', 3022: 'schule', 3065: 'schule', 3030: 'museum', 3031: 'museum', 3032: 'theater', 3034: 'museum', 3037: 'museum', 3211: 'sport', 3221: 'sport', 2513: 'halle', 2523: 'halle', 2611: 'halle', 2461: 'halle', 3090: 'halle', 2072: 'hotel', 2463: 'garage' };
@@ -51,7 +52,7 @@ const kiste = (s, h, c = 0xb08a55) => A_([[-s / 2, -s / 2, s / 2, s / 2, h, dk(c
 
 function plan(o) {
   const typ = typVon(o), hw = o.Wc / 2, hd = o.Dc / 2, T = 0.4, R = rng(o.i * 7919 + 13), pick = a => a[Math.floor(R() * a.length)];
-  const K = [], F = [], npc = [], anim = [], merk = {}, x0 = -hw + T, x1 = hw - T, z0 = -hd + T, z1 = hd - T, IW = x1 - x0, ID = z1 - z0, wandF = dk(o.col, 0.9);
+  const raeume = [], RN = { wohn: 'Wohnen', schlaf: 'Schlafen', kueche: 'Küche', bad: 'Bad', kind: 'Kind', arbeit: 'Arbeit' }, K = [], F = [], npc = [], anim = [], merk = {}, x0 = -hw + T, x1 = hw - T, z0 = -hd + T, z1 = hd - T, IW = x1 - x0, ID = z1 - z0, wandF = dk(o.col, 0.9);
   const roh = (a, b, c, d, h, col, top = col, y0 = 0, solid = true) => K.push({ x0: Math.min(a, c), z0: Math.min(b, d), x1: Math.max(a, c), z1: Math.max(b, d), h, col, top, y0, solid });
   const flach = (a, b, c, d, col, y = 0.03) => { if (c - a > 0.2 && d - b > 0.2) roh(a, b, c, d, 0.02, col, col, y, false); };
   const wand = (a, b, c, d) => { if (c - a > 0.05 && d - b > 0.05) { roh(a, b, c, d, 3.0, wandF, WANDKRONE); K[K.length - 1].wand = true; } };
@@ -85,7 +86,7 @@ function plan(o) {
   }
   const dielen = () => { for (let z = z0 + 1.3; z < z1; z += 1.3) flach(x0, z - 0.03, x1, z + 0.03, dk(BODEN[typ] || 0xb89468, 0.86), 0.012); };
   function zimmer(cell, rolle) {
-    const [a, b, c, d] = cell.f, w = c - a, t = d - b, mx = (a + c) / 2; lim = [cell.x0, cell.z0, cell.x1, cell.z1];
+    const [a, b, c, d] = cell.f, w = c - a, t = d - b, mx = (a + c) / 2; lim = [cell.x0, cell.z0, cell.x1, cell.z1]; raeume.push({ n: RN[rolle], x: (cell.x0 + cell.x1) / 2, z: (cell.z0 + cell.z1) / 2, w: cell.x1 - cell.x0 });
     if (w < 1.6 || t < 1.6) return;
     if (rolle === 'wohn') {
       flach(a, b + 1.0, c, Math.min(d, b + 5.4), pick(TEPP)); if (it(mx, b + 0.5, 0, TV)) anim.push({ t: 'tv', x: mx, z: b + 0.5 });
@@ -228,7 +229,7 @@ function plan(o) {
   roh(-hw, hd - T, -1.1, hd, 3.0, wandF, WANDKRONE); roh(1.1, hd - T, hw, hd, 3.0, wandF, WANDKRONE);
   for (let i = nI; i < K.length; i++) K[i].aussen = true;
   { const mf = markenFarbe(o), t = merk.theke; if (mf && t) for (const n of npc) if (Math.hypot(n.x - t[0], n.z - t[1]) < 3) n.c0 = mf; }      // Personal trägt die Farbe der Kette
-  return { K, F, npc, boden, typ, anim, merk };
+  return { K, F, npc, boden, typ, anim, merk, raeume };
 }
 
 /* ---------------- Bewegte Dinge im Haus ---------------- */
@@ -301,7 +302,7 @@ function ueberlappt(a, b, m = 0.3) {
   for (const o of [a, b]) for (const [ax, az] of [[Math.cos(o.r), -Math.sin(o.r)], [Math.sin(o.r), Math.cos(o.r)]]) { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const p of A) { const v = p[0] * ax + p[1] * az; a0 = Math.min(a0, v); a1 = Math.max(a1, v); } for (const p of B) { const v = p[0] * ax + p[1] * az; b0 = Math.min(b0, v); b1 = Math.max(b1, v); } if (a1 < b0 || b1 < a0) return false; }
   return true;
 }
-Innen._plan = plan;
+Innen._plan = plan; Innen._weg = { feld, pfad, Ausweg }; Innen.festT = () => Ausweg.steckt || 0; Innen.geht = () => Ausweg.an;
 Innen.betreten = function (o) {
   const P = plan(o), gb = new GeoB(), Y = 0.1, hw = o.Wc / 2, hd = o.Dc / 2;
   gb.flat(-hw, -hd, hw, hd, Y, C(P.boden));
@@ -319,15 +320,15 @@ Innen.betreten = function (o) {
     ring(-F, -F, F, -b); ring(-F, b, F, F); ring(-F, -b, -a, b); ring(a, -b, F, b);
     if (-nZ <= 0.3) fl(2 * F, 160, 0, 80, -b, 0, 0); if (nZ <= 0.3) fl(2 * F, 160, 0, 80, b, 0, 0); if (-nX <= 0.3) fl(2 * F, 160, -a, 80, 0, 0, Math.PI / 2); if (nX <= 0.3) fl(2 * F, 160, a, 80, 0, 0, Math.PI / 2);
   }
-  Innen.b = o; Innen.grp = grp; Innen.K = P.K.filter(k => k.solid && k.y0 < 1.2); Innen.camH = clamp(30 + Math.hypot(o.Wc, o.Dc) * 0.42, 34, 74);
+  Ausweg.bauen(o, P, grp, drei); Innen.b = o; Innen.grp = grp; Innen.K = P.K.filter(k => k.solid && k.y0 < 1.2); Innen.camH = clamp(30 + Math.hypot(o.Wc, o.Dc) * 0.42, 34, 74);
   Innen.leute = P.npc.map(n => { const [x, z] = zuWelt(o, n.x, n.z); const q = { x, z, h: n.h - o.R, vx: 0, vz: 0, sp: 0, ph: 0, state: 'walk', t: 0, dir: 1, ws: 0, c0: n.c0, c1: [0x15110e, 0x5a3a22, 0xc9a26a, 0x8b8b8b][Math.floor(hash(x * 9, z * 9) * 4)], c2: 0x2b3a4a, wait: 0, innen: true, sitz: n.sitz }; G.peds.push(q); return q; });
   Innen.A = P.anim.map(a => baueAnim(a, grp, o, Innen.leute)).filter(Boolean); Innen.merk = P.merk; Innen.t = 0;
   const rad = Math.hypot(o.w, o.d) / 2; Innen.nachbarn = W.buildings.filter(q => q !== o && ((Math.hypot(q.x - o.x, q.z - o.z) < rad + Math.hypot(q.w, q.d) / 2 && ueberlappt(o, q)) || (INNEN && !drei && q.z > o.z - rad && q.z - o.z < rad + 110 && Math.abs(q.x - o.x) < rad + 45 + Math.hypot(q.w, q.d) / 2)));      // beim Schrägblick auch alles, was zwischen Kamera (im Süden) und Raum steht
   for (const q of [o, ...Innen.nachbarn]) { gebZeigen(q, false); tafelZeigen(q, false); }
-  const p = G.player, [wx, wz] = zuWelt(o, 0, hd - 1.15); p.x = wx; p.z = wz; p.h = G.k3yaw = Math.atan2(-o.cR, -o.sR); G.k3neu = true; G.ev.say(hausName(o), 2.6);
+  const p = G.player, [wx, wz] = zuWelt(o, 0, hd - 1.15); p.x = wx; p.z = wz; p.h = G.k3yaw = Math.atan2(-o.cR, -o.sR); G.k3neu = true; { const n = Innen.tipp = (Innen.tipp || 0) + 1; G.ev.say(hausName(o) + (n <= 3 && Math.max(o.Wc, o.Dc) > 9 ? ' · Die grünen Pfeile führen zum Ausgang. ' + (G.isTouch ? 'RAUS' : 'Taste F') + ' bringt dich von allein hinaus.' : ''), n <= 3 ? 5 : 2.6); }
 };
 Innen.verlassen = function (hinaus = true) {
-  const o = Innen.b; if (!o) return; G.scene.remove(Innen.grp); Innen.grp.traverse(m => { if (m.userData.bleibt) { m.geometry.dispose(); return; } if (m.geometry) m.geometry.dispose(); if (m.material && m.material !== MAT) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); Innen.A = [];
+  const o = Innen.b; if (!o) return; Ausweg.weg(); G.scene.remove(Innen.grp); Innen.grp.traverse(m => { if (m.userData.dauer) { if (!m.isInstancedMesh) m.geometry.dispose(); return; } if (m.userData.bleibt) { m.geometry.dispose(); return; } if (m.geometry) m.geometry.dispose(); if (m.material && m.material !== MAT) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); Innen.A = [];
   for (const q of Innen.leute) { const i = G.peds.indexOf(q); if (i >= 0) G.peds.splice(i, 1); }
   for (const q of [o, ...(Innen.nachbarn || [])]) { gebZeigen(q, true); tafelZeigen(q, true); } Innen.nachbarn = []; Innen.b = null; Hoehe.innen = null; Innen.grp = null; Innen.K = null; Innen.leute = []; Innen.sperre = 0.5;
   if (hinaus) { const p = G.player, [wx, wz] = zuWelt(o, 0, o.Dc / 2 + 0.95); p.x = wx; p.z = wz; p.h = G.k3yaw = Math.atan2(o.cR, o.sR); G.k3neu = true; }
@@ -343,8 +344,17 @@ Innen.schritt = function (p) {
     else { const a = x - k.x0, b = k.x1 - x, c = z - k.z0, e = k.z1 - z, m = Math.min(a, b, c, e); if (m === a) x = k.x0 - r; else if (m === b) x = k.x1 + r; else if (m === c) z = k.z0 - r; else z = k.z1 + r; }
   }
   if (z > hd - 0.3 && Math.abs(x) < 1.1) { Innen.verlassen(true); return; }
-  x = clamp(x, -hw + 0.3, hw - 0.3); z = clamp(z, -hd + 0.3, hd + 0.2); const w = zuWelt(o, x, z); p.x = w[0]; p.z = w[1];
+  x = clamp(x, -hw + 0.3, hw - 0.3); z = clamp(z, -hd + 0.3, hd + 0.2); const w = zuWelt(o, x, z); p.x = w[0]; p.z = w[1]; Ausweg.schritt(x, z, G.dt || 0.016);
 };
+/** RAUS aus der Ferne: die Figur geht den Weg selbst; jede eigene Bewegung übernimmt wieder. Liefert die Laufrichtung in der Welt */
+Innen.geh = function (p, selbst, dt) {
+  if (!Ausweg.an) return null; if (selbst || p.stun > 0 || p.dead) { Ausweg.an = false; return null; } const o = Innen.b, [x, z] = zuHaus(o, p.x, p.z), r = Ausweg.richtung(x, z); if (!r) { Innen.verlassen(true); return null; }
+  const v = Innen.vor || [x, z]; Ausweg.steckt = Math.hypot(x - v[0], z - v[1]) < 1.2 * dt ? (Ausweg.steckt || 0) + dt : Math.max(0, (Ausweg.steckt || 0) - dt * .5); Innen.vor = [x, z]; if (Ausweg.steckt > 4) { Innen.verlassen(true); return null; }
+  return Math.atan2(-r[0] * o.sR + r[1] * o.cR, r[0] * o.cR + r[1] * o.sR);
+};
+/** Pfeil und Entfernung zum Ausgang für die Anzeige, aus Sicht der Kamera */
+Innen.hinweis = function (p) { const o = Innen.b, [x, z] = zuHaus(o, p.x, p.z), r = Ausweg.richtung(x, z); if (!r) return 'Ausgang: RAUS drücken'; const w = Math.atan2(-r[0] * o.sR + r[1] * o.cR, r[0] * o.cR + r[1] * o.sR) - (Innen.drei ? G.k3yaw || 0 : -Math.PI / 2); return 'Ausgang ' + ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][((Math.round(w / (Math.PI / 4)) % 8) + 8) % 8] + ' ' + Math.max(1, Math.round(Ausweg.l / 1.8)) + ' m'; };
+Innen.karte = function (c, sz, p, marken) { const o = Innen.b, [x, z] = zuHaus(o, p.x, p.z); Ausweg.karte(c, sz, x, z, p.h + o.R, marken.map(m => { const q = zuHaus(o, m.x, m.z); return [q[0], q[1], '#' + m.color.toString(16).padStart(6, '0')]; }).filter(q => Math.abs(q[0]) < o.Wc / 2 && Math.abs(q[1]) < o.Dc / 2)); };
 /** wie weit die Kamera hinter die Figur darf: Innenwände werden durchsichtig, nur Außenwände begrenzen */
 Innen.platz = function (p, fx, fz, ab) { const o = Innen.b, [x, z] = zuHaus(o, p.x, p.z), dx = -(fx * o.cR - fz * o.sR), dz = -(fx * o.sR + fz * o.cR), hw = o.Wc / 2 - .7, hd = o.Dc / 2 - .7; let t = ab; if (dx > 1e-3) t = Math.min(t, (hw - x) / dx); else if (dx < -1e-3) t = Math.min(t, (-hw - x) / dx); if (dz > 1e-3) t = Math.min(t, (hd - z) / dz); else if (dz < -1e-3) t = Math.min(t, (-hd - z) / dz); return clamp(t, 0, ab); };
 /** wie weit die Kamera seitlich über die Schulter darf, ohne in einer Wand oder einem hohen Möbel zu stecken */
@@ -362,7 +372,7 @@ Innen.punkt = function (o, was) {
 function oeffnen(o) { if ((G.tod < 6 || G.tod >= 22) && !G.auftragAn && /^(laden|amt|klinik|museum|schule|friseur|theater)$/.test(typVon(o))) { Innen.sperre = 2; G.ev.say(hausName(o) + ': geschlossen – geöffnet von 6 bis 22 Uhr.', 2.5); return; } Innen.betreten(o); }
 /** Taste REIN / RAUS: draußen vor einer Tür hinein, drinnen in Türnähe hinaus */
 Innen.taste = function (p) {
-  const o = Innen.b; if (o) { const [x, z] = zuHaus(o, p.x, p.z); if (Math.hypot(x, z - o.Dc / 2) < 4.2) Innen.verlassen(true); else G.ev.say('Zum Ausgang geht es durch die Tür, durch die du gekommen bist.', 2.5); return true; }
+  const o = Innen.b; if (o) { const [x, z] = zuHaus(o, p.x, p.z); if (Math.hypot(x, z - o.Dc / 2) < 4.2) Innen.verlassen(true); else if (Ausweg.an) Ausweg.an = false; else { Ausweg.an = true; Ausweg.steckt = 0; Innen.vor = null; Ausweg.neu(); Ausweg.schritt(x, z, .01); if (Ausweg.fehlt) Innen.verlassen(true); } return true; }
   const L = W.tuerenBei(p.x, p.z); let b = null, bd = 9; for (const q of L || []) { const [x, z] = zuHaus(q, p.x, p.z), d = Math.hypot(x, z - q.Dc / 2); if (z > q.Dc / 2 - .3 && d < 3 && d < bd) { bd = d; b = q; } } if (!b) return false; oeffnen(b); return true;
 };
 /** Spieler draußen: wer in eine Tür hineinläuft, steht im Haus */

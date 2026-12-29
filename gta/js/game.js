@@ -77,7 +77,7 @@ function nextStep() {
 function endMission() { delMarker(M.marker); M.marker = null; if (M.veh) M.veh.mission = false; if (M.target && !M.target.gone) { M.target.mission = false; M.target.target = false; if (M.target.ai) { M.target.ai.flee = 0; } } M.veh = M.target = null; M.active = null; M.timer = null; G.wantedLock = 0; sellLock = true; objective(''); placePhone(); }
 function passMission() {
   const d = M.def; endMission(); if (G.wanted) setWanted(0); S.mission++; addMoney(d.reward, true); Sfx.play('pass'); big('MISSION BESTANDEN', '+' + fmtT(d.reward) + ' €', 'gold'); placePhone();
-  if (S.mission >= MISSIONS.length) setTimeout(() => { big('KÖNIG VON TEHRAN', 'Alle Missionen geschafft – die Stadt gehört dir.', 'gold'); say('Taxi fahren, Autos verkaufen, Goldmünzen suchen: Tehran bleibt offen.', 8); }, 4500);
+  if (S.mission >= MISSIONS.length) setTimeout(() => { big('KÖNIG VON IDAR-OBERSTEIN', 'Alle Missionen geschafft – die Stadt gehört dir.', 'gold'); say('Taxi fahren, Autos verkaufen, Goldmünzen suchen: Tehran bleibt offen.', 8); }, 4500);
 }
 function failMission(why) { if (!M.active) return; endMission(); Sfx.play('fail'); big('MISSION GESCHEITERT', why, 'red'); }
 function placePhone() { delMarker(phoneM); phoneM = null; if (!W.noMissions && S.mission < MISSIONS.length && !M.active) { const p = W.poi.phones[MISSIONS[S.mission].phone]; phoneM = addMarker(p.x, p.z, 0xffd21e, 2.4, { big: true, blip: 'T' }); } }
@@ -164,6 +164,7 @@ export function welcome() { big('MYHOOD', 'Idar-Oberstein · ' + districtAt(G.pl
 function drawBlip(c, x, y, col, ch, r = 5) { c.fillStyle = '#000'; c.beginPath(); c.arc(x, y, r + 1.5, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (ch) { c.fillStyle = '#000'; c.font = `700 ${r * 1.5}px Rubik,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, x, y + 0.5); } }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function drawMini() {
+  if (Innen.b) { Innen.karte(mctx, mini.width, G.player, markers.filter(m => m.g.visible !== false)); return; }
   const p = G.player, c = mctx, sz = mini.width, R = 150, S_ = W.mapS, O = W.mapO, k = sz / (2 * R);
   c.fillStyle = '#12151b'; c.fillRect(0, 0, sz, sz); c.drawImage(W.map, (p.x - R + O) * S_, (p.z - R + O) * S_, 2 * R * S_, 2 * R * S_, 0, 0, sz, sz);
   const put = (x, z) => { let dx = (x - p.x) * k, dz = (z - p.z) * k; const m = sz / 2 - 9, l = Math.max(Math.abs(dx), Math.abs(dz)); if (l > m) { dx *= m / l; dz *= m / l; } return [sz / 2 + dx, sz / 2 + dz]; };
@@ -225,14 +226,14 @@ export function updateHud(dt) {
   if (bigT > 0) { bigT -= dt; if (bigT <= 0) $('big').className = ''; } if (subT > 0) { subT -= dt; if (subT <= 0) $('sub').classList.remove('on'); }
   // Viertel & Straße
   const d = districtAt(clamp(p.x, 1, W.sx - 1), clamp(p.z, 1, W.sz - 1)); if (d && d !== lastDist) { lastDist = d; $('distn').textContent = d; $('distf').textContent = FA[d] || ''; $('dist').classList.add('on'); distT = 3.2; } if (distT > 0) { distT -= dt; if (distT <= 0) $('dist').classList.remove('on'); }
-  strT -= dt; if (strT <= 0) { strT = 0.4; strN = Innen.b ? hausName(Innen.b) : streetAt(p.x, p.z); ortN = ortsZeile(p, d); } const sn = strN, se = $('street'); if (se.textContent !== sn) se.textContent = sn; const oe = $('wo'); if (oe && oe.textContent !== ortN) oe.textContent = ortN;
+  strT -= dt; if (strT <= 0) { strT = 0.4; strN = Innen.b ? hausName(Innen.b) : streetAt(p.x, p.z); ortN = Innen.b ? '' : ortsZeile(p, d); } const sn = strN, se = $('street'); if (se.textContent !== sn) se.textContent = sn; const oe = $('wo'); if (oe && oe.textContent !== ortN) oe.textContent = ortN;
   const hh = Math.floor(G.tod), mm = Math.floor((G.tod % 1) * 60); $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   // Zielpfeil
   if (G.navUpd) G.navUpd();
   const tgtA = Auftrag.zielMarke() ? Auftrag.zielMarke() : (M.active && M.marker && M.marker.g.visible) ? M.marker : (M.active && M.veh) ? M.veh : TX.on ? TX.marker : phoneM, rz = G.ev.reizZiel ? G.ev.reizZiel() : null, tgt = rz || (G.nav ? G.nav : tgtA), ar = $('arrow');      // läuft ein Ereignis (Räuber, Geldtransporter …), zeigt der Pfeil dorthin
   // läuft eine eigene Navigation, steht die Entfernung zum Auftrag klein darunter – nach der Navigation führt der Pfeil wieder dorthin
   { const e2 = $('zielkm2'); if (G.nav && tgtA && !Innen.b) { fu2T -= dt; if (fu2T <= 0) { fu2T = 3; const luft2 = Math.hypot(tgtA.x - p.x, tgtA.z - p.z), f2 = luft2 > 26 ? fuehrung(p.x, p.z, tgtA.x, tgtA.z, 60, G.imWasser, !!p.onFoot) : null, m = (f2 ? Math.max(luft2, f2.ges) : luft2) / 1.8, t = (Auftrag.akt ? 'Auftrag: ' : 'Nächster Auftrag: ') + (m >= 950 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m'); if (e2.textContent !== t) e2.textContent = t; fuT = 0; } } else if (e2.textContent) { e2.textContent = ''; fu2T = 0; } document.body.classList.toggle('zwei', !!e2.textContent); }
-  if (tgt && !Innen.b) {
+  if (tgt && !Innen.b) { $('zielkm').classList.remove('raus');
     let dx = tgt.x - p.x, dz = tgt.z - p.z, dd = Math.hypot(dx, dz); const luft = dd, fuss = !!p.onFoot;
     fuT -= dt; if (fuT <= 0 || fuZ !== tgt || fuF !== fuss) { fuT = 0.3; fuZ = tgt; fuF = fuss; { const v = p.inVeh, kurs = v && Math.abs(v.vf || 0) > 4 ? { c: Math.cos(v.h) * Math.sign(v.vf), s: Math.sin(v.h) * Math.sign(v.vf) } : null; fuP = dd > 26 && !tgt.direkt ? fuehrung(p.x, p.z, tgt.x, tgt.z, fuss ? 34 : 60, G.imWasser, fuss, kurs) : null; } routeZeigen(fuP && fuP.ges >= 140 ? fuP.pfad : null); }
     G.fuP = fuP;
@@ -241,9 +242,9 @@ export function updateHud(dt) {
     { const m = (fuP ? Math.max(luft, fuP.ges) : luft) / 1.8, t = (rz ? 'Ziel' : G.nav ? 'Navi' : 'Ziel') + ': ' + (m >= 950 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m') + (G.nav && !rz ? ' · ' + G.nav.name : ''), e = $('zielkm'); if (e.textContent !== t) e.textContent = t; }
     // kurze Strecken: nur der Pfeil. Längere: die blaue Linie auf der Fahrbahn; der Pfeil hilft dann nur noch, wenn du abseits der Straße stehst
     if (nahZ ? luft > 6 : fuP && fuP.ges >= 140 ? fuP.ab > 14 : luft > G.viewR * 0.5 || (fuP && !fuP.amZiel)) { const a = Math.atan2(dz, dx) - ((G.camA ?? -Math.PI / 2) + Math.PI / 2), rr = Math.min(innerWidth, innerHeight) * 0.36; ar.style.transform = `translate(${Math.cos(a) * rr}px,${Math.sin(a) * rr}px) rotate(${a}rad)`; ar.classList.add('on'); ar.dataset.d = Math.round(dd / 1.8 / 10) * 10 + ' m'; } else ar.classList.remove('on');
-  } else { G.fuP = null; ar.classList.remove('on'); if (fuZ) { fuZ = null; routeZeigen(null); } if (!tgt && $('zielkm').textContent) $('zielkm').textContent = ''; }
+  } else { G.fuP = null; ar.classList.remove('on'); if (fuZ) { fuZ = null; routeZeigen(null); } { const e = $('zielkm'), t = Innen.b ? Innen.hinweis(p) : tgt ? e.textContent : ''; if (e.textContent !== t) e.textContent = t; e.classList.toggle('raus', !!Innen.b); } }
   // Touch-Tasten
-  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); { const bt = $('bTempo'); bt.classList.toggle('hide', !v || !G.fuP || !!v.spec.still); bt.textContent = p.schnell ? 'STOPP' : 'SCHNELL'; bt.classList.toggle('an', !!p.schnell); } $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (Innen.b ? '·' : WAFFEN[G.ars.akt].mun ? 'FEUER' : 'SCHLAG'); $('bWaffe').classList.toggle('hide', !!v || !!Innen.b || !(waffeHat('schlaeger') || waffeHat('pistole') || waffeHat('schrot') || waffeHat('mp'))); $('bEnter').textContent = v || Innen.b ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('dreh', !!v && (G.strg === 'dreh' || G.strg === 'tasten')); document.body.classList.toggle('imauto', !!v); }
+  if (G.isTouch) { $('bTaxi').classList.toggle('hide', !(v && v.type === 'taxi' && !M.active)); $('bHorn').classList.toggle('hide', !v); { const bt = $('bTempo'); bt.classList.toggle('hide', !v || !G.fuP || !!v.spec.still); bt.textContent = p.schnell ? 'STOPP' : 'SCHNELL'; bt.classList.toggle('an', !!p.schnell); } $('bAct').textContent = v ? 'BREMSE' : G.aktLabel || (Innen.b ? '·' : WAFFEN[G.ars.akt].mun ? 'FEUER' : 'SCHLAG'); $('bWaffe').classList.toggle('hide', !!v || !!Innen.b || !(waffeHat('schlaeger') || waffeHat('pistole') || waffeHat('schrot') || waffeHat('mp'))); $('bEnter').textContent = Innen.b && Innen.geht() ? 'STOPP' : v || Innen.b ? 'RAUS' : 'REIN'; document.body.classList.toggle('lenk', !!v && G.strg !== 'einfach'); document.body.classList.toggle('dreh', !!v && (G.strg === 'dreh' || G.strg === 'tasten')); document.body.classList.toggle('imauto', !!v); }
   if (G.hurtFlash > 0) { G.hurtFlash -= dt * 2; $('hurt').style.opacity = clamp(G.hurtFlash, 0, 1) * 0.5; }
   drawMini();
 }
