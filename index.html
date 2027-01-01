@@ -1,23 +1,84 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>myhood – Idar-Oberstein als Open-World-Spiel</title>
-<meta name="description" content="myhood: Open-World-Actionspiel im echten Idar-Oberstein – echte Straßen, echte Berge, jedes Haus betretbar, 27 Aufträge. Kostenlos im Browser, am PC und auf dem Handy.">
-<link rel="canonical" href="https://emilazar82.github.io/myhood/gta/">
-<meta http-equiv="refresh" content="0; url=gta/">
-<meta property="og:title" content="myhood – Idar-Oberstein als Open-World-Spiel">
-<meta property="og:description" content="Die Edelsteinstadt: echte Straßen, echte Berge, jedes Haus betretbar, 27 Aufträge.">
-<meta property="og:image" content="https://emilazar82.github.io/myhood/vorschau.jpg"><link rel="icon" href="symbol.png"><link rel="apple-touch-icon" href="symbol.png">
-<style>body{margin:0;background:#0b1020;color:#f4ead2;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;text-align:center}a{color:#19b5a5}</style>
+<title>Der Rote Achat – Open-World-Spiel in Idar-Oberstein</title>
+<meta name="description" content="Der Rote Achat: Open-World-Spiel im vermessenen Oberstein, mit echten Straßen und Häusern, betretbaren Wohnungen und Läden, Autos, Polizei und sieben Kapiteln. Kostenlos im Browser, am Handy und am PC.">
+<link rel="canonical" href="https://emilazar82.github.io/myhood/"><link rel="icon" href="symbol.png"><link rel="apple-touch-icon" href="symbol.png">
+<meta property="og:title" content="Der Rote Achat – Open-World-Spiel in Idar-Oberstein"><meta property="og:description" content="Der Rote Achat: Open-World-Spiel im vermessenen Oberstein, mit echten Straßen und Häusern, betretbaren Wohnungen und Läden, Autos, Polizei und sieben Kapiteln. Kostenlos im Browser, am Handy und am PC."><meta property="og:type" content="website"><meta property="og:url" content="https://emilazar82.github.io/myhood/"><meta property="og:image" content="https://emilazar82.github.io/myhood/vorschau.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Abendliche Hauptstraße in Oberstein mit Schaufenstern, darüber die Felsenkirche im Fels"><meta property="og:locale" content="de_DE"><meta name="twitter:card" content="summary_large_image">
+<meta name="claude:search" content="Spiel „Der Rote Achat“ im begehbaren 3D-Oberstein (Idar-Oberstein) bei Regennacht: sieben Kapitel mit Spurensuche, Lieferungen, Verfolgungsjagd zu Fuß und im Auto, Schlägerei am Bahnhof und Finale an der Felsenkirche, dazu Verkehr, Navigation und zwölf Achate. Handy und PC. Teil von myhood.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Der Rote Achat"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0b1226">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0b1226;color:#fbeed8;color-scheme:dark;font:16px/1.45 "Avenir Next",Avenir,"Segoe UI",Roboto,sans-serif;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+body{position:fixed;inset:0}button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:none}button:focus-visible{outline:3px solid #ffc27a;outline-offset:3px}[hidden]{display:none!important}
+#bild{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#auftakt{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:24px 24px calc(40px + env(safe-area-inset-bottom));background:linear-gradient(#0b122600 35%,#0b1226e8 78%,#0b1226),url(start.jpg) 50% 20%/cover #0b1226;transition:opacity .7s}
+h1{margin:0 0 4px;font-size:clamp(32px,8vw,48px);line-height:1.05;font-weight:700;text-wrap:balance}#auftakt p{margin:0 0 20px;max-width:34ch;text-wrap:balance}
+#los{min-width:220px;min-height:56px;border:0;border-radius:28px;background:#ffb866;color:#2a1405;font-weight:700;font-size:18px;cursor:pointer}#los:disabled{background:#3a3f55;color:#c9cbd6;cursor:default}
+#leiste{width:220px;height:4px;border-radius:2px;background:#ffffff2e;margin:16px 0 8px;overflow:hidden}#balken{height:100%;width:0;background:#ffb866}#stand{font-size:14px;color:#d9cfc0}
+.spielt #auftakt{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .7s,visibility 0s .7s}
+#hud{visibility:hidden}.spielt #hud{visibility:visible}
+#tasten{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));display:grid;grid-template-columns:64px 64px;gap:12px;direction:rtl}
+#tasten button{direction:ltr;width:64px;height:64px;padding:0;border-radius:50%;border:1.5px solid #ffffff59;background:#0b122673;display:grid;place-content:center;justify-items:center;font-size:13px;line-height:1.1;cursor:pointer}#tasten button.an{background:#ffb866d9;border-color:#ffd9a8;color:#2a1405}
+#tasten svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:2px}
+#fps{position:absolute;left:calc(14px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom));opacity:.75;pointer-events:none;font-size:13px;font-variant-numeric:tabular-nums;background:#0b122680;padding:4px 10px;border-radius:12px}#fps:empty{display:none}
+#hinweis{position:absolute;left:50%;top:calc(134px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);text-align:center;background:#0b1226c2;padding:10px 18px;border-radius:20px;opacity:0;transition:opacity .35s;pointer-events:none}#hinweis.da{opacity:1}
+#stick{position:absolute;left:0;top:0;width:120px;height:120px;border-radius:50%;border:1.5px solid #ffffff59;background:#0b122640;opacity:0;pointer-events:none}#stick.da{opacity:1}#stick.rennt{border-color:#ffb866;box-shadow:0 0 0 14px #ffb8662e}#knauf{position:absolute;left:34px;top:34px;width:52px;height:52px;border-radius:50%;background:#ffb866b3}
+#quelle{margin-top:14px;font-size:13px;color:#a9a6a8;max-width:52ch}
+#ort:empty{display:none}
+#blende{position:absolute;inset:0;background:#0b1226;opacity:0;pointer-events:none;transition:opacity .2s}.springt #blende{opacity:1}
+#karte{position:absolute;inset:0;display:none;flex-direction:column;background:#0b1226;z-index:3}#karte.da{display:flex}#kopf{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}#kopf span{flex:1;font-size:14px;color:#d9cfc0}#zu{width:44px;height:44px;border-radius:50%;border:1.5px solid #ffffff59;background:none;font-size:18px;cursor:pointer}
+#blatt{flex:1;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain}#plan{position:relative;width:max(100%,1200px)}#plan img{display:block;width:100%}#pfeil{position:absolute;width:30px;height:30px;fill:#fff;stroke:#0b1226;stroke-width:1.5;pointer-events:none;z-index:2}
+.nadel{position:absolute;transform:translate(-50%,-14px);border:0;background:none;padding:6px 8px 10px;min-width:44px;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;touch-action:pan-x pan-y}.nadel i{width:16px;height:16px;border-radius:50%;background:#ffb866;border:2.5px solid #2a1405}.nadel span{font-size:14px;font-weight:600;white-space:nowrap;background:#0b1226d9;padding:2px 9px;border-radius:10px}.nadel.unten{flex-direction:column-reverse;transform:translate(-50%,calc(-100% + 14px));padding:10px 8px 6px}
+#mini{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:104px;height:104px;border-radius:50%;overflow:hidden;border:2px solid #ffffff73;padding:0;background:#0b1226;cursor:pointer}#mk{width:100%;height:100%;display:block}
+#tafel{position:absolute;left:calc(126px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));max-width:380px;min-height:104px;padding:10px 14px;border-radius:16px;background:#0b1226b8;display:flex;flex-direction:column;gap:3px;pointer-events:none}
+#t0{display:flex;gap:10px;align-items:baseline;font-size:14px;color:#e4d9c6}#ort{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#geld{font-weight:700;font-variant-numeric:tabular-nums;color:#ffd08c}#geld.plus{animation:plus .7s}@keyframes plus{30%{transform:scale(1.35)}}
+#auftrag{font-weight:650;line-height:1.25;text-wrap:balance}#t3{display:flex;gap:10px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums;min-height:21px;color:#e4d9c6}#uhr{font-weight:700;color:#ffd08c}#uhr:empty{display:none}#uhr.eng{color:#ff8a72}#navaus{pointer-events:auto;border:1.5px solid #ffffff59;background:none;border-radius:14px;padding:4px 12px;font-size:13px;margin-left:auto;cursor:pointer}
+.b{height:6px;border-radius:3px;background:#ffffff29;overflow:hidden;margin-top:auto}.b i{display:block;height:100%;background:#7ed491;transform-origin:0 50%}
+#fahnd{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(126px + env(safe-area-inset-top));display:none;align-items:center;gap:6px;padding:7px 12px 9px;border-radius:13px;background:#0d2a72e0;font-size:14px;font-weight:650;pointer-events:none;overflow:hidden}#fahnd.da{display:flex}#fahnd i{width:9px;height:9px;border-radius:50%;background:#ffffff3d}#fahnd i.an{background:#8fb8ff;animation:blau .7s steps(2) infinite}#fahnd::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:#8fb8ff;transform-origin:0 0;transform:scaleX(var(--weg,0))}@keyframes blau{50%{background:#2f6bff}}@media(prefers-reduced-motion:reduce){#fahnd i.an{animation:none}}
+#gegner{position:absolute;left:50%;top:calc(134px + env(safe-area-inset-top));transform:translateX(-50%);width:min(260px,70vw);text-align:center;font-size:14px;opacity:0;pointer-events:none;background:#0b1226b8;padding:7px 14px 11px;border-radius:14px}#gegner.da{opacity:1}#gegner .b i{background:#ff7a5c}#gegner .b{margin-top:5px}
+#titel{position:absolute;left:0;right:0;top:32%;padding:0 24px;text-align:center;opacity:0;pointer-events:none;transition:opacity .5s;text-shadow:0 2px 18px #050914,0 0 3px #050914}#titel.da{opacity:1}#t1{font-size:clamp(30px,8vw,46px);font-weight:750;line-height:1.1}#t2{font-size:18px;text-wrap:balance;margin-top:4px}
+#rede{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(22px + env(safe-area-inset-bottom));width:min(560px,calc(100% - 28px));min-height:132px;text-align:left;border:0;border-radius:20px;padding:16px 20px 14px;background:#0b1226eb;display:none;flex-direction:column;gap:4px;cursor:pointer}#rname{font-weight:700;color:#ffc27a}#rtext{font-size:18px;line-height:1.4;flex:1}#rw{align-self:flex-end;font-size:14px;color:#c9c0b2}.redet #rede{display:flex}.redet #tasten,.redet #stick,.redet #titel{visibility:hidden}
+#blase{position:absolute;left:0;top:0;max-width:230px;background:#fbeed8;color:#1a1420;padding:7px 13px;border-radius:14px;font-size:15px;line-height:1.3;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center}#blase.da{opacity:1}
+#rot{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 20px #c3200d}#rot.da{animation:rot .5s}@keyframes rot{10%{opacity:.75}}
+#tasten button{font-size:12.5px!important}#bAktion{background:#ffb866!important;border-color:#ffd9a8!important;color:#2a1405}#bAktion.leer{visibility:hidden}#tasten{grid-template-columns:76px 76px!important}#tasten button{width:76px!important;height:76px!important}
+#kopf .k{min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid #ffffff59;background:none;font-size:14px;cursor:pointer}#kopf .k.an{background:#ffb866d9;border-color:#ffd9a8;color:#2a1405}#kopf b{flex:1}#kopf{flex-wrap:wrap}#kopf span{order:9;flex:1 0 100%!important}#neu{border:0;background:none;color:#e4d9c6;text-decoration:underline;text-underline-offset:4px;min-height:44px;margin-top:4px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#rot.da,#geld.plus{animation:none}}
+#tasten .f{display:none}#tasten .faehrt .f{display:inline}#tasten .faehrt svg>path:first-child{display:none}
+body.spielt #menu{visibility:hidden}
+</style>
 </head>
 <body>
-<main>
-<h1>myhood – Idar-Oberstein</h1>
-<p><a href="gta/">Zum Spiel</a></p>
-<p><a href="3d.html">Zur früheren 3D-Fassung</a></p>
-</main>
-<script>location.replace('gta/');</script>
+<canvas id="bild" aria-label="3D-Ansicht von Oberstein"></canvas>
+<div id="hud">
+  <button id="mini" aria-label="Karte öffnen"><canvas id="mk" width="208" height="208"></canvas></button>
+  <div id="tafel"><div id="t0"><span id="ort"></span><span id="geld"></span></div><div id="auftrag" role="status"></div><div id="t3"><span id="uhr"></span><span id="weit"></span><button id="navaus" hidden>Navi aus</button></div><div class="b" aria-label="Energie"><i id="lp"></i></div></div>
+  <div id="fps"></div><div id="hinweis" role="status"></div><div id="fahnd" role="status"><span>Polizei</span><i></i><i></i><i></i></div><div id="gegner"><span id="gname"></span><div class="b"><i id="gb"></i></div></div><div id="titel"><div id="t1"></div><div id="t2"></div></div><div id="blase"></div><div id="rot"></div><div id="stick"><div id="knauf"></div></div>
+  <div id="tasten">
+    <button id="bAktion" class="leer"><svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 014 0v5l5 1.5a2 2 0 011.5 2.3L18.500 19a2 2 0 01-2 1.500H11L5.500 14.500A1.600 1.600 0 018 12.500z"/></svg>Reden</button>
+    <button id="bSchlag"><svg viewBox="0 0 24 24"><path d="M5 9a2 2 0 012-2h9a3 3 0 013 3v4a5 5 0 01-5 5H9a4 4 0 01-4-4zM9 7v5M12.500 7v5M16 7v5"/><path class="f" d="M4 10v4h4l7 4V6l-7 4zM18.500 9a4 4 0 010 6"/></svg>Schlagen</button>
+    <button id="bRenn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M13 5l7 7-7 7M4 5l7 7-7 7"/><g class="f"><circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16v.1"/></g></svg>Rennen</button>
+    <button id="bSicht" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Augen</button>
+  </div>
+  <button id="rede"><span id="rname"></span><span id="rtext"></span><span id="rw">Weiter</span></button>
+</div>
+<div id="karte" role="dialog" aria-label="Karte von Oberstein"><div id="kopf"><b>Oberstein</b><span>Ziel antippen für die Navigation</span><button class="k" id="bTon" aria-pressed="true">Ton</button><button class="k" id="bVoll">Vollbild</button><button id="zu" aria-label="Karte schließen">✕</button></div><div id="blatt"><div id="plan"><img src="karte.jpg" alt="Karte von Oberstein mit Häusern, Straßen und Fußgängerzone" draggable="false"><svg id="pfeil" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z"/></svg></div></div></div>
+<div id="blende"></div>
+<div id="auftakt"><div id="menu"></div><h1>Der Rote Achat</h1><p>Ein Abend und eine Regennacht in Oberstein</p><button id="los" disabled>Lädt …</button><button id="neu" hidden>Von vorn beginnen</button><div id="leiste"><div id="balken"></div></div><div id="stand">Lade Programm …</div><div id="quelle">© GeoBasis-DE / LVermGeo RP (2026), dl-de/by-2-0, bearbeitet. © OpenStreetMap-Mitwirkende. Figuren: Microsoft Rocketbox (MIT, © 2020 Microsoft), Bewegungen zum Teil von Quaternius (CC0). Bäume: ez-tree von Daniel Greenheck (MIT). Autos: „Generic passenger car pack“ von Comrade1280, sketchfab.com/comrade1280 (CC BY 4.0), bearbeitet. Kühlschrank im Imbiss: „Commercial Refrigerator“ von Sean Thomas und Darmstadt Graphics Group (CC BY 4.0), bearbeitet. Stimmen: ElevenLabs</div></div>
+<script>addEventListener('error',e=>{const s=document.getElementById('stand');if(s&&!document.body.classList.contains('spielt'))s.textContent='Fehler: '+(e.message||'Datei fehlt')});addEventListener('unhandledrejection',e=>{const s=document.getElementById('stand');if(s)s.textContent='Fehler: '+(e.reason&&e.reason.message||e.reason)});</script>
+<script>
+/* Seitenzoom sperren: iOS beachtet weder user-scalable=no noch immer touch-action. Deshalb wird jede Berührung selbst angenommen und der Klick auf Knöpfe hier ausgelöst; nur die Karte darf mit einem Finger scrollen. */
+(()=>{const o={passive:false,capture:true},T=new Map();let zuletzt=0;const halt=e=>{if(e.cancelable)e.preventDefault()},karte=e=>e.target.closest&&e.target.closest('#blatt');
+addEventListener('touchstart',e=>{for(const t of e.changedTouches)T.set(t.identifier,{k:t.target.closest&&t.target.closest('button,a'),x:t.clientX,y:t.clientY,frei:!!karte(e)&&e.touches.length===1});if(!karte(e)||e.touches.length>1)halt(e)},o);
+addEventListener('touchmove',e=>{if(!karte(e)||e.touches.length>1)halt(e)},o);
+addEventListener('touchend',e=>{const n=performance.now(),doppelt=n-zuletzt<400;zuletzt=n;for(const t of e.changedTouches){const a=T.get(t.identifier);T.delete(t.identifier);if(!a)continue;if(a.frei&&!doppelt)continue;halt(e);if(a.k&&!a.k.disabled&&!a.k.dataset.taste&&Math.hypot(t.clientX-a.x,t.clientY-a.y)<24)a.k.click()}},o);
+addEventListener('touchcancel',e=>{for(const t of e.changedTouches)T.delete(t.identifier)},o);
+for(const n of['gesturestart','gesturechange','gestureend','dblclick'])addEventListener(n,halt,o);
+addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)halt(e)},o);addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','0'].includes(e.key))halt(e)},o)})();
+</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="spiel.js"></script>
+<script defer src="/heim.js"></script>
 </body>
 </html>

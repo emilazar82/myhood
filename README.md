@@ -1,40 +1,26 @@
-# myhood
+# Der Rote Achat (myhood)
 
-Idar-Oberstein als offene Spielwelt im Browser: 6 × 4 km zum Laufen und Fahren, von Idar im Westen bis hinter den Bahnhof Oberstein. Gelände, Gebäudegrundrisse, Dachformen, Straßen und Ladennamen stammen aus offenen Geodaten; die Oberflächen sind gestaltet.
+Open-World-Spiel im vermessenen Oberstein: sieben Kapitel, goldener Abend und Regennacht, Autos, Polizei und betretbare Häuser.
 
 **Spielen:** https://emilazar82.github.io/myhood/
 
-## Steuerung
-
-| Taste | Funktion |
-|---|---|
-| W A S D, Maus | laufen, umsehen |
-| Shift / Leertaste | rennen / springen |
-| E | ins Auto ein- und aussteigen; an einer Hauswand: Haus betreten |
-| V | Cockpit / Außenansicht |
-| R / T | Radio an/aus, Sender wechseln |
-| M | Karte mit Sehenswürdigkeiten und Navigation |
-| F | Flugmodus |
-| Q / C, Maustasten | Faustschlag / Tritt |
-| B | Blaulicht im Polizeiauto an/aus |
-| P | Bildeffekte an/aus |
+Die frühere Fassung mit Draufsicht liegt im Zweig `claude/sicherung-draufsicht`.
 
 ## Technik
 
-Three.js, eine einzige `index.html`. Die Welt liegt in 24 Kacheln zu je 1 km unter `k/` und wird um den Spieler herum nachgeladen.
+Three.js, kein Build-Schritt. `index.html` lädt `spiel.js`. Gelände, Häuser und Wege liegen in `d/`, Figuren in `p/`, Oberflächen in `t/`. Die Innenräume in `innen/` sind in Blender gebaut und dort vorab ausgeleuchtet.
+
+Lokal starten: `python3 -m http.server` im Projektordner.
 
 ## Quellen und Lizenzen
 
-- Geobasisdaten (Gelände DGM1, Gebäude LoD2, Luftbild DOP20): © GeoBasis-DE / LVermGeo RP (2026), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), www.lvermgeo.rlp.de – Daten bearbeitet
-- Straßen, Wege, Orte: © OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright)
-- Auto: „Ford Mustang GT3 2024" von vecarz (Sketchfab), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) – komprimiert
-- Polizeiauto: eigene Bearbeitung desselben Modells (neue Lackierung, Blaulichtbalken), ebenfalls CC BY 4.0
-- Figur: „Man" von Quaternius, CC0
-- Möbel: „KayKit Furniture Bits" von Kay Lousberg, CC0
-- Texturen: ambientCG, CC0 · Himmel: Poly Haven, CC0
+- Gelände, Gebäude: © GeoBasis-DE / LVermGeo RP (2026), [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), bearbeitet
+- Straßen, Wege, Namen: © OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright)
+- Figuren und Bewegungen: Microsoft Rocketbox, MIT; Bewegungen zum Teil von Quaternius, CC0
+- Bäume: ez-tree von Daniel Greenheck, MIT
+- Autos: „Generic passenger car pack“ von [Comrade1280](https://sketchfab.com/comrade1280), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), bearbeitet
+- Kühlschrank: „Commercial Refrigerator“ von Sean Thomas und Darmstadt Graphics Group, CC BY 4.0, bearbeitet
+- Stimmen: ElevenLabs
 - three.js: MIT
 
-Marken- und Modellnamen gehören den jeweiligen Inhabern; das Projekt ist privat und nicht kommerziell.
-
-## Licht und Oberflächen
-`gta/js/licht.js` enthält Himmel, Nebel nach Entfernung und Höhe, Oberflächen aus mehrlagigem Rauschen (Farbe, Rauheit, Normalen), Umgebungsverdeckung, Bloom nur auf Lampen und ACES-Tonwerte. Das vermessene Gelände wird davon nicht verändert.
+Lizenztexte: `vendor/LIZENZEN.txt` und `vendor/three-LICENSE.txt`

@@ -1,0 +1,3 @@
+// Hintergrundprozess: nimmt Aufträge an und liefert fertige Kacheln und Lichtgitter
+import { start, zelle, gitter, zellenMitHaus } from './haus.js';
+onmessage = e => { const d = e.data; if (d.t === 'start') { const r = start(d); postMessage({ t: 'start', ...r, zellen: zellenMitHaus() }, [r.K.buffer]); } else if (d.t === 'zelle') { const r = zelle(d.id, d.lod), tr = []; for (const k in r.teile) tr.push(r.teile[k].m.buffer, r.teile[k].c.buffer); postMessage({ t: 'zelle', ...r }, tr); } else if (d.t === 'gitter') { const r = gitter(d.x, d.z); postMessage({ t: 'gitter', ...r }, [r.A.buffer, r.B.buffer]); } };
