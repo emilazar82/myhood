@@ -45,6 +45,13 @@ export function figurGriff(f, links, rechts) { const a = f.akt; if (!a) return; 
     _a.copy(_S).sub(_E); _b.copy(_W).sub(_E); const w0 = _a.angleTo(_b), w1 = Math.acos(Math.max(-1, Math.min(1, (la * la + lb * lb - d * d) / (2 * la * lb)))); _n.crossVectors(_a, _b); if (_n.lengthSq() < 1e-8) _n.set(0, 0, seite === 'l' ? 1 : -1).applyQuaternion(a.g.quaternion); _n.normalize();
     drehWelt(un, _qw.setFromAxisAngle(_n, w1 - w0)); ha.getWorldPosition(_W);
     _a.copy(_W).sub(_S).normalize(); _b.copy(ziel).sub(_S).normalize(); drehWelt(ob, _qw.setFromUnitVectors(_a, _b)); faust(a, seite, 1); } }
+const _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3(), _qr = new THREE.Quaternion();
+function handRuhe(a) { return a.qr ||= (() => { const d = a.bones[KN.indexOf('zeig_r')].position.clone().add(a.bones[KN.indexOf('zeig2_r')].position).normalize(), t = Figur.curl.clone(); t.y *= -1; t.z *= -1; if (t.dot(a.bones[KN.indexOf('daum_r')].position) < 0) t.negate(); t.addScaledVector(d, -t.dot(d)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, t, new THREE.Vector3().crossVectors(d, t))).invert(); })(); }
+/** rechte Hand ausrichten: Finger zeigen nach vor, der Daumen nach auf; liefert Handgelenk und Innenseite */
+export function handRechts(f, vor, auf, ort, innen) { const a = f.akt, ha = a.bones[KN.indexOf('hand_r')]; _bx.copy(vor).normalize(); _bz.crossVectors(_bx, auf).normalize(); _by.crossVectors(_bz, _bx); _m4.makeBasis(_bx, _by, _bz); setzWelt(ha, _fw.setFromRotationMatrix(_m4).multiply(handRuhe(a))); faust(a, 'r', 1); ha.getWorldPosition(ort); innen.copy(_bz).negate(); }
+export const knochen = (f, n) => f.akt.bones[KN.indexOf(n)];
+/** Kopf um eine Weltachse neigen */
+export function kopfNeigen(f, achse, w) { drehWelt(knochen(f, 'Head'), _qw.setFromAxisAngle(achse, w)); }
 /** Finger um einen Griff schließen */
 function faust(a, s, w) { _n.copy(Figur.curl); if (s === 'r') { _n.y *= -1; _n.z *= -1; } const i = s === 'l' ? 23 : 26; a.bones[i].quaternion.setFromAxisAngle(_n, .5 * w); a.bones[i + 1].quaternion.setFromAxisAngle(_n, 1.15 * w); a.bones[i + 2].quaternion.setFromAxisAngle(_n, 1.2 * w); }
 
