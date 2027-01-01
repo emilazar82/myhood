@@ -52,6 +52,7 @@ export function handRechts(f, vor, auf, ort, innen) { const a = f.akt, ha = a.bo
 export const knochen = (f, n) => f.akt.bones[KN.indexOf(n)];
 /** Kopf um eine Weltachse neigen */
 export function kopfNeigen(f, achse, w) { drehWelt(knochen(f, 'Head'), _qw.setFromAxisAngle(achse, w)); }
+export const figurFinger = (f, s, w) => faust(f.akt, s, w);
 /** Finger um einen Griff schließen */
 function faust(a, s, w) { _n.copy(Figur.curl); if (s === 'r') { _n.y *= -1; _n.z *= -1; } const i = s === 'l' ? 23 : 26; a.bones[i].quaternion.setFromAxisAngle(_n, .5 * w); a.bones[i + 1].quaternion.setFromAxisAngle(_n, 1.15 * w); a.bones[i + 2].quaternion.setFromAxisAngle(_n, 1.2 * w); }
 
