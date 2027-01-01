@@ -47,6 +47,10 @@ h1{margin:0 0 4px;font-size:clamp(32px,8vw,48px);line-height:1.05;font-weight:70
 @media (prefers-reduced-motion:reduce){#rot.da,#geld.plus{animation:none}}
 #tasten .f{display:none}#tasten .faehrt .f{display:inline}#tasten .faehrt svg>path:first-child{display:none}
 body.spielt #menu{visibility:hidden}
+#eisk{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(560px,calc(100% - 24px));max-height:calc(100% - 28px);display:none;grid-template-columns:72px 1fr;grid-template-rows:auto minmax(0,1fr) auto;gap:12px 14px;padding:16px;border-radius:20px;background:#0b1226f2;pointer-events:auto}.eisauf #eisk{display:grid}.eisauf #tasten,.eisauf #stick,.eisauf #titel{visibility:hidden}
+#eisbild svg{display:block;width:72px;height:auto}#eisk h2{margin:2px 0 4px;font-size:22px;line-height:1.15}#eisk p{margin:0;font-size:16px;line-height:1.35;min-height:2.7em;color:#e6dccb}#eissorten{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:auto;padding:3px;margin:-3px}
+#eisk button{min-height:48px;border:0;border-radius:12px;background:#ffffff1a;padding:6px 8px;font-size:15px;line-height:1.15;cursor:pointer}#eissorten button{display:flex;align-items:center;gap:8px;text-align:left;hyphens:auto;overflow-wrap:anywhere}#eissorten i{flex:none;width:22px;height:22px;border-radius:50%}#eisk button:disabled{opacity:.45;cursor:default}.ek2{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px}#eisk #eiskauf{background:#ffb866;color:#2a1405;font-weight:700}
+@media(min-width:560px){#eissorten{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-height:520px){#eisk{width:min(760px,calc(100% - 24px));grid-template-columns:54px 1fr;gap:8px 12px;padding:12px}#eisbild svg{width:48px}#eissorten{grid-template-columns:repeat(4,minmax(0,1fr))}#eisk button{min-height:44px}#eisk p{min-height:0}}
 </style>
 </head>
 <body>
@@ -55,6 +59,7 @@ body.spielt #menu{visibility:hidden}
   <button id="mini" aria-label="Karte öffnen"><canvas id="mk" width="208" height="208"></canvas></button>
   <div id="tafel"><div id="t0"><span id="ort"></span><span id="geld"></span></div><div id="auftrag" role="status"></div><div id="t3"><span id="uhr"></span><span id="weit"></span><button id="navaus" hidden>Navi aus</button></div><div class="b" aria-label="Energie"><i id="lp"></i></div></div>
   <div id="fps"></div><div id="hinweis" role="status"></div><div id="fahnd" role="status"><span>Polizei</span><i></i><i></i><i></i></div><div id="gegner"><span id="gname"></span><div class="b"><i id="gb"></i></div></div><div id="titel"><div id="t1"></div><div id="t2"></div></div><div id="blase"></div><div id="rot"></div><div id="stick"><div id="knauf"></div></div>
+  <section id="eisk" role="dialog" aria-modal="true" aria-labelledby="eist"><div id="eisbild"></div><div class="ek"><h2 id="eist">Welches Eis?</h2><p id="eistext" role="status"></p></div><div id="eissorten"></div><div class="ek2"><button type="button" id="eiszu">Zurück</button><button type="button" id="eisweg">Kugel weg</button><button type="button" id="eiskauf">Kaufen</button></div></section>
   <div id="tasten">
     <button id="bAktion" class="leer"><svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 014 0v5l5 1.5a2 2 0 011.5 2.3L18.500 19a2 2 0 01-2 1.500H11L5.500 14.500A1.600 1.600 0 018 12.500z"/></svg>Reden</button>
     <button id="bSchlag"><svg viewBox="0 0 24 24"><path d="M5 9a2 2 0 012-2h9a3 3 0 013 3v4a5 5 0 01-5 5H9a4 4 0 01-4-4zM9 7v5M12.500 7v5M16 7v5"/><path class="f" d="M4 10v4h4l7 4V6l-7 4zM18.500 9a4 4 0 010 6"/></svg>Schlagen</button>
