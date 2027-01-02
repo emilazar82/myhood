@@ -5,7 +5,8 @@ import { mergeGeometries } from './vendor/addons/utils/BufferGeometryUtils.js';
 import { RAUSCH, RAUSCH_E, LICHT, gridMat, SONNE, FENSTER_V, FENSTER_F, zimmerLaden } from './licht.js';
 import { stile, ZG, ZX, X0, Z0 } from './haus.js';
 let baumMitte = null; const ALLE = [];
-import { OB, DP, TP, HIER } from './ort.js';
+import { OB, ORT, DP, TP, HIER } from './ort.js';
+import { schleifeBauen, ebnen } from './schleife.js';
 import { platzStart, BODEN, BODEN_F, BR } from './platz.js';
 export const HART = [], LAMPEN = [], MAT = {}, NETZ = [], DURCH = [];
 // Wände und Gegenstände in einem 8-m-Raster, damit nur die Umgebung geprüft wird
@@ -46,7 +47,7 @@ function stimmung(t, regen, nass) { const mi = (a, b) => a.map((x, i) => x + (b[
 let hoefe = null;
 
 const js = async n => (await ALLES)[n];
-const [Hd, FV, FI, HP, HW, HC, HI, HBk, BA, BAb, FA, WG] = await Promise.all([bin('H', Uint16Array, 100), OB ? bin('fels_v', Int16Array, 50) : new Float32Array(9), OB ? bin('fels_i', Uint32Array) : new Uint32Array(3), bin('haus_p', Int16Array), bin('haus_w', Int16Array, 50), bin('haus_c', Uint8Array), bin('haus_id', Int16Array), bin('haus_b', Int16Array), bin('baum', Int16Array, 40), bin('baum_b', Int16Array), js('fass'), js('wege')]); ALLES = null;
+const [Hd, FV, FI, HP, HW, HC, HI, HBk, BA, BAb, FA, WG] = await Promise.all([bin('H', Uint16Array, 100), OB ? bin('fels_v', Int16Array, 50) : new Float32Array(9), OB ? bin('fels_i', Uint32Array) : new Uint32Array(3), bin('haus_p', Int16Array), bin('haus_w', Int16Array, 50), bin('haus_c', Uint8Array), bin('haus_id', Int16Array), bin('haus_b', Int16Array), bin('baum', Int16Array, 40), bin('baum_b', Int16Array), js('fass'), js('wege')]); ALLES = null; if (ORT === 'ham') ebnen(Hd);
 for (const b of FA) for (const e of b.e) segRein(e);
 await tick(.35, 'Baue Gelände und Fels …');
 const hoe = (x, z) => { if (x > 2000) return 0; const a = Math.min(799.9, Math.max(0, (x - X0) / 2)), b = Math.min(639.9, Math.max(0, (z - Z0) / 2)), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * 801 + i; return (Hd[k] * (1 - u) + Hd[k + 1] * u) * (1 - v) + (Hd[k + 801] * (1 - u) + Hd[k + 802] * u) * v; };
@@ -178,6 +179,7 @@ if (OB) for (const [x, z, c] of [[-68.5, -201.5, 0xf4efe2], [-64.8, -203.8, 0xf4
 function laterne(x, z, h = 4.3) { HART.push([x, z, .24]); const y = hoe(x, z), m = new THREE.MeshStandardMaterial({ color: 0x24406e, roughness: .4, metalness: .4 }); mesh(new THREE.BoxGeometry(.24, 1.15, .24), new THREE.MeshStandardMaterial({ color: 0x8c8068, roughness: .9 }), x, y + .57, z); mesh(new THREE.CylinderGeometry(.045, .06, h - 1, 10), m, x, y + 1 + (h - 1) / 2, z); for (const s of [-1, 1]) { mesh(new THREE.CylinderGeometry(.02, .02, .5, 6).rotateZ(Math.PI / 2), m, x + s * .24, y + h - .3, z); mesh(new THREE.ConeGeometry(.29, .17, 20, 1, true), Object.assign(m.clone(), { side: 2 }), x + s * .46, y + h - .22, z); mesh(new THREE.SphereGeometry(.10, 14, 10), new THREE.MeshStandardMaterial({ color: 0xfff4dd, emissive: 0xffc27a, emissiveIntensity: STIM.nacht > .5 ? 14 : STIM.nacht * 25 }), x + s * .46, y + h - .30, z); } if (STIM.nacht > .05) LAMPEN.push([x, y + h - .45, z, 1, .43, .13, 85, 26, 0, 0]); }
 if (OB) for (const [x, z] of [[-92.2, -174.8], [-85.5, -184.2], [-80.6, -208.5], [-66.5, -210.2], [-60.5, -199.5], [-106.4, -158.3], [-120.1, -150.2], [-98.4, -209.3], [-111.2, -205.5], [-45.3, -202.1], [-31.6, -199.4]]) laterne(x, z);
 const PLATZ = platzStart({ S, LICHT, hoe, put, rein: segRein, LAMPEN, HART });
+if (ORT === 'ham') schleifeBauen({ S, T, LAMPEN, HART, rein: segRein });
 if (OB) { const x = -98.2, z = -178.6, y = hoe(x, z); for (let i = 0; i < 3; i++) { const o = [x + i * 1.35, z - i * 1.6]; HART.push([o[0] + .15, o[1] + .15, .55], [o[0] + .45, o[1] - .25, .5]); const t = [.64, -.77], n = [.77, .64]; for (let k = 0; k < 4; k++) put('holz', o, t, n, 0, y + .25 + k * .34, -k * .10, 1.1, .03, .38, 0x6d4a30); for (const s of [-1, 1]) put('holz', o, t, n, s * .54, y + .65, -.15, .04, 1.35, .5, 0x50361f); for (let k = 0; k < 34; k++) { const e = (rnd() * 4) | 0, s = rr(.05, .11); M_.makeRotationFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3)).scale(new THREE.Vector3(s, s * 1.3, s)); const u = rr(-.5, .5), of = -e * .10 + rr(-.12, .12); M_.setPosition(o[0] + t[0] * u + n[0] * of, y + .30 + e * .34 + s * .5, o[1] + t[1] * u + n[1] * of); (KR_.m).push(M_.clone()); KR_.c.push(col([0x9a5cf0, 0xe88a3a, 0x5fc0c8, 0xf0b8c8, 0x4a8a5a, 0xd8d4cc][(rnd() * 6) | 0])); } } }
 if (OB) { HART.push([-88.7, -180.2, .4]); const o = [-88.7, -180.2], t = [.64, -.77], n = [-.77, -.64], y = hoe(...o); put('holz', o, t, n, 0, y + .55, 0, .62, 1.05, .04, 0xd8c890, 0, -.18); schild('Heute: Spießbraten', o, t, n, 0, y + .58, .035, .54, .9, '#23302a', '#f3ecd2', 'bold 110px Georgia'); }
 
