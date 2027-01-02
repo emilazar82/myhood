@@ -1,6 +1,7 @@
 // Christuskirchplatz: begehbarer Fontänenbrunnen, bündig im Pflaster (Lage aus OpenStreetMap)
 import * as THREE from 'three';
-export const BR = { x: -191.5, z: -98.4, w: .655, nx: 4, nz: 3, ab: 1.5, hx: 3.6, hz: 2.9 };
+import { OB } from './ort.js';
+export const BR = { x: OB ? -191.5 : 9e4, z: -98.4, w: .655, nx: 4, nz: 3, ab: 1.5, hx: 3.6, hz: 2.9 };
 const c = Math.cos(BR.w), s = Math.sin(BR.w);
 export const inBrunnen = (x, z) => { const a = x - BR.x, b = z - BR.z, u = a * c - b * s, v = a * s + b * c; return Math.abs(u) < BR.hx && Math.abs(v) < BR.hz; };
 const welt = (u, v) => [BR.x + u * c + v * s, BR.z - u * s + v * c];
@@ -10,7 +11,7 @@ export const HOEHE = `float duese(vec2 g,float t){ float p=mod(t,48.), w=.95+.75
 // Bodenfeld: große Granitplatten mit Düsen, immer nass, Ringe im Wasserfilm
 export const BODEN_F = `${HOEHE} vec3 brF(vec2 p){ vec2 a=p-vec2(${BR.x},${BR.z}); return vec3(a.x*${c.toFixed(5)}-a.y*${s.toFixed(5)},a.x*${s.toFixed(5)}+a.y*${c.toFixed(5)},0.); }`;
 export const BODEN = `vec2 bq=vec2(9.); float bD=-1.; if(abs(wP.x+${(-BR.x).toFixed(1)})<7.&&abs(wP.z+${(-BR.z).toFixed(1)})<7.){ bq=brF(wP.xz).xy; vec2 bk=abs(bq)-vec2(${BR.hx.toFixed(2)},${BR.hz.toFixed(2)}); bD=-max(bk.x,bk.y); }`;
-export function platzStart({ S, LICHT, hoe, put, rein, LAMPEN, HART }) {
+export function platzStart({ S, LICHT, hoe, put, rein, LAMPEN, HART }) { if (!OB) return null;
   const N = BR.nx * BR.nz, y = hoe(BR.x, BR.z), P = []; for (let i = 0; i < BR.nx; i++) for (let j = 0; j < BR.nz; j++) { const [x, z] = welt((i - (BR.nx - 1) / 2) * BR.ab, (j - (BR.nz - 1) / 2) * BR.ab); P.push([x, hoe(x, z) + .012, z, i, j]); }
   const kopf = `uniform float zeit,hell; uniform vec3 far; attribute vec4 o; attribute float gj; varying vec2 vU; varying vec3 vS; varying float vD; ${HOEHE} float hh1(float n){ return fract(sin(n*127.1)*43758.5453); }`;
   const fa = `uniform float zeit,hell; uniform vec3 far; varying vec2 vU; varying vec3 vS; varying float vD; float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }`;
