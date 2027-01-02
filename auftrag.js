@@ -41,7 +41,7 @@ function sprich(l, i) { if (!ST) return; l.spricht = 2.6; const k = l.f.w ? 'c' 
 let bl = null; const bv = new THREE.Vector3(); function blase(l, t) { text('blase', t); bl = { l, t: 3.6 }; }
 const GRUSS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 27], BOES = [0, 1, 2, 3, 28];
 /* ================= Kapitel ================= */
-const M = { x: -86, z: -197.5 };
+const M = { x: -81.6, z: -196.4 };
 const KAPITEL = [
   { t: 'Der leere Tresor', z: 'gold', p: [-102.6, -168.6, 2.4], async f() { stell(R.rudi, M.x, M.z, -.6); aufgabe('Sprich mit Rudi am Marktplatz'); await ansprechen(R.rudi);
     await rede(R.rudi, [['Rudi', 'Ei gude! Gut, dass du da bist. Bei mir in der Schleiferei haben sie eingebrochen.'], ['Du', 'Bei dem Wetter? Was fehlt?'], ['Rudi', 'Der Rote Achat. Achtzig Jahre in der Familie. Und die Polizei kommt erst morgen, sagt sie.'], ['Rudi', 'Die sind über den Platz weg. Schau dich um, bevor der Regen alles wegwäscht.']]);
