@@ -30,7 +30,7 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 S.fog = new THREE.Fog(0, 0, 2);
 const L = new THREE.TextureLoader(), TX = {}, T = (n, srgb = true) => { if (TX[n]) return TX[n]; const t = TX[n] = L.load('t/' + n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MOBIL ? 4 : 10; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 LICHT.tNoi.value = T('noise.png', false);
-const bin = async (n, C, k) => { const o = await (await fetch(DP + n + '.json')).json(), t = atob(o.b64), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); const a = new C(u.buffer); if (!k) return a; const f = new Float32Array(a.length); for (let i = 0; i < f.length; i++) f[i] = a[i] / k; return f; };
+let ALLES = fetch(DP + 'alles.json').then(r => r.json()); const bin = async (n, C, k) => { const o = (await ALLES)[n], t = atob(o.b64), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); const a = new C(u.buffer); if (!k) return a; const f = new Float32Array(a.length); for (let i = 0; i < f.length; i++) f[i] = a[i] / k; return f; };
 let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + (b - a) * rnd(), col = c => new THREE.Color(c);
 
 // Himmel
@@ -45,8 +45,8 @@ function stimmung(t, regen, nass) { const mi = (a, b) => a.map((x, i) => x + (b[
   LICHT.tag.value = S.fog.near = t; const n = LICHT.nacht.value = t > .5 ? .10 : 1 - t * .6; LICHT.regen.value = regen; LICHT.nass.value = nass; S.traverse(o => { const m = o.material; if (m && m.userData && m.userData.e0 !== undefined) m.emissiveIntensity = m.userData.e0 * (.06 + .94 * n); }); if (hoefe) hoefe.visible = n > .2; }
 let hoefe = null;
 
-const js = n => fetch(DP + n + '.json').then(r => r.json());
-const [Hd, FV, FI, HP, HW, HC, HI, HBk, BA, BAb, FA, WG] = await Promise.all([bin('H', Uint16Array, 100), OB ? bin('fels_v', Int16Array, 50) : new Float32Array(9), OB ? bin('fels_i', Uint32Array) : new Uint32Array(3), bin('haus_p', Int16Array), bin('haus_w', Int16Array, 50), bin('haus_c', Uint8Array), bin('haus_id', Int16Array), bin('haus_b', Int16Array), bin('baum', Int16Array, 40), bin('baum_b', Int16Array), js('fass'), js('wege')]);
+const js = async n => (await ALLES)[n];
+const [Hd, FV, FI, HP, HW, HC, HI, HBk, BA, BAb, FA, WG] = await Promise.all([bin('H', Uint16Array, 100), OB ? bin('fels_v', Int16Array, 50) : new Float32Array(9), OB ? bin('fels_i', Uint32Array) : new Uint32Array(3), bin('haus_p', Int16Array), bin('haus_w', Int16Array, 50), bin('haus_c', Uint8Array), bin('haus_id', Int16Array), bin('haus_b', Int16Array), bin('baum', Int16Array, 40), bin('baum_b', Int16Array), js('fass'), js('wege')]); ALLES = null;
 for (const b of FA) for (const e of b.e) segRein(e);
 await tick(.35, 'Baue Gelände und Fels …');
 const hoe = (x, z) => { if (x > 2000) return 0; const a = Math.min(799.9, Math.max(0, (x - X0) / 2)), b = Math.min(639.9, Math.max(0, (z - Z0) / 2)), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * 801 + i; return (Hd[k] * (1 - u) + Hd[k + 1] * u) * (1 - v) + (Hd[k + 801] * (1 - u) + Hd[k + 802] * u) * v; };
