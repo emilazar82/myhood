@@ -1,6 +1,6 @@
 # Der Rote Achat (myhood)
 
-Open-World-Spiel im vermessenen Oberstein: sieben Kapitel, goldener Abend und Regennacht, Autos, Polizei und betretbare Häuser.
+Open-World-Spiel im vermessenen Oberstein: vierzehn Kapitel, goldener Abend und Regennacht, Autos, Polizei und betretbare Häuser.
 
 **Spielen:** https://emilazar82.github.io/myhood/
 
